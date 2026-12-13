@@ -1,0 +1,17 @@
+services:
+  harness:
+    build: .
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 32
+    mem_limit: 128m
+    volumes:
+      - type: bind
+        source: ${HARNESS_FIXTURE_HOME:-./tests/fixtures/home}
+        target: /inventory
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["discover", "/inventory"]

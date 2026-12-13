@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+cargo build --release --locked --offline -p harness
+swift build --package-path macos -c release
+swift_bin=$(swift build --package-path macos -c release --show-bin-path)
+out="$PWD/build"
+mkdir -p "$out"
+stage=$(mktemp -d "$out/.bundle.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/Harness Hub.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
+install -m 755 "$swift_bin/HarnessHub" "$app/Contents/MacOS/HarnessHub"
+install -m 755 target/release/harness "$app/Contents/Helpers/harness"
+mkdir "$stage/AppIcon.iconset"
+swift macos/MakeIcon.swift "$stage/AppIcon.iconset"
+iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
+cp macos/Info.plist "$app/Contents/Info.plist"
+codesign --force --sign - "$app/Contents/Helpers/harness"
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+# Keep the previous local bundle until the replacement has been built and verified.
+if [ -e "$out/Harness Hub.app" ]; then mv "$out/Harness Hub.app" "$stage/prior.app"; fi
+if ! mv "$app" "$out/Harness Hub.app"; then
+    if [ -e "$stage/prior.app" ]; then mv "$stage/prior.app" "$out/Harness Hub.app"; fi
+    exit 1
+fi
+printf 'Built %s/Harness Hub.app\n' "$out"

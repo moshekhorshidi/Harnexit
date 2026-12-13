@@ -1,0 +1,25 @@
+#!/bin/sh
+# Use on the release Mac with a Developer ID identity and notarytool credentials.
+set -eu
+: "${DEVELOPER_ID_APPLICATION:?Set the Developer ID Application signing identity}"
+: "${NOTARY_PROFILE:?Set the name of the notarytool keychain profile}"
+cd "$(dirname "$0")/.."
+./scripts/build-macos
+stage=$(mktemp -d "$PWD/build/.distribution.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/Harness Hub.app"
+ditto "build/Harness Hub.app" "$app"
+codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app/Contents/Helpers/harness"
+codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app"
+codesign --verify --deep --strict "$app"
+ditto -c -k --keepParent "$app" "$stage/submission.zip"
+xcrun notarytool submit "$stage/submission.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+xcrun stapler staple "$app"
+xcrun stapler validate "$app"
+spctl --assess --type execute --verbose "$app"
+version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
+archive="Harness-Hub-$version-$(uname -m).zip"
+ditto -c -k --keepParent "$app" "$stage/$archive"
+mv "$stage/$archive" "build/$archive"
+(cd build && shasum -a 256 "$archive" > "$archive.sha256")
+printf 'Verified distribution archive: build/%s\n' "$archive"

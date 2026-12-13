@@ -1,0 +1,9 @@
+**
+!Cargo.toml
+!Cargo.lock
+!apps/
+!apps/cli/
+!apps/cli/**
+!crates/
+!crates/core/
+!crates/core/**

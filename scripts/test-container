@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+docker compose build harness
+actual=$(docker compose run --rm -T harness)
+expected='Claude Code: 1 skill
+  "review"
+Cursor: 1 skill
+  "design"
+Codex: 1 skill
+  "documentation"'
+if [ "$actual" != "$expected" ]; then
+    printf 'Unexpected inventory output:\n%s\n' "$actual" >&2
+    exit 1
+fi
+printf '%s\n' "$actual"
