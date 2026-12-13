@@ -3,9 +3,9 @@ import Darwin
 
 /// Harnesses whose project MCP configuration Harness Hub can write.
 ///
-/// OpenCode and Gemini CLI are left out until their formats settle: OpenCode V2
-/// moved servers under `mcp.servers`, and Gemini CLI was replaced by Antigravity
-/// CLI, which stores MCP servers differently.
+/// Antigravity and OpenCode are left out until their formats settle: Antigravity
+/// stores MCP servers in its own profiles rather than Gemini CLI's settings.json,
+/// and OpenCode V2 moved servers under `mcp.servers`.
 public enum MCPTarget: String, CaseIterable, Identifiable {
     case claude = "Claude Code", cursor = "Cursor", codex = "Codex"
     public var id: Self { self }

@@ -8,10 +8,12 @@ Cursor: 1 skill
   "design"
 Codex: 1 skill
   "documentation"
-Gemini CLI: 1 skill
-  "research"
+Antigravity: 1 skill
+  "planning"
 OpenCode: 1 skill
-  "release"'
+  "release"
+Gemini CLI (legacy): 1 skill
+  "research"'
 if [ "$actual" != "$expected" ]; then
     printf 'Unexpected inventory output:\n%s\n' "$actual" >&2
     exit 1

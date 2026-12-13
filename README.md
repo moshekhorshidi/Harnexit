@@ -1,6 +1,17 @@
 # Harness Hub
 
-Manage local agent skills for Claude Code, Cursor, Codex, Gemini CLI and OpenCode on macOS. Import a skill with its resources, edit it once, and preview exactly which files will change in each destination.
+Manage local agent skills for Claude Code, Cursor, Codex, Antigravity and OpenCode on macOS. Import a skill with its resources, edit it once, and preview exactly which files will change in each destination.
+
+## Install
+
+Harness Hub needs macOS 14 or later on Apple silicon. Install it into the Applications folder with Homebrew:
+
+```sh
+brew tap moshekhorshidi/harnesshub https://github.com/moshekhorshidi/harnesshub
+brew install --cask harness-hub
+```
+
+Current releases are not notarized by Apple yet. Before the first launch, open **System Settings > Privacy & Security** and choose **Open Anyway** for Harness Hub. To update, run `brew upgrade --cask harness-hub`. To build it yourself, see [Build on a Mac](#build-on-a-mac).
 
 ## Open the app
 
@@ -53,10 +64,11 @@ The build script checks that `Cargo.toml` and `macos/Info.plist` declare the sam
 | Claude Code | `.claude/skills` |
 | Cursor | `.cursor/skills` |
 | Codex | `.agents/skills` |
-| Gemini CLI | `.gemini/skills` (also read by Antigravity CLI) |
+| Antigravity | `.gemini/config/skills` (Antigravity CLI and app) |
 | OpenCode | `.config/opencode/skills` |
+| Gemini CLI (legacy) | `.gemini/skills` |
 
-Gemini CLI and OpenCode also read `.agents/skills`, and OpenCode reads `.claude/skills`. A skill synced to one of those directories and to the harness's own directory can appear twice in that harness.
+Gemini CLI was replaced by Antigravity CLI, which still reads `.gemini/skills`. The legacy entry lets you import skills from it. Some harnesses read other harnesses' directories: OpenCode reads `.claude/skills` and `.agents/skills`, and Antigravity CLI reads `.gemini/skills`. A skill synced to two directories that one harness reads can appear twice in it.
 
 A harness counts as installed when its directory exists. Every directory on the path must be a real directory: Harness Hub reports a harness reached through a symbolic link as absent and refuses to sync into it. Inventory checks directory names and the presence of a regular `SKILL.md`. It does not infer installed app versions, discover plugin caches or execute scripts. Linked bundles are skipped. Import requires regular files and directories, up to 512 entries, 12 nested directory levels, 4 MiB per file and 16 MiB per bundle.
 
@@ -78,6 +90,6 @@ Adapter { id: "example", name: "Example Agent", base: ".example" },
 
 `cargo test` checks that entries are unique and safe. Project MCP configuration is separate: add a case to `MCPTarget` in `macos/Sources/HubKit/MCP.swift` only for a format the vendor documents.
 
-## Public binary packaging
+## Release
 
-On a Mac with a Developer ID Application certificate and a configured notarytool Keychain profile, set `DEVELOPER_ID_APPLICATION` and `NOTARY_PROFILE`, then run `./scripts/package-release`. The script signs a separate distribution copy with the hardened runtime, submits to Apple, staples the ticket, runs Gatekeeper assessment, and creates a ZIP and SHA-256 checksum in `build/`. Verify the ZIP on a clean Mac of the advertised architecture before uploading it to a release.
+[docs/distribution.md](docs/distribution.md) covers publishing a release for Homebrew, notarization and the plan for the Mac App Store.

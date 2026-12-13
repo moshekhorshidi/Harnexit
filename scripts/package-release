@@ -1,25 +1,43 @@
 #!/bin/sh
-# Use on the release Mac with a Developer ID identity and notarytool credentials.
+# Builds the GitHub Release archive and points Casks/harness-hub.rb at it.
+#
+#   Notarized: set DEVELOPER_ID_APPLICATION and NOTARY_PROFILE, then run with no arguments.
+#   Unsigned:  pass --unsigned. macOS asks people to approve the app on first launch.
+#
+# Set HARNESS_BUILD_NUMBER to a number higher than the previous release's.
 set -eu
-: "${DEVELOPER_ID_APPLICATION:?Set the Developer ID Application signing identity}"
-: "${NOTARY_PROFILE:?Set the name of the notarytool keychain profile}"
 cd "$(dirname "$0")/.."
+unsigned=false
+case ${1:-} in
+    --unsigned) unsigned=true ;;
+    '')
+        : "${DEVELOPER_ID_APPLICATION:?Set the Developer ID Application signing identity, or pass --unsigned}"
+        : "${NOTARY_PROFILE:?Set the name of the notarytool keychain profile, or pass --unsigned}"
+        ;;
+    *) printf 'Usage: %s [--unsigned]\n' "$0" >&2; exit 2 ;;
+esac
 ./scripts/build-macos
 stage=$(mktemp -d "$PWD/build/.distribution.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Harness Hub.app"
 ditto "build/Harness Hub.app" "$app"
-codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app/Contents/Helpers/harness"
-codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app"
-codesign --verify --deep --strict "$app"
-ditto -c -k --keepParent "$app" "$stage/submission.zip"
-xcrun notarytool submit "$stage/submission.zip" --keychain-profile "$NOTARY_PROFILE" --wait
-xcrun stapler staple "$app"
-xcrun stapler validate "$app"
-spctl --assess --type execute --verbose "$app"
+if [ "$unsigned" = false ]; then
+    codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app/Contents/Helpers/harness"
+    codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app"
+    codesign --verify --deep --strict "$app"
+    ditto -c -k --keepParent "$app" "$stage/submission.zip"
+    xcrun notarytool submit "$stage/submission.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$app"
+    xcrun stapler validate "$app"
+    spctl --assess --type execute --verbose "$app"
+fi
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
 archive="Harness-Hub-$version-$(uname -m).zip"
 ditto -c -k --keepParent "$app" "$stage/$archive"
 mv "$stage/$archive" "build/$archive"
-(cd build && shasum -a 256 "$archive" > "$archive.sha256")
-printf 'Verified distribution archive: build/%s\n' "$archive"
+sha=$(cd build && shasum -a 256 "$archive" | tee "$archive.sha256" | cut -d ' ' -f 1)
+sed -i '' -e "s/^  version \".*\"$/  version \"$version\"/" -e "s/^  sha256 \".*\"$/  sha256 \"$sha\"/" Casks/harness-hub.rb
+grep -q "sha256 \"$sha\"" Casks/harness-hub.rb || { printf 'Could not update Casks/harness-hub.rb.\n' >&2; exit 1; }
+if [ "$unsigned" = true ]; then kind=unsigned; else kind=notarized; fi
+printf 'Built %s archive: build/%s\nSHA-256: %s\nUpdated Casks/harness-hub.rb. Commit it, tag v%s and attach the archive to that GitHub Release.\n' \
+    "$kind" "$archive" "$sha" "$version"

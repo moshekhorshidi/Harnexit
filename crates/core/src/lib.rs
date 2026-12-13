@@ -43,17 +43,24 @@ pub const ADAPTERS: &[Adapter] = &[
         name: "Codex",
         base: ".agents",
     },
-    // https://geminicli.com/docs/cli/skills/ (also read by Antigravity CLI)
+    // https://antigravity.google/docs/skills (global skills shared by Antigravity CLI and the Antigravity app)
     Adapter {
-        id: "gemini",
-        name: "Gemini CLI",
-        base: ".gemini",
+        id: "antigravity",
+        name: "Antigravity",
+        base: ".gemini/config",
     },
     // https://opencode.ai/docs/skills
     Adapter {
         id: "opencode",
         name: "OpenCode",
         base: ".config/opencode",
+    },
+    // https://geminicli.com/docs/cli/skills/ Gemini CLI was replaced by Antigravity CLI,
+    // which still reads this directory. The Antigravity app does not.
+    Adapter {
+        id: "gemini",
+        name: "Gemini CLI (legacy)",
+        base: ".gemini",
     },
 ];
 

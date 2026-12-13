@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-14
 
 ### Added
-- Gemini CLI (`.gemini/skills`, also read by Antigravity CLI) and OpenCode (`.config/opencode/skills`) skill directories.
+- Antigravity (`.gemini/config/skills`, read by Antigravity CLI and the Antigravity app) and OpenCode (`.config/opencode/skills`) skill directories.
+- Gemini CLI (legacy) (`.gemini/skills`) for importing skills left from Gemini CLI, which Antigravity CLI replaced.
+- Homebrew cask (`Casks/harness-hub.rb`). `scripts/package-release --unsigned` builds an unsigned release and updates the cask.
+- Groundwork for the Mac App Store: privacy manifest, export compliance and copyright keys, draft sandbox entitlements and [docs/distribution.md](docs/distribution.md).
 - Harness directories can be nested, such as `.config/opencode`. Every directory on the path must be a real directory, not a link.
 - `harness --version`.
 - CI lint job running `cargo fmt --check` and `cargo clippy -D warnings`.
