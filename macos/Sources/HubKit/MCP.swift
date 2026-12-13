@@ -1,10 +1,20 @@
 import Foundation
 import Darwin
 
+/// Harnesses whose project MCP configuration Harness Hub can write.
+///
+/// OpenCode and Gemini CLI are left out until their formats settle: OpenCode V2
+/// moved servers under `mcp.servers`, and Gemini CLI was replaced by Antigravity
+/// CLI, which stores MCP servers differently.
+public enum MCPTarget: String, CaseIterable, Identifiable {
+    case claude = "Claude Code", cursor = "Cursor", codex = "Codex"
+    public var id: Self { self }
+}
+
 public struct MCPConfig {
     public let text: String
     public let relativePath: String
-    public init(harness: Harness, name: String, endpoint: String) throws {
+    public init(target: MCPTarget, name: String, endpoint: String) throws {
         guard !name.isEmpty, name.count <= 64,
               name.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }),
               let url = URLComponents(string: endpoint), url.scheme == "https", !(url.host ?? "").isEmpty,
@@ -12,15 +22,15 @@ public struct MCPConfig {
               !endpoint.contains(where: { $0.isWhitespace || $0.isNewline }) else {
             throw HubError("Enter a server name using letters, digits, hyphens or underscores and a credential-free HTTPS endpoint.")
         }
-        switch harness {
+        switch target {
         case .codex:
             relativePath = ".codex/config.toml"
             guard let normalized = url.url?.absoluteString, !normalized.contains("\\"), !normalized.contains("\"") else { throw HubError("Invalid endpoint.") }
             text = "[mcp_servers.\(name)]\nurl = \"\(normalized)\"\n"
         case .claude, .cursor:
-            relativePath = harness == .claude ? ".mcp.json" : ".cursor/mcp.json"
+            relativePath = target == .claude ? ".mcp.json" : ".cursor/mcp.json"
             var server = ["url": endpoint]
-            if harness == .claude { server["type"] = "http" }
+            if target == .claude { server["type"] = "http" }
             let json = try JSONSerialization.data(withJSONObject: ["mcpServers": [name: server]], options: [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes])
             text = String(decoding: json, as: UTF8.self) + "\n"
         }

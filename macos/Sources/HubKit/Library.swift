@@ -1,14 +1,6 @@
 import Foundation
 import Darwin
 
-public enum Harness: String, CaseIterable, Codable, Identifiable {
-    case claude = "Claude Code", cursor = "Cursor", codex = "Codex"
-    public var id: Self { self }
-    public var folder: String {
-        switch self { case .claude: return ".claude"; case .cursor: return ".cursor"; case .codex: return ".agents" }
-    }
-}
-
 public struct Asset: Codable, Identifiable {
     public var id: UUID
     public var name: String
@@ -92,19 +84,30 @@ public final class Library {
         try check(renameatx_np(objects.fd, stage, objects.fd, digest, UInt32(RENAME_EXCL)) == 0, "Store revision")
         try objects.flush()
     }
-    private func root(_ harness: Harness, create: Bool = false) throws -> Directory? {
-        guard try home.info(harness.folder) != nil else { return nil }
-        let base = try home.child(harness.folder)
-        if !create {
-            if try base.info("skills") == nil { return nil }
+    /// The harness directory, or nil when it is absent. Every component must be a
+    /// real directory, so a link cannot redirect writes outside the workspace.
+    private func harnessDirectory(_ harness: Harness) throws -> Directory? {
+        var dir = home
+        for part in harness.components {
+            guard let info = try dir.info(part) else { return nil }
+            guard info.st_mode & S_IFMT == S_IFDIR else {
+                throw HubError("\(harness.base) is a link or a file. Harness Hub only uses real directories.")
+            }
+            dir = try dir.child(part)
         }
+        return dir
+    }
+    /// The harness skills directory. Only `skills` itself is ever created.
+    private func root(_ harness: Harness, create: Bool = false) throws -> Directory? {
+        guard let base = try harnessDirectory(harness) else { return nil }
+        if !create, try base.info("skills") == nil { return nil }
         return try base.child("skills", create: create)
     }
     private func snapshot(_ dir: Directory?, _ name: String) throws -> BundleData? {
         guard let dir, try dir.info(name) != nil else { return nil }
         return try BundleData(dir.child(name))
     }
-    private func key(_ harness: Harness, _ name: String) -> String { harness.folder + "/" + name }
+    private func key(_ harness: Harness, _ name: String) -> String { harness.base + "/" + name }
     private func asset(_ state: LibraryState, _ name: String) throws -> Asset? {
         let found = state.assets.first { $0.name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) == name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
         if let found, found.name != name { throw HubError("A similarly named skill is already in your library.") }
@@ -115,7 +118,7 @@ public final class Library {
     public func preview(name: String, harness: Harness, deploy: Bool) throws -> Plan {
         try validate(name)
         return try locked { state in
-            guard try home.info(harness.folder) != nil else { throw HubError("The selected harness directory is absent.") }
+            guard try harnessDirectory(harness) != nil else { throw HubError("\(harness.name) is not set up in this workspace: \(harness.base) is missing.") }
             let target = try snapshot(root(harness), name)
             let known = try asset(state, name)
             let bundle: BundleData

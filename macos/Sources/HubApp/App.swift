@@ -59,7 +59,7 @@ struct Workspace: View {
                     VStack(alignment: .leading, spacing: 16) {
                         Image(systemName: "square.stack.3d.up.fill").font(.system(size: 50)).foregroundStyle(.teal)
                         Text("Open your agent workspace").font(.largeTitle.bold())
-                        Text("Find skills for Claude Code, Cursor, and Codex. Harness Hub keeps reviewed copies and revision history in .harness-hub inside the folder you open.")
+                        Text("Manage skills for your coding agents, such as Claude Code, Cursor and Codex. Harness Hub keeps reviewed copies and revision history in .harness-hub inside the folder you open.")
                             .foregroundStyle(.secondary).textSelection(.enabled)
                         HStack {
                             Button("Use my home folder") { model.open(FileManager.default.homeDirectoryForCurrentUser) }.buttonStyle(.borderedProminent)
@@ -127,7 +127,7 @@ struct Workspace: View {
                             }
                         }
                     } header: {
-                        HStack { Text(item.harness.rawValue); Spacer(); Text("\(item.names.count) skills") }
+                        HStack { Text(item.harness.name); Spacer(); Text("\(item.names.count) skills") }
                     }
                 }
             }
@@ -145,7 +145,7 @@ struct ReviewView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(review.plans, id: \.name) { plan in
                         Text(plan.name).font(.headline)
-                        let path = [model.home?.path ?? "", plan.harness.folder, "skills", plan.name].joined(separator: "/")
+                        let path = [model.home?.path ?? "", plan.harness.skillsPath, plan.name].joined(separator: "/")
                         Text(plan.deploying ? "Library → \(path)" : "\(path) → Library").font(.callout)
                         Text(plan.previous == nil ? "Create new copy" : plan.previous == plan.digest ? "Identical content" : "Replace reviewed revision \(plan.previous!.prefix(10))")
                         Text("\(plan.files.count) entries · \(ByteCountFormatter.string(fromByteCount: Int64(plan.bytes), countStyle: .file))").foregroundStyle(.secondary)
@@ -189,7 +189,7 @@ struct LibraryView: View {
                     Text("\(asset.revisions.count) saved revisions · \(asset.current.prefix(10))").font(.caption).foregroundStyle(.secondary)
                     HStack {
                         Button("Edit SKILL.md") { model.edit(asset.name) }
-                        Menu("Sync to…") { ForEach(Harness.allCases) { h in Button(h.rawValue) { model.plan([asset.name], h, true) } } }
+                        Menu("Sync to…") { ForEach(model.installations.map(\.harness)) { h in Button(h.name) { model.plan([asset.name], h, true) } } }
                         Menu("History") { ForEach(asset.revisions.reversed(), id: \.self) { digest in
                             Button(String(digest.prefix(12)) + (digest == asset.current ? " (current)" : "")) {
                                 selected = asset; revision = digest
@@ -208,10 +208,12 @@ struct ProfileView: View {
     @EnvironmentObject var model: Model
     @ViewState var name = ""
     @ViewState var selected = Set<UUID>()
-    @ViewState var target = Harness.cursor
+    @ViewState var target: Harness.ID?
     var body: some View {
         let assets = model.library?.assets ?? []
         let profiles = model.library?.profiles ?? [:]
+        let harnesses = model.installations.map(\.harness)
+        let destination = harnesses.first { $0.id == target } ?? harnesses.first
         Form {
             Section("Create a skill profile") {
                 TextField("Profile name", text: $name)
@@ -223,10 +225,15 @@ struct ProfileView: View {
                 Button("Save profile") { model.profile(name, selected) }.disabled(selected.isEmpty || name.isEmpty || profiles[name] != nil)
             }
             Section("Saved profiles") {
-                Picker("Sync destination", selection: $target) { ForEach(Harness.allCases) { Text($0.rawValue).tag($0) } }
+                Picker("Sync destination", selection: Binding(get: { destination?.id }, set: { target = $0 })) {
+                    ForEach(harnesses) { Text($0.name).tag(Optional($0.id)) }
+                }
                 ForEach(profiles.keys.sorted(), id: \.self) { key in
                     HStack { Text(key); Spacer()
-                        Button("Review sync") { model.plan(assets.filter { profiles[key]?.contains($0.id) == true }.map(\.name), target, true) }
+                        Button("Review sync") {
+                            guard let destination else { return }
+                            model.plan(assets.filter { profiles[key]?.contains($0.id) == true }.map(\.name), destination, true)
+                        }.disabled(destination == nil)
                     }
                 }
             }
@@ -236,14 +243,14 @@ struct ProfileView: View {
 
 struct MCPView: View {
     @EnvironmentObject var model: Model
-    @ViewState var harness = Harness.claude
+    @ViewState var target = MCPTarget.claude
     @ViewState var name = ""
     @ViewState var endpoint = ""
     var body: some View {
-        let config = try? MCPConfig(harness: harness, name: name, endpoint: endpoint)
+        let config = try? MCPConfig(target: target, name: name, endpoint: endpoint)
         Form {
             Section("Project HTTP server") {
-                Picker("Harness", selection: $harness) { ForEach(Harness.allCases) { Text($0.rawValue).tag($0) } }
+                Picker("Harness", selection: $target) { ForEach(MCPTarget.allCases) { Text($0.rawValue).tag($0) } }
                 TextField("Server name", text: $name)
                 TextField("HTTPS endpoint", text: $endpoint)
             }

@@ -1,5 +1,8 @@
 import SwiftUI
+import OSLog
 import HubKit
+
+private let log = Logger(subsystem: "io.github.moshekhorshidi.harnesshub", category: "workspace")
 
 struct Review: Identifiable {
     let id = UUID()
@@ -31,7 +34,9 @@ struct Editor: Identifiable {
                 self.busy = false
                 switch result {
                 case .success(let value): done(value)
-                case .failure(let problem): self.error = problem.localizedDescription
+                case .failure(let problem):
+                    log.error("Operation failed: \(problem.localizedDescription)")
+                    self.error = problem.localizedDescription
                 }
             }
         }

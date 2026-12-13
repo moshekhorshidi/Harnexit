@@ -7,6 +7,9 @@ import Testing
     var lib: Library!
     let name = "review"
     let fm = FileManager.default
+    let claude = try! Harness(id: "claude", name: "Claude Code", base: ".claude")
+    let cursor = try! Harness(id: "cursor", name: "Cursor", base: ".cursor")
+    let opencode = try! Harness(id: "opencode", name: "OpenCode", base: ".config/opencode")
     init() throws {
         home = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let source = home.appendingPathComponent(".claude/skills/review/references")
@@ -18,8 +21,8 @@ import Testing
     }
     deinit { if let home { try? fm.removeItem(at: home) } }
     func path(_ rel: String) -> URL { home.appendingPathComponent(rel) }
-    func importPlan() throws -> Plan { try lib.preview(name: name, harness: .claude, deploy: false) }
-    func syncPlan() throws -> Plan { try lib.preview(name: name, harness: .cursor, deploy: true) }
+    func importPlan() throws -> Plan { try lib.preview(name: name, harness: claude, deploy: false) }
+    func syncPlan() throws -> Plan { try lib.preview(name: name, harness: cursor, deploy: true) }
     @Test func testFullWorkflow() throws {
         let plan = try importPlan()
         #expect(Set(plan.files) == ["SKILL.md", "references", "references/guide.bin"])
@@ -75,7 +78,7 @@ import Testing
     @Test func testLinksAndNames() throws {
         try fm.createSymbolicLink(at: path(".claude/skills/review/link"), withDestinationURL: home)
         #expect(throws: (any Error).self) { try importPlan() }
-        #expect(throws: (any Error).self) { try lib.preview(name: "..", harness: .cursor, deploy: false) }
+        #expect(throws: (any Error).self) { try lib.preview(name: "..", harness: cursor, deploy: false) }
     }
     @Test func testProfileAndCorruptRevision() throws {
         try lib.apply(importPlan())
@@ -103,14 +106,66 @@ import Testing
         #expect(try lib.state().deployments[".cursor/review"] == plan.digest)
         #expect(!fm.fileExists(atPath: journal.path))
     }
+    @Test func testUnfinishedJournalWithHarnessRecord() throws {
+        let plan = try importPlan()
+        try lib.apply(plan)
+        try fm.createDirectory(at: path(".cursor/skills"), withIntermediateDirectories: true)
+        try fm.copyItem(at: path(".claude/skills/review"), to: path(".cursor/skills/review"))
+        let record: [String: Any] = ["name": name, "stage": ".hub-" + UUID().uuidString, "new": plan.digest,
+                                     "harness": ["id": "cursor", "name": "Cursor", "base": ".cursor"]]
+        try JSONSerialization.data(withJSONObject: record).write(to: path(".harness-hub/pending.json"))
+        #expect(try lib.state().deployments[".cursor/review"] == plan.digest)
+    }
+    @Test func testNestedHarnessDirectory() throws {
+        try lib.apply(importPlan())
+        #expect(throws: (any Error).self) { try lib.preview(name: name, harness: opencode, deploy: true) }
+        try fm.createDirectory(at: path(".config/opencode"), withIntermediateDirectories: true)
+        try lib.apply(lib.preview(name: name, harness: opencode, deploy: true))
+        #expect(try String(contentsOf: path(".config/opencode/skills/review/SKILL.md")) == "First revision")
+        #expect(try lib.state().deployments[".config/opencode/review"] != nil)
+    }
+    @Test func testLinkedHarnessDirectoryIsRefused() throws {
+        try lib.apply(importPlan())
+        let elsewhere = path("elsewhere/opencode")
+        try fm.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: path(".config"), withDestinationURL: path("elsewhere"))
+        #expect(throws: (any Error).self) { try lib.preview(name: name, harness: opencode, deploy: true) }
+        #expect(!fm.fileExists(atPath: elsewhere.appendingPathComponent("skills").path))
+    }
+    @Test func testInventoryProtocol() throws {
+        func records(_ fields: [String]) -> Data { Data(fields.flatMap { Array($0.utf8) + [0] }) }
+        let header = ["harness-hub-inventory", "2"]
+        let rows = try parseInventory(records(header + ["harness", "claude", "Claude Code", ".claude", "present", "skill", "review",
+                                                        "harness", "opencode", "OpenCode", ".config/opencode", "absent"]))
+        #expect(rows.map(\.harness) == [claude, opencode])
+        #expect(rows.map(\.present) == [true, false])
+        #expect(rows[0].names == ["review"] && rows[1].names.isEmpty)
+        for bad in [["harness-hub-inventory", "1"], header + ["skill", "orphan"],
+                    header + ["harness", "x", "X", "../escape", "present"],
+                    header + ["harness", "x", "X", ".x", "maybe"],
+                    header + ["harness", "x", "X", ".x", "absent", "harness", "x", "X", ".y", "absent"],
+                    header + ["unknown"]] {
+            #expect(throws: (any Error).self) { try parseInventory(records(bad)) }
+        }
+        #expect(throws: (any Error).self) { try parseInventory(Data()) }
+        #expect(throws: (any Error).self) { try parseInventory(Data("harness-hub-inventory".utf8)) }
+    }
+    @Test func testHarnessDefinitionsAreValidated() throws {
+        for (id, base) in [("", ".x"), ("Upper", ".x"), ("x", ""), ("x", "/abs"), ("x", "a//b"), ("x", ".."), ("x", "a/../b")] {
+            #expect(throws: (any Error).self) { try Harness(id: id, name: "X", base: base) }
+        }
+        let decoded = try JSONDecoder().decode([Harness].self, from: Data(#"["Codex", {"id":"opencode","name":"OpenCode","base":".config/opencode"}]"#.utf8))
+        #expect(decoded == [try Harness(id: "codex", name: "Codex", base: ".agents"), opencode])
+        #expect(try JSONDecoder().decode(Harness.self, from: JSONEncoder().encode(opencode)) == opencode)
+    }
     @Test func testMCPConfigurationIsExclusiveAndOffline() throws {
-        for harness in Harness.allCases {
-            let config = try MCPConfig(harness: harness, name: "docs", endpoint: "https://example.org/mcp")
+        for target in MCPTarget.allCases {
+            let config = try MCPConfig(target: target, name: "docs", endpoint: "https://example.org/mcp")
             try config.create(in: home)
-        #expect(try String(contentsOf: path(config.relativePath)) == config.text)
+            #expect(try String(contentsOf: path(config.relativePath)) == config.text)
             #expect(throws: (any Error).self) { try config.create(in: home) }
         }
-        #expect(throws: (any Error).self) { try MCPConfig(harness: .cursor, name: "docs", endpoint: "https://u:p@example.org") }
-        #expect(throws: (any Error).self) { try MCPConfig(harness: .codex, name: "docs", endpoint: "https://example.org/?token=value") }
+        #expect(throws: (any Error).self) { try MCPConfig(target: .cursor, name: "docs", endpoint: "https://u:p@example.org") }
+        #expect(throws: (any Error).self) { try MCPConfig(target: .codex, name: "docs", endpoint: "https://example.org/?token=value") }
     }
 }

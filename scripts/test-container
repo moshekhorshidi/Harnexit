@@ -7,7 +7,11 @@ expected='Claude Code: 1 skill
 Cursor: 1 skill
   "design"
 Codex: 1 skill
-  "documentation"'
+  "documentation"
+Gemini CLI: 1 skill
+  "research"
+OpenCode: 1 skill
+  "release"'
 if [ "$actual" != "$expected" ]; then
     printf 'Unexpected inventory output:\n%s\n' "$actual" >&2
     exit 1
