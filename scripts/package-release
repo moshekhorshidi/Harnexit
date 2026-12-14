@@ -1,8 +1,8 @@
 #!/bin/sh
-# Builds the GitHub Release archive and points Casks/harness-hub.rb at it.
+# Builds a notarized release archive or an explicitly named local test artifact.
 #
 #   Notarized: set DEVELOPER_ID_APPLICATION and NOTARY_PROFILE, then run with no arguments.
-#   Unsigned:  pass --unsigned. macOS asks people to approve the app on first launch.
+#   Local packaging check: pass --unsigned.
 #
 # Set HARNESS_BUILD_NUMBER to a number higher than the previous release's.
 set -eu
@@ -32,7 +32,9 @@ if [ "$unsigned" = false ]; then
     spctl --assess --type execute --verbose "$app"
 fi
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
-archive="MK-Skill-Ledger-$version-$(uname -m).zip"
+suffix=
+if [ "$unsigned" = true ]; then suffix="-local-adhoc"; fi
+archive="MK-Skill-Ledger-$version-$(uname -m)$suffix.zip"
 ditto -c -k --keepParent "$app" "$stage/$archive"
 mv "$stage/$archive" "build/$archive"
 sha=$(cd build && shasum -a 256 "$archive" | tee "$archive.sha256" | cut -d ' ' -f 1)

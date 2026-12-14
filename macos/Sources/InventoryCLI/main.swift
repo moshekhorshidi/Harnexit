@@ -31,6 +31,7 @@ if args == ["--version"] || args == ["-V"] {
       let plan = try Library.reviewSync(
         home: URL(fileURLWithPath: args[4]), name: args[3], harness: harness)
       print(plan.notice ?? (plan.root.rawValue + "/skills/" + plan.name))
+      if let warning = plan.overlapWarning { print("Confirmation required. " + warning) }
       for change in plan.changes { print(change) }
       exit(0)
     }
@@ -47,6 +48,13 @@ else {
 }
 do {
   let rows = try discover(home: URL(fileURLWithPath: args.last!))
+  if !args.contains("--json") {
+    var reported = Set<InventoryIssue>()
+    for issue in rows.flatMap(\.issues) where reported.insert(issue).inserted {
+      FileHandle.standardError.write(
+        Data(("Partial inventory at " + issue.path + ". " + issue.message + "\n").utf8))
+    }
+  }
   if args.count == 3 && args[1] == "--json" {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -55,7 +63,8 @@ do {
     func field(_ value: String) { FileHandle.standardOutput.write(Data((value + "\0").utf8)) }
     field("harness-hub-inventory")
     field("2")
-    for row in rows {
+    // Version 2 consumers expect the six original adapter records.
+    for row in rows where row.harness != .antigravityCLI && row.harness != .antigravityIDE {
       let native = row.harness.readRoots[0]
       for part in [
         "harness", row.harness.stableID, row.harness.rawValue, native.rawValue,

@@ -13,6 +13,8 @@ public enum SkillRoot: String, CaseIterable, Codable {
   case legacyCodex = ".codex"
   case opencode = ".config/opencode"
   case gemini = ".gemini"
+  case antigravityCLI = ".gemini/antigravity-cli"
+  case antigravityIDE = ".gemini/antigravity"
   case antigravity = ".gemini/config"
 }
 
@@ -21,6 +23,8 @@ public enum Harness: String, CaseIterable, Codable, Identifiable {
   case cursor = "Cursor"
   case codex = "Codex"
   case antigravity = "Antigravity"
+  case antigravityCLI = "Antigravity CLI"
+  case antigravityIDE = "Antigravity IDE"
   case opencode = "OpenCode"
   case gemini = "Gemini CLI (legacy)"
   public var id: Self { self }
@@ -30,7 +34,9 @@ public enum Harness: String, CaseIterable, Codable, Identifiable {
     case .codex: return [.shared]
     case .opencode: return [.opencode, .shared, .claude]
     case .gemini: return [.gemini, .shared]
-    case .antigravity: return [.antigravity]
+    case .antigravity: return [.antigravity, .shared]
+    case .antigravityCLI: return [.antigravity, .shared, .antigravityCLI, .gemini]
+    case .antigravityIDE: return [.antigravity, .antigravityIDE]
     case .cursor: return [.cursor, .shared, .claude, .legacyCodex]
     }
   }
@@ -68,11 +74,18 @@ public struct SkillLocation: Codable, Hashable, Identifiable {
   public var name: String { String(path.split(separator: "/").last!) }
   public var id: String { root.rawValue + "/skills/" + path }
 }
+public struct InventoryIssue: Encodable, Hashable {
+  public let root: SkillRoot
+  public let path: String
+  public let message: String
+}
+
 public struct Installation: Identifiable, Encodable {
   public var id: Harness { harness }
   public let harness: Harness
   public let present: Bool
   public let nativePresent: Bool
+  public let issues: [InventoryIssue]
   public let skills: [SkillLocation]
   public var uniqueCount: Int { Set(skills.map(\.name)).count }
 }
@@ -102,36 +115,57 @@ public func discover(home: URL) throws -> [Installation] {
 
 package func discover(home: Directory) throws -> [Installation] {
   var found = [SkillRoot: [SkillLocation]]()
+  var issues = [SkillRoot: [InventoryIssue]]()
   for root in SkillRoot.allCases {
-    guard let folder = try skillDirectory(home, root) else { continue }
-    var entries = [SkillLocation]()
-    var inspected = 0
-    func walk(_ dir: Directory, prefix: String, depth: Int) throws {
-      guard depth < 12 else { throw HubError("Too many nested groups in " + root.rawValue) }
-      for name in try dir.names(limit: 4096, skipUnusable: true) where !name.hasPrefix(".") {
-        inspected += 1
-        guard inspected <= 8192 else {
-          throw HubError("Skill inventory exceeds the limit in " + root.rawValue)
-        }
-        let path = prefix + name
-        let kind = try dir.info(name).map { $0.st_mode & 0o170000 }
-        if kind == 0o120000 {
-          entries.append(.init(root: root, path: path, linked: true))
-        } else if kind == 0o040000 {
-          let child = try dir.child(name)
-          if let manifest = try child.info("SKILL.md") {
-            let type = manifest.st_mode & 0o170000
-            if type == 0o100000 || type == 0o120000 {
-              entries.append(.init(root: root, path: path, linked: type == 0o120000))
-            }
-          } else {
-            try walk(child, prefix: path + "/", depth: depth + 1)
-          }
-        }
+    let basePath = root.rawValue + "/skills"
+    var warnings = [InventoryIssue]()
+    func record(_ path: String, _ message: String) {
+      if warnings.count < 16 {
+        warnings.append(.init(root: root, path: path, message: message))
+      } else if warnings.count == 16 {
+        warnings.append(.init(root: root, path: basePath, message: "Additional warnings omitted."))
       }
     }
-    try walk(folder, prefix: "", depth: 0)
-    found[root] = entries
+    var entries = [SkillLocation]()
+    var remaining = 8192
+    func walk(_ dir: Directory, prefix: String, depth: Int) {
+      let relative = prefix.isEmpty ? basePath : basePath + "/" + prefix
+      guard depth < 12 else {
+        record(relative, "Skipped at the directory depth limit.")
+        return
+      }
+      do {
+        let listing = try dir.listing(limit: min(remaining, 4096), partial: true)
+        remaining -= listing.inspected
+        if listing.truncated { record(relative, "Inventory entry limit reached.") }
+        for name in listing.names where !name.hasPrefix(".") {
+          let path = prefix.isEmpty ? name : prefix + "/" + name
+          do {
+            let kind = try dir.info(name).map { $0.st_mode & 0o170000 }
+            if kind == 0o120000 {
+              entries.append(.init(root: root, path: path, linked: true))
+            } else if kind == 0o040000 {
+              let child = try dir.child(name)
+              if let manifest = try child.info("SKILL.md") {
+                let type = manifest.st_mode & 0o170000
+                if type == 0o100000 || type == 0o120000 {
+                  entries.append(.init(root: root, path: path, linked: type == 0o120000))
+                }
+              } else {
+                walk(child, prefix: path, depth: depth + 1)
+              }
+            }
+          } catch { record(basePath + "/" + path, error.localizedDescription) }
+        }
+      } catch { record(relative, error.localizedDescription) }
+    }
+    do {
+      if let folder = try skillDirectory(home, root) {
+        walk(folder, prefix: "", depth: 0)
+        found[root] = entries
+      }
+    } catch { record(basePath, error.localizedDescription) }
+    issues[root] = warnings
   }
   return Harness.allCases.map { harness in
     let skills = harness.readRoots.flatMap { found[$0] ?? [] }.filter {
@@ -139,6 +173,7 @@ package func discover(home: Directory) throws -> [Installation] {
     }
     return Installation(
       harness: harness, present: harness.readRoots.contains { found[$0] != nil },
-      nativePresent: found[harness.readRoots[0]] != nil, skills: skills)
+      nativePresent: found[harness.readRoots[0]] != nil,
+      issues: harness.readRoots.flatMap { issues[$0] ?? [] }, skills: skills)
   }
 }

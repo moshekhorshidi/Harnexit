@@ -129,7 +129,64 @@ import Testing
     try lib.apply(visible)
     #expect(!fm.fileExists(atPath: path(".cursor/skills/review").path))
     #expect(!fm.fileExists(atPath: path(".agents/skills/review").path))
+    let plan = try lib.preview(name: name, harness: .codex, deploy: true)
+    #expect(plan.overlapWarning?.contains("Cursor") == true)
+    #expect(plan.overlapWarning?.contains("OpenCode") == true)
+    #expect(throws: (any Error).self) { try lib.apply(plan) }
+    #expect(!fm.fileExists(atPath: path(".agents/skills/review").path))
+    try lib.apply(plan, confirmOverlap: true)
+    #expect(try String(contentsOf: path(".agents/skills/review/SKILL.md")) == first)
+    let repeated = try lib.preview(name: name, harness: .codex, deploy: true)
+    #expect(repeated.changes.isEmpty)
+    try Data(revised.utf8).write(to: path(".agents/skills/review/SKILL.md"))
+    #expect(throws: (any Error).self) { try lib.apply(repeated, confirmOverlap: true) }
     #expect(throws: (any Error).self) { try lib.preview(name: name, harness: .codex, deploy: true) }
+  }
+
+  @Test func syncCodexIntoClaudeRequiresCurrentConfirmation() throws {
+    try fm.createDirectory(at: path(".agents/skills"), withIntermediateDirectories: true)
+    try fm.moveItem(at: path(".claude/skills/review"), to: path(".agents/skills/review"))
+    try lib.apply(lib.preview(name: name, harness: .codex, deploy: false))
+    let preview = try lib.preview(name: name, harness: .claude, deploy: true)
+    #expect(preview.overlapWarning != nil)
+    #expect(throws: (any Error).self) { try lib.apply(preview) }
+    try fm.moveItem(at: path(".agents/skills/review"), to: path("aside"))
+    #expect(throws: (any Error).self) { try lib.apply(preview, confirmOverlap: true) }
+    try fm.moveItem(at: path("aside"), to: path(".agents/skills/review"))
+    try lib.apply(lib.preview(name: name, harness: .claude, deploy: true), confirmOverlap: true)
+    #expect(try String(contentsOf: path(".claude/skills/review/SKILL.md")) == first)
+    #expect(try String(contentsOf: path(".agents/skills/review/SKILL.md")) == first)
+  }
+
+  @Test func inventoryContinuesAfterUnreadableFolder() throws {
+    let blocked = path(".cursor/skills/private-notes")
+    try fm.createDirectory(at: blocked, withIntermediateDirectories: true)
+    let sibling = path(".cursor/skills/design")
+    try fm.createDirectory(at: sibling, withIntermediateDirectories: true)
+    try Data().write(to: sibling.appendingPathComponent("SKILL.md"))
+    try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: blocked.path)
+    defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: blocked.path) }
+    let rows = try discover(home: home)
+    let cursor = try #require(rows.first { $0.harness == .cursor })
+    #expect(cursor.issues.map(\.path) == [".cursor/skills/private-notes"])
+    #expect(Set(cursor.skills.map(\.name)) == ["design", "review"])
+    #expect(rows.first { $0.harness == .claude }?.issues.isEmpty == true)
+    try lib.apply(importPlan())
+    #expect(throws: (any Error).self) { try lib.preview(name: name, harness: .codex, deploy: true) }
+  }
+
+  @Test func oversizedRootStillReturnsOtherInstallationsAndPartialResults() throws {
+    let dir = path(".cursor/skills")
+    try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    for index in 0...4096 {
+      try fm.createSymbolicLink(
+        at: dir.appendingPathComponent("item-\(index)"), withDestinationURL: home)
+    }
+    let rows = try discover(home: home)
+    let cursor = try #require(rows.first { $0.harness == .cursor })
+    #expect(cursor.issues.map(\.path) == [".cursor/skills"])
+    #expect(cursor.skills.filter(\.linked).count == 4096)
+    #expect(rows.first { $0.harness == .claude }?.skills.first?.name == name)
   }
   @Test func visibilityChangesAfterPreview() throws {
     try lib.apply(importPlan())

@@ -26,14 +26,14 @@ The installed app runs without Docker or a toolchain. SwiftPM downloads the pinn
 
 ## What you can do
 
-- **Harnesses** shows physical origins, shared visibility and linked entries. It inventories Claude Code, Cursor, Codex, Antigravity, OpenCode and legacy Gemini CLI directories. A linked entry is informational. Its target is never opened.
+- **Harnesses** shows physical origins, shared visibility and linked entries. It inventories Claude Code, Cursor, Codex, OpenCode, Antigravity App, CLI and IDE, and legacy Gemini CLI directories. Unreadable or oversized folders produce a partial inventory with the affected path. A linked entry is informational. Its target is never opened.
 - **Review import** checks the skill name and description, previews file and text changes, then saves a verified copy. Large and binary changes have a path summary.
 - **Skill library** edits SKILL.md, restores earlier revisions, prunes history, removes library entries and uninstalls unchanged copies created by this app. Independent edits block replacement or uninstall.
-- **Sync to** checks other tools that read the same folders. If Cursor already sees a Claude skill, the review shows its original location. New shared Cursor and Codex deployments use `.agents/skills` when doing so is unambiguous.
+- **Sync to** checks other tools that read the same folders. If Cursor already sees a Claude skill, the review shows its original location. To share between Claude Code and Codex, import the skill, choose the other tool under **Sync to**, and review both paths. Confirm the extra copy when Cursor or OpenCode can see both. Independent edits still require review.
 - **Profiles** group skills for reviewed sync. The toolbar backup menu exports revisions and profiles, or restores them into an empty library.
 - **Native CLI** supports `mk-skill-ledger sync --dry-run <harness-id> <skill> <workspace>` and `mk-skill-ledger mcp render codex docs https://example.org/mcp`.
 - **MCP configuration** previews project configuration for HTTPS servers in Claude Code, Cursor, or Codex. Existing configurations require manual merging.
 
-Backups are readable files. The existing `.harness-hub` vault remains supported. The original v0.2.0 Homebrew cask installs that historical release. This preview is available from source; a new downloadable build requires separate signing, notarization and clean-Mac testing.
+Backups are readable files. The existing `.harness-hub` vault remains supported. Build this source candidate using the commands above. A supported downloadable build requires Developer ID signing, notarization and a clean-Mac installation test.
 
 [Architecture and compatibility](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

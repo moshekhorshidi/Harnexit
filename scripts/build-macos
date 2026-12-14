@@ -18,7 +18,10 @@ cp LICENSE "$app/Contents/Resources/LICENSE"
 cp macos/.build/checkouts/Yams/LICENSE "$app/Contents/Resources/Yams-LICENSE"
 cp macos/PrivacyInfo.xcprivacy "$app/Contents/Resources/"
 cp macos/Info.plist "$app/Contents/Info.plist"
-build_number=${HARNESS_BUILD_NUMBER:-$(git rev-list --count HEAD)}
+build_number=${HARNESS_BUILD_NUMBER:-}
+if [ -z "$build_number" ]; then
+    if [ -e .git ]; then build_number=$(git rev-list --count HEAD); else build_number=1; fi
+fi
 case "$build_number" in ''|*[!0-9]*) echo "Invalid build number" >&2; exit 2;; esac
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"
 codesign --force --sign - "$app/Contents/Helpers/mk-skill-ledger"

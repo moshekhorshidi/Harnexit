@@ -11,7 +11,14 @@ Cursor: names=3 entries=3
   .claude/skills/review
 Codex: names=1 entries=1
   .agents/skills/documentation
-Antigravity: names=1 entries=1
+Antigravity: names=2 entries=2
+  .gemini/config/skills/planning
+  .agents/skills/documentation
+Antigravity CLI: names=3 entries=3
+  .gemini/config/skills/planning
+  .agents/skills/documentation
+  .gemini/skills/research
+Antigravity IDE: names=1 entries=1
   .gemini/config/skills/planning
 OpenCode: names=3 entries=3
   .config/opencode/skills/release

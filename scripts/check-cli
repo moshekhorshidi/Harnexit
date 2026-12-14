@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -13,7 +14,12 @@ def run(*args):
 
 assert run("--version").strip() == b"mk-skill-ledger 0.3.0-alpha.1"
 rows = json.loads(run("discover", "--json", root))
-assert len(rows) == 6
+assert len(rows) == 8
+assert all(row["issues"] == [] for row in rows)
+surfaces = {row["harness"]: {skill["path"] for skill in row["skills"]} for row in rows}
+assert surfaces["Antigravity"] == {"planning", "documentation"}
+assert surfaces["Antigravity CLI"] == {"planning", "documentation", "research"}
+assert surfaces["Antigravity IDE"] == {"planning"}
 cursor = next(row for row in rows if row["harness"] == "Cursor")
 assert {item["path"] for item in cursor["skills"]} == {"design", "documentation", "review"}
 fields = run("discover", "--null", root).split(b"\0")
@@ -23,3 +29,23 @@ assert subprocess.run([cli, "unknown"], capture_output=True).returncode == 2
 
 config = tomllib.loads(run("mcp", "render", "codex", "docs", "https://example.org/mcp").decode())
 assert config == {"mcp_servers": {"docs": {"url": "https://example.org/mcp"}}}
+
+# A malformed skills directory yields a visible, machine-readable warning while
+# accessible roots and the original NUL protocol remain usable.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    skill = home / ".claude/skills/example"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").touch()
+    (home / ".cursor").mkdir()
+    (home / ".cursor/skills").touch()
+    rows = json.loads(run("discover", "--json", home))
+    by_name = {row["harness"]: row for row in rows}
+    assert by_name["Claude Code"]["issues"] == []
+    assert by_name["Cursor"]["issues"][0]["path"] == ".cursor/skills"
+    assert by_name["Cursor"]["skills"][0]["path"] == "example"
+    for mode in [[], ["--null"]]:
+        result = subprocess.run([cli, "discover", *mode, home], capture_output=True, check=True)
+        assert b"Partial inventory at .cursor/skills" in result.stderr
+        assert b"example" in result.stdout and b"Partial inventory" not in result.stdout
+    assert subprocess.run([cli, "discover", home / "absent"], capture_output=True).returncode == 1

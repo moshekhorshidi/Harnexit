@@ -56,7 +56,13 @@ package final class Directory {
     return nil
   }
 
-  package func names(limit: Int, skipUnusable: Bool = false) throws -> [String] {
+  package func names(limit: Int) throws -> [String] {
+    try listing(limit: limit, partial: false).names
+  }
+
+  package func listing(limit: Int, partial: Bool) throws -> (
+    names: [String], inspected: Int, truncated: Bool
+  ) {
     let copy = openat(fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
     try check(copy >= 0, "List directory")
     guard let stream = fdopendir(copy) else {
@@ -72,23 +78,25 @@ package final class Directory {
         try check(errno == 0, "Read directory")
         break
       }
-      inspected += 1
-      guard inspected <= limit + 2 else { throw HubError("Directory exceeds the entry limit.") }
       let name = withUnsafePointer(to: &entry.pointee.d_name) {
         $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: dirent().d_name))
         { String(validatingUTF8: $0) }
       }
+      if name == "." || name == ".." { continue }
+      guard inspected < limit else {
+        if partial { return (result.sorted(), inspected, true) }
+        throw HubError("Directory exceeds the entry limit.")
+      }
+      inspected += 1
       guard let name else {
-        if skipUnusable { continue }
+        if partial { continue }
         throw HubError("A filename is not valid UTF-8.")
       }
-      if name == "." || name == ".." { continue }
-      if skipUnusable && (try? component(name)) == nil { continue }
+      if partial && (try? component(name)) == nil { continue }
       try component(name)
-      guard result.count < limit else { throw HubError("Directory exceeds the entry limit.") }
       result.append(name)
     }
-    return result.sorted()
+    return (result.sorted(), inspected, false)
   }
 
   package func flush() throws { try check(fsync(fd) == 0, "Flush directory") }

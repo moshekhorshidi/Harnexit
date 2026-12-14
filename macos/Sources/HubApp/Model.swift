@@ -59,13 +59,13 @@ struct Editor: Identifiable {
       self.review = Review(plans: $0)
     }
   }
-  func apply(_ plans: [Plan]) {
+  func apply(_ plans: [Plan], confirmOverlap: Bool) {
     guard let home else { return }
     review = nil
     run {
       let lib = try Library(home: home)
       for (index, plan) in plans.enumerated() {
-        do { try lib.apply(plan) } catch {
+        do { try lib.apply(plan, confirmOverlap: confirmOverlap) } catch {
           throw NSError(
             domain: "HarnessHub", code: 1,
             userInfo: [

@@ -24,6 +24,7 @@ public struct Plan {
   public let root: SkillRoot
   public let path: String
   public let notice: String?
+  public let overlapWarning: String?
   public let files: [String]
   public let changes: [String]
   public let textChanges: [String: String]
@@ -119,37 +120,50 @@ public final class Library {
       "Store revision")
     try objects.flush()
   }
-  private func destination(_ name: String, _ harness: Harness) throws -> (SkillRoot, String?) {
-    // Include sibling readers of the proposed write root. A Codex install
-    // in .agents can introduce a duplicate for Cursor even when Codex has none.
+  private struct Destination {
+    let root: SkillRoot
+    var notice: String? = nil
+    var warning: String? = nil
+  }
+
+  private func destination(_ name: String, _ harness: Harness) throws -> Destination {
     let rows = try discover(home: home)
     let readers = rows.filter { $0.harness.readRoots.contains(harness.writeRoot) }
+    if let issue = readers.flatMap(\.issues).first {
+      throw HubError("Cannot verify skill visibility at " + issue.path + ". " + issue.message)
+    }
     let matches = Set(
       readers.flatMap(\.skills).filter { $0.name.caseInsensitiveCompare(name) == .orderedSame })
-    if matches.isEmpty {
-      if harness.writeRoot != .shared, try baseDirectory(home, harness.writeRoot) == nil {
-        throw HubError("The selected harness directory is absent.")
-      }
-      return (harness.writeRoot, nil)
-    }
     let paths = matches.map(\.id).sorted().joined(separator: ", ")
-    guard matches.count == 1, let existing = matches.first, existing.name == name else {
+    let visible = Set(rows.filter { $0.harness == harness }.flatMap(\.skills)).intersection(matches)
+    guard visible.count <= 1, matches.allSatisfy({ $0.name == name }) else {
       throw HubError("Overlapping skill names. Review the existing copies at " + paths)
     }
-    guard harness.readRoots.contains(existing.root) else {
-      throw HubError(
-        "Installing here would create a second copy visible to another harness at " + paths)
-    }
-    if existing.linked || existing.path != name
-      || existing.root != harness.writeRoot && !(harness == .cursor && existing.root == .cursor)
+    if let existing = visible.first,
+      existing.linked || existing.path != name
+        || (existing.root != harness.writeRoot && !(harness == .cursor && existing.root == .cursor))
     {
-      return (
-        existing.root,
-        "Already visible through " + existing.id
-          + ". Manage the original location to change its contents."
-      )
+      return Destination(
+        root: existing.root,
+        notice: "Already visible through " + existing.id
+          + ". Manage the original location to change its contents.")
     }
-    return (existing.root, nil)
+    let root = visible.first?.root ?? harness.writeRoot
+    if root != .shared, try baseDirectory(home, root) == nil {
+      throw HubError("The selected harness directory is absent.")
+    }
+    let others = matches.subtracting(visible)
+    guard !others.isEmpty else { return Destination(root: root) }
+    let counterpart: SkillRoot = harness == .claude ? .shared : .claude
+    guard harness == .codex || harness == .claude, others.count == 1,
+      let other = others.first, other.root == counterpart, other.path == name, !other.linked
+    else { throw HubError("Overlapping skill names. Review the existing copies at " + paths) }
+    let affected = readers.filter { $0.harness.readRoots.contains(other.root) }
+      .map { $0.harness.rawValue }.joined(separator: ", ")
+    return Destination(
+      root: root,
+      warning: "Both " + other.id + " and " + root.rawValue
+        + "/skills/" + name + " will be visible to " + affected + ".")
   }
   private func snapshot(_ dir: Directory?, _ name: String) throws -> BundleData? {
     guard let dir, try dir.info(name) != nil else { return nil }
@@ -179,14 +193,17 @@ public final class Library {
     return try locked { state in
       let known = try asset(state, name)
       let physical: SkillRoot
+      var warning: String?
       if deploy {
-        let (chosen, notice) = try destination(name, harness)
-        physical = chosen
-        if let notice {
+        let choice = try destination(name, harness)
+        physical = choice.root
+        warning = choice.warning
+        if let notice = choice.notice {
           guard let known else { throw HubError("Import the skill first.") }
           return Plan(
             name: name, harness: harness, digest: known.current, previous: nil,
-            root: physical, path: name, notice: notice, files: [], changes: [], textChanges: [:],
+            root: physical, path: name, notice: notice, overlapWarning: nil, files: [], changes: [],
+            textChanges: [:],
             bytes: 0, deploying: true)
         }
       } else {
@@ -235,21 +252,27 @@ public final class Library {
       return Plan(
         name: name, harness: harness, digest: bundle.digest,
         previous: deploy ? target?.digest : known?.current,
-        root: physical, path: name, notice: nil, files: bundle.entries.map(\.path),
+        root: physical, path: name, notice: nil, overlapWarning: warning,
+        files: bundle.entries.map(\.path),
         changes: changes, textChanges: textChanges,
         bytes: bundle.entries.reduce(0) { $0 + ($1.data?.count ?? 0) }, deploying: deploy)
     }
   }
 
-  public func apply(_ plan: Plan) throws {
+  public func apply(_ plan: Plan, confirmOverlap: Bool = false) throws {
     try validate(plan.name)
     try locked { state in
       if plan.deploying {
-        let (physical, notice) = try destination(plan.name, plan.harness)
-        guard physical == plan.root, notice == plan.notice else {
+        let choice = try destination(plan.name, plan.harness)
+        guard choice.root == plan.root, choice.notice == plan.notice,
+          choice.warning == plan.overlapWarning
+        else {
           throw HubError("Visibility changed. Review again.")
         }
-        if notice != nil { return }
+        if choice.notice != nil { return }
+        if choice.warning != nil && !confirmOverlap {
+          throw HubError("Confirm the reviewed overlapping copies before applying.")
+        }
       }
       let target = try snapshot(skillDirectory(home, plan.root), plan.name)
       let known = try asset(state, plan.name)

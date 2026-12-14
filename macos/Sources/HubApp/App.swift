@@ -147,9 +147,16 @@ struct Workspace: View {
       List {
         ForEach(model.installations) { item in
           Section {
-            if !item.present {
+            ForEach(item.issues, id: \.self) { issue in
+              Label(
+                "Partial inventory at " + issue.path + ". " + issue.message,
+                systemImage: "exclamationmark.triangle"
+              )
+              .textSelection(.enabled)
+            }
+            if !item.present && item.issues.isEmpty {
               Text("Skills folder absent").foregroundStyle(.secondary)
-            } else if item.skills.isEmpty {
+            } else if item.skills.isEmpty && item.issues.isEmpty {
               Text("No installed skills").foregroundStyle(.secondary)
             }
             ForEach(
@@ -191,6 +198,7 @@ struct Workspace: View {
 struct ReviewView: View {
   @EnvironmentObject var model: Model
   let review: Review
+  @ViewState private var confirmOverlap = false
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text(review.plans.first?.deploying == true ? "Review sync" : "Review import").font(
@@ -209,6 +217,9 @@ struct ReviewView: View {
               ).font(.caption)
             }
             Text(plan.deploying ? "Library → \(path)" : "\(path) → Library").font(.callout)
+            if let warning = plan.overlapWarning {
+              Label(warning, systemImage: "exclamationmark.triangle")
+            }
             if let notice = plan.notice {
               Text(notice)
             } else {
@@ -234,11 +245,18 @@ struct ReviewView: View {
           }
         }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
       }
+      let needsConfirmation = review.plans.contains { $0.overlapWarning != nil }
+      if needsConfirmation {
+        Toggle("Allow the overlapping skill copies listed above", isOn: $confirmOverlap)
+      }
       HStack {
         Spacer()
         Button("Cancel") { model.review = nil }.keyboardShortcut(.cancelAction)
-        Button("Apply reviewed changes") { model.apply(review.plans) }.buttonStyle(
-          .borderedProminent)
+        Button("Apply reviewed changes") {
+          model.apply(review.plans, confirmOverlap: confirmOverlap)
+        }.buttonStyle(
+          .borderedProminent
+        ).disabled(needsConfirmation && !confirmOverlap)
       }
     }.padding(24).frame(width: 600, height: 480)
   }
