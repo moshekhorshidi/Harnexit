@@ -1,322 +1,586 @@
-import Foundation
 import Darwin
+import Foundation
+import SkillInventory
 
 public struct Asset: Codable, Identifiable {
-    public var id: UUID
-    public var name: String
-    public var revisions: [String]
-    public var current: String
+  public var id: UUID
+  public var name: String
+  public var revisions: [String]
+  public var savedAt: [String: Date]?
+  public var current: String
 }
 public struct LibraryState: Codable {
-    public var version = 1
-    public var assets: [Asset] = []
-    public var deployments: [String: String] = [:]
-    public var profiles: [String: [UUID]] = [:]
+  public var version = 1
+  public var assets: [Asset] = []
+  public var deployments: [String: String] = [:]
+  public var ownedCopies: Set<String>?
+  public var profiles: [String: [UUID]] = [:]
 }
 public struct Plan {
-    public let name: String
-    public let harness: Harness
-    public let digest: String
-    public let previous: String?
-    public let files: [String]
-    public let changes: [String]
-    public let bytes: Int
-    public let deploying: Bool
+  public let name: String
+  public let harness: Harness
+  public let digest: String
+  public let previous: String?
+  public let root: SkillRoot
+  public let path: String
+  public let notice: String?
+  public let files: [String]
+  public let changes: [String]
+  public let textChanges: [String: String]
+  public let bytes: Int
+  public let deploying: Bool
 }
 
 private struct Transaction: Codable {
-    var harness: Harness
-    var name: String
-    var stage: String
-    var old: String?
-    var new: String
+  var harness: Harness
+  var name: String
+  var removal: Bool?
+  var physicalRoot: SkillRoot?
+  var stage: String
+  var old: String?
+  var new: String
 }
 
 public final class Library {
-    private let home: Directory
-    private let vault: Directory
-    private let objects: Directory
-    private let lock: Int32
-    private let encoder = JSONEncoder()
+  private let home: Directory
+  private let vault: Directory
+  private let objects: Directory
+  private let inProcess = NSLock()
+  private let readOnly: Bool
+  private let lock: Int32
+  private let encoder = JSONEncoder()
 
-    public init(home url: URL) throws {
-        home = try Directory(home: url)
-        vault = try home.child(".harness-hub", create: true)
-        objects = try vault.child("revisions", create: true)
-        lock = openat(vault.fd, "lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600)
-        try check(lock >= 0, "Open library lock")
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    }
-    deinit { close(lock) }
+  public convenience init(home url: URL) throws { try self.init(home: url, readOnly: false) }
+  private init(home url: URL, readOnly: Bool) throws {
+    self.readOnly = readOnly
+    home = try Directory(home: url)
+    vault = try home.child(".harness-hub", create: !readOnly)
+    objects = try vault.child("revisions", create: !readOnly)
+    lock = openat(
+      vault.fd, "lock",
+      (readOnly ? O_RDONLY : O_RDWR | O_CREAT) | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600)
+    try check(lock >= 0, "Open library lock")
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+  }
+  deinit { close(lock) }
 
-    private func locked<T>(_ action: (inout LibraryState) throws -> T) throws -> T {
-        try check(flock(lock, LOCK_EX | LOCK_NB) == 0, "Library is busy")
-        defer { flock(lock, LOCK_UN) }
-        var state = LibraryState()
-        if try vault.info("library.json") != nil {
-            state = try JSONDecoder().decode(LibraryState.self, from: vault.readFile("library.json", limit: 8_388_608).0)
-            guard state.version == 1 else { throw HubError("Unsupported vault version.") }
-        }
-        try recover(&state)
-        return try action(&state)
+  private func locked<T>(_ action: (inout LibraryState) throws -> T) throws -> T {
+    guard inProcess.try() else { throw HubError("Library is busy.") }
+    defer { inProcess.unlock() }
+    try check(flock(lock, LOCK_EX | LOCK_NB) == 0, "Library is busy")
+    defer { flock(lock, LOCK_UN) }
+    var state = LibraryState()
+    if try vault.info("library.json") != nil {
+      state = try JSONDecoder().decode(
+        LibraryState.self, from: vault.readFile("library.json", limit: 8_388_608).0)
+      guard state.version == 1 else { throw HubError("Unsupported vault version.") }
     }
-    private func save(_ state: LibraryState) throws {
-        let data = try encoder.encode(state)
-        guard data.count <= 8_388_608 else { throw HubError("Library metadata reached its size limit.") }
-        try vault.atomic("library.json", data)
+    if readOnly {
+      if try vault.info("pending.json") != nil {
+        throw HubError("An interrupted transaction needs recovery in the desktop app.")
+      }
+    } else {
+      try recover(&state)
     }
+    return try action(&state)
+  }
+  private func save(_ state: LibraryState) throws {
+    let data = try encoder.encode(state)
+    guard data.count <= 8_388_608 else {
+      throw HubError("Library metadata reached its size limit.")
+    }
+    try vault.atomic("library.json", data)
+  }
 
-    private func validate(_ name: String) throws {
-        try component(name)
-        guard !name.hasPrefix(".") else { throw HubError("Hidden skill names cannot be managed.") }
+  private func validate(_ name: String) throws {
+    try component(name)
+    guard !name.hasPrefix(".") else { throw HubError("Hidden skill names cannot be managed.") }
+  }
+  private func revision(_ digest: String) throws -> BundleData {
+    guard digest.count == 64, digest.allSatisfy({ "0123456789abcdef".contains($0) }) else {
+      throw HubError("Invalid revision.")
     }
-    private func revision(_ digest: String) throws -> BundleData {
-        guard digest.count == 64, digest.allSatisfy({ "0123456789abcdef".contains($0) }) else { throw HubError("Invalid revision.") }
-        let result = try BundleData(objects.child(digest))
-        guard result.digest == digest else { throw HubError("Stored revision failed integrity verification.") }
-        return result
+    let result = try BundleData(objects.child(digest))
+    guard result.digest == digest else {
+      throw HubError("Stored revision failed integrity verification.")
     }
-    private func remember(_ bundle: BundleData) throws {
-        let digest = bundle.digest
-        if try objects.info(digest) != nil { _ = try revision(digest); return }
-        let stage = ".hub-" + UUID().uuidString
-        try bundle.materialize(in: objects.child(stage, create: true))
-        try check(renameatx_np(objects.fd, stage, objects.fd, digest, UInt32(RENAME_EXCL)) == 0, "Store revision")
-        try objects.flush()
+    return result
+  }
+  private func remember(_ bundle: BundleData) throws {
+    let digest = bundle.digest
+    if try objects.info(digest) != nil {
+      _ = try revision(digest)
+      return
     }
-    /// The harness directory, or nil when it is absent. Every component must be a
-    /// real directory, so a link cannot redirect writes outside the workspace.
-    private func harnessDirectory(_ harness: Harness) throws -> Directory? {
-        var dir = home
-        for part in harness.components {
-            guard let info = try dir.info(part) else { return nil }
-            guard info.st_mode & S_IFMT == S_IFDIR else {
-                throw HubError("\(harness.base) is a link or a file. Harness Hub only uses real directories.")
-            }
-            dir = try dir.child(part)
-        }
-        return dir
+    let stage = ".hub-" + UUID().uuidString
+    try bundle.materialize(in: objects.child(stage, create: true))
+    try check(
+      renameatx_np(objects.fd, stage, objects.fd, digest, UInt32(RENAME_EXCL)) == 0,
+      "Store revision")
+    try objects.flush()
+  }
+  private func destination(_ name: String, _ harness: Harness) throws -> (SkillRoot, String?) {
+    // Include sibling readers of the proposed write root. A Codex install
+    // in .agents can introduce a duplicate for Cursor even when Codex has none.
+    let rows = try discover(home: home)
+    let readers = rows.filter { $0.harness.readRoots.contains(harness.writeRoot) }
+    let matches = Set(
+      readers.flatMap(\.skills).filter { $0.name.caseInsensitiveCompare(name) == .orderedSame })
+    if matches.isEmpty {
+      if harness.writeRoot != .shared, try baseDirectory(home, harness.writeRoot) == nil {
+        throw HubError("The selected harness directory is absent.")
+      }
+      return (harness.writeRoot, nil)
     }
-    /// The harness skills directory. Only `skills` itself is ever created.
-    private func root(_ harness: Harness, create: Bool = false) throws -> Directory? {
-        guard let base = try harnessDirectory(harness) else { return nil }
-        if !create, try base.info("skills") == nil { return nil }
-        return try base.child("skills", create: create)
+    let paths = matches.map(\.id).sorted().joined(separator: ", ")
+    guard matches.count == 1, let existing = matches.first, existing.name == name else {
+      throw HubError("Overlapping skill names. Review the existing copies at " + paths)
     }
-    private func snapshot(_ dir: Directory?, _ name: String) throws -> BundleData? {
-        guard let dir, try dir.info(name) != nil else { return nil }
-        return try BundleData(dir.child(name))
+    guard harness.readRoots.contains(existing.root) else {
+      throw HubError(
+        "Installing here would create a second copy visible to another harness at " + paths)
     }
-    private func key(_ harness: Harness, _ name: String) -> String { harness.base + "/" + name }
-    private func asset(_ state: LibraryState, _ name: String) throws -> Asset? {
-        let found = state.assets.first { $0.name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) == name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
-        if let found, found.name != name { throw HubError("A similarly named skill is already in your library.") }
-        return found
+    if existing.linked || existing.path != name
+      || existing.root != harness.writeRoot && !(harness == .cursor && existing.root == .cursor)
+    {
+      return (
+        existing.root,
+        "Already visible through " + existing.id
+          + ". Manage the original location to change its contents."
+      )
     }
+    return (existing.root, nil)
+  }
+  private func snapshot(_ dir: Directory?, _ name: String) throws -> BundleData? {
+    guard let dir, try dir.info(name) != nil else { return nil }
+    return try BundleData(dir.child(name))
+  }
+  private func key(_ root: SkillRoot, _ name: String) -> String { root.rawValue + "/" + name }
+  private func asset(_ state: LibraryState, _ name: String) throws -> Asset? {
+    let found = state.assets.first {
+      $0.name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        == name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+    if let found, found.name != name {
+      throw HubError("A similarly named skill is already in your library.")
+    }
+    return found
+  }
 
-    public func state() throws -> LibraryState { try locked { $0 } }
-    public func preview(name: String, harness: Harness, deploy: Bool) throws -> Plan {
-        try validate(name)
-        return try locked { state in
-            guard try harnessDirectory(harness) != nil else { throw HubError("\(harness.name) is not set up in this workspace: \(harness.base) is missing.") }
-            let target = try snapshot(root(harness), name)
-            let known = try asset(state, name)
-            let bundle: BundleData
-            if deploy {
-                guard let known else { throw HubError("Import this skill into your library first.") }
-                bundle = try revision(known.current)
-                if let target, target.digest != bundle.digest && target.digest != state.deployments[key(harness, name)] {
-                    throw HubError("Local changes detected. Review and import this harness copy before syncing.")
-                }
-            } else {
-                guard let target else { throw HubError("The selected skill is missing.") }
-                bundle = target
-            }
-            let previousBundle = deploy ? target : try known.map { try revision($0.current) }
-            let oldEntries = Dictionary(uniqueKeysWithValues: (previousBundle?.entries ?? []).map { ($0.path, $0) })
-            let newEntries = Dictionary(uniqueKeysWithValues: bundle.entries.map { ($0.path, $0) })
-            let changes = Set(oldEntries.keys).union(newEntries.keys).sorted().compactMap { path -> String? in
-                switch (oldEntries[path], newEntries[path]) {
-                case (nil, .some): return "Add   " + path
-                case (.some, nil): return "Remove   " + path
-                case let (.some(old), .some(new)) where old.data != new.data || old.executable != new.executable:
-                    return "Update   " + path
-                default: return nil
-                }
-            }
-            return Plan(name: name, harness: harness, digest: bundle.digest, previous: deploy ? target?.digest : known?.current,
-                        files: bundle.entries.map(\.path), changes: changes, bytes: bundle.entries.reduce(0) { $0 + ($1.data?.count ?? 0) }, deploying: deploy)
-        }
-    }
+  public static func reviewSync(home: URL, name: String, harness: Harness) throws -> Plan {
+    try Library(home: home, readOnly: true).preview(name: name, harness: harness, deploy: true)
+  }
 
-    public func apply(_ plan: Plan) throws {
-        try validate(plan.name)
-        try locked { state in
-            let target = try snapshot(root(plan.harness), plan.name)
-            let known = try asset(state, plan.name)
-            let id = key(plan.harness, plan.name)
-            if !plan.deploying {
-                guard let target, target.digest == plan.digest, known?.current == plan.previous else { throw HubError("Import preview is stale. Review again.") }
-                try remember(target)
-                update(&state, name: plan.name, digest: plan.digest)
-                state.deployments[id] = plan.digest
-                try save(state)
-                return
-            }
-            guard known?.current == plan.digest, target?.digest == plan.previous else { throw HubError("Sync preview is stale. Review again.") }
-            if target?.digest == plan.digest {
-                state.deployments[id] = plan.digest
-                try save(state)
-                return
-            }
-            guard target == nil || target?.digest == state.deployments[id] else { throw HubError("This copy has independent changes.") }
-            let content = try revision(plan.digest)
-            guard let dir = try root(plan.harness, create: true) else { throw HubError("Harness directory disappeared.") }
-            let txn = Transaction(harness: plan.harness, name: plan.name, stage: ".hub-" + UUID().uuidString, old: plan.previous, new: plan.digest)
-            try content.materialize(in: dir.child(txn.stage, create: true))
-            try vault.atomic("pending.json", encoder.encode(txn))
-            // Atomic directory switch. The previous bundle stays in the stage until verified.
-            let flags = target == nil ? RENAME_EXCL : RENAME_SWAP
-            try check(renameatx_np(dir.fd, txn.stage, dir.fd, plan.name, UInt32(flags)) == 0, "Activate reviewed copy")
-            try dir.flush()
-            try recover(&state)
+  public func state() throws -> LibraryState { try locked { $0 } }
+  public func preview(name: String, harness: Harness, deploy: Bool, source: SkillRoot? = nil) throws
+    -> Plan
+  {
+    try validate(name)
+    return try locked { state in
+      let known = try asset(state, name)
+      let physical: SkillRoot
+      if deploy {
+        let (chosen, notice) = try destination(name, harness)
+        physical = chosen
+        if let notice {
+          guard let known else { throw HubError("Import the skill first.") }
+          return Plan(
+            name: name, harness: harness, digest: known.current, previous: nil,
+            root: physical, path: name, notice: notice, files: [], changes: [], textChanges: [:],
+            bytes: 0, deploying: true)
         }
+      } else {
+        physical = source ?? harness.readRoots[0]
+        guard harness.readRoots.contains(physical) else {
+          throw HubError("Unsupported source directory.")
+        }
+      }
+      let target = try snapshot(skillDirectory(home, physical), name)
+      let bundle: BundleData
+      if deploy {
+        guard let known else { throw HubError("Import this skill into your library first.") }
+        bundle = try revision(known.current)
+        if let target,
+          target.digest != bundle.digest && target.digest != state.deployments[key(physical, name)]
+        {
+          throw HubError(
+            "Local changes detected. Review and import this harness copy before syncing.")
+        }
+      } else {
+        guard let target else { throw HubError("The selected skill is missing.") }
+        bundle = target
+      }
+      try validateDocument(bundle.entries.first { $0.path == "SKILL.md" }?.data, name: name)
+      let previousBundle = deploy ? target : try known.map { try revision($0.current) }
+      let oldEntries = Dictionary(
+        uniqueKeysWithValues: (previousBundle?.entries ?? []).map { ($0.path, $0) })
+      let newEntries = Dictionary(uniqueKeysWithValues: bundle.entries.map { ($0.path, $0) })
+      let changes = Set(oldEntries.keys).union(newEntries.keys).sorted().compactMap {
+        path -> String? in
+        switch (oldEntries[path], newEntries[path]) {
+        case (nil, .some): return "Add   " + path
+        case (.some, nil): return "Remove   " + path
+        case (.some(let old), .some(let new))
+        where old.data != new.data || old.executable != new.executable:
+          return "Update   " + path
+        default: return nil
+        }
+      }
+      var textChanges = [String: String]()
+      for path in Set(oldEntries.keys).union(newEntries.keys).sorted() where textChanges.count < 12
+      {
+        textChanges[path] = textPreview(
+          before: oldEntries[path]?.data, after: newEntries[path]?.data)
+      }
+      return Plan(
+        name: name, harness: harness, digest: bundle.digest,
+        previous: deploy ? target?.digest : known?.current,
+        root: physical, path: name, notice: nil, files: bundle.entries.map(\.path),
+        changes: changes, textChanges: textChanges,
+        bytes: bundle.entries.reduce(0) { $0 + ($1.data?.count ?? 0) }, deploying: deploy)
     }
+  }
 
-    private func removeStage(_ parent: Directory, _ name: String) throws {
-        let stage = try parent.child(name)
-        let bundle = try BundleData(stage)
-        for entry in bundle.entries.reversed() {
-            let parts = entry.path.split(separator: "/").map(String.init)
-            var dir = stage
-            for part in parts.dropLast() { dir = try dir.child(part) }
-            try check(unlinkat(dir.fd, parts.last!, entry.data == nil ? AT_REMOVEDIR : 0) == 0, "Clear staged entry")
+  public func apply(_ plan: Plan) throws {
+    try validate(plan.name)
+    try locked { state in
+      if plan.deploying {
+        let (physical, notice) = try destination(plan.name, plan.harness)
+        guard physical == plan.root, notice == plan.notice else {
+          throw HubError("Visibility changed. Review again.")
         }
-        try check(unlinkat(parent.fd, name, AT_REMOVEDIR) == 0, "Clear staged directory")
-    }
-    private func recover(_ state: inout LibraryState) throws {
-        guard try vault.info("pending.json") != nil else { return }
-        let txn = try JSONDecoder().decode(Transaction.self, from: vault.readFile("pending.json", limit: 8192).0)
-        try validate(txn.name)
-        guard txn.stage.hasPrefix(".hub-"), UUID(uuidString: String(txn.stage.dropFirst(5))) != nil,
-              let dir = try root(txn.harness) else { throw HubError("Cannot recover pending operation. Keep the vault and harness copies for review.") }
-        let live = try snapshot(dir, txn.name)?.digest
-        let staged = try snapshot(dir, txn.stage)?.digest
-        if live == txn.new && (staged == txn.old || staged == nil) {
-            state.deployments[key(txn.harness, txn.name)] = txn.new
-            try save(state)
-        } else if live != txn.old || staged != txn.new {
-            throw HubError("A file changed during sync. Both copies were retained for manual review.")
+        if notice != nil { return }
+      }
+      let target = try snapshot(skillDirectory(home, plan.root), plan.name)
+      let known = try asset(state, plan.name)
+      let id = key(plan.root, plan.name)
+      if !plan.deploying {
+        guard let target, target.digest == plan.digest, known?.current == plan.previous else {
+          throw HubError("Import preview is stale. Review again.")
         }
-        // Clear journal before best-effort cleanup. A crash can leave a hidden backup,
-        // never a partial live skill or a journal pointing at half-deleted files.
-        try check(unlinkat(vault.fd, "pending.json", 0) == 0, "Complete transaction")
-        try vault.flush()
-        if staged != nil { try removeStage(dir, txn.stage) }
+        try remember(target)
+        update(&state, name: plan.name, digest: plan.digest)
+        state.deployments[id] = plan.digest
+        try save(state)
+        return
+      }
+      guard known?.current == plan.digest, target?.digest == plan.previous else {
+        throw HubError("Sync preview is stale. Review again.")
+      }
+      if target?.digest == plan.digest {
+        state.deployments[id] = plan.digest
+        try save(state)
+        return
+      }
+      guard target == nil || target?.digest == state.deployments[id] else {
+        throw HubError("This copy has independent changes.")
+      }
+      let content = try revision(plan.digest)
+      guard let dir = try skillDirectory(home, plan.root, create: true) else {
+        throw HubError("Harness directory disappeared.")
+      }
+      let txn = Transaction(
+        harness: plan.harness, name: plan.name, physicalRoot: plan.root,
+        stage: ".hub-" + UUID().uuidString, old: plan.previous, new: plan.digest)
+      guard let staging = try baseDirectory(home, plan.root) else {
+        throw HubError("Destination disappeared.")
+      }
+      try content.materialize(in: staging.child(txn.stage, create: true))
+      try vault.atomic("pending.json", encoder.encode(txn))
+      // Atomic directory switch. The previous bundle stays in the stage until verified.
+      let flags = target == nil ? RENAME_EXCL : RENAME_SWAP
+      try check(
+        renameatx_np(staging.fd, txn.stage, dir.fd, plan.name, UInt32(flags)) == 0,
+        "Activate reviewed copy")
+      try staging.flush()
+      try dir.flush()
+      try recover(&state)
     }
-    private func update(_ state: inout LibraryState, name: String, digest: String) {
-        if let i = state.assets.firstIndex(where: { $0.name == name }) {
-            if !state.assets[i].revisions.contains(digest) { state.assets[i].revisions.append(digest) }
-            state.assets[i].current = digest
-        } else { state.assets.append(Asset(id: UUID(), name: name, revisions: [digest], current: digest)) }
-    }
+  }
 
-    public func document(name: String) throws -> (String, String) {
-        try locked { state in
-            guard let known = try asset(state, name),
-                  let data = try revision(known.current).entries.first(where: { $0.path == "SKILL.md" })?.data,
-                  let text = String(data: data, encoding: .utf8) else { throw HubError("A UTF-8 SKILL.md is required for editing.") }
-            return (known.current, text)
-        }
+  private func removeStage(_ parent: Directory, _ name: String) throws {
+    let stage = try parent.child(name)
+    let bundle = try BundleData(stage)
+    for entry in bundle.entries.reversed() {
+      let parts = entry.path.split(separator: "/").map(String.init)
+      var dir = stage
+      for part in parts.dropLast() { dir = try dir.child(part) }
+      try check(
+        unlinkat(dir.fd, parts.last!, entry.data == nil ? AT_REMOVEDIR : 0) == 0,
+        "Clear staged entry")
     }
-    public func edit(name: String, baseline: String, text: String) throws {
-        try locked { state in
-            guard try asset(state, name)?.current == baseline else { throw HubError("The skill changed. Reopen the editor.") }
-            var bundle = try revision(baseline)
-            let data = Data(text.utf8)
-            guard data.count <= 4_194_304, let i = bundle.entries.firstIndex(where: { $0.path == "SKILL.md" }) else { throw HubError("Invalid skill document.") }
-            bundle.entries[i] = Entry(path: "SKILL.md", data: data, executable: bundle.entries[i].executable)
-            guard bundle.entries.reduce(0, { $0 + ($1.data?.count ?? 0) }) <= BundleData.byteLimit else { throw HubError("Bundle exceeds size limit.") }
-            try remember(bundle)
-            update(&state, name: name, digest: bundle.digest)
-            try save(state)
-        }
+    try check(unlinkat(parent.fd, name, AT_REMOVEDIR) == 0, "Clear staged directory")
+  }
+  private func recover(_ state: inout LibraryState) throws {
+    guard try vault.info("pending.json") != nil else { return }
+    let txn = try JSONDecoder().decode(
+      Transaction.self, from: vault.readFile("pending.json", limit: 8192).0)
+    try validate(txn.name)
+    // Legacy journals stored stages inside the live directory.
+    let physical = txn.physicalRoot ?? (txn.harness.readRoots[0])
+    guard txn.harness.readRoots.contains(physical), txn.stage.hasPrefix(".hub-"),
+      UUID(uuidString: String(txn.stage.dropFirst(5))) != nil,
+      let dir = try skillDirectory(home, physical)
+    else {
+      throw HubError(
+        "Cannot recover pending operation. Keep the vault and harness copies for review.")
     }
-    public func restore(name: String, baseline: String, to digest: String) throws {
-        try locked { state in
-            guard let existing = try asset(state, name), existing.current == baseline, existing.revisions.contains(digest) else { throw HubError("Refresh before restoring this revision.") }
-            _ = try revision(digest)
-            update(&state, name: name, digest: digest)
-            try save(state)
-        }
+    let live = try snapshot(dir, txn.name)?.digest
+    guard let staging = txn.physicalRoot == nil ? dir : try baseDirectory(home, physical) else {
+      throw HubError("Missing recovery directory.")
     }
-    public func saveProfile(_ name: String, assets: [UUID]) throws {
-        try component(name)
-        try locked { state in
-            guard !assets.isEmpty, Set(assets).isSubset(of: Set(state.assets.map(\.id))) else { throw HubError("Choose at least one library skill.") }
-            state.profiles[name] = assets
-            try save(state)
-        }
+    let staged = try snapshot(staging, txn.stage)?.digest
+    if txn.removal == true {
+      if live == nil && staged == txn.old {
+        let id = key(physical, txn.name)
+        state.ownedCopies?.remove(id)
+        state.deployments.removeValue(forKey: id)
+        try save(state)
+      } else if live != txn.old || staged != nil {
+        throw HubError("Removal interrupted by independent changes. Retain both copies for review.")
+      }
+    } else if live == txn.new && (staged == txn.old || staged == nil) {
+      let id = key(physical, txn.name)
+      state.deployments[id] = txn.new
+      // Updating an imported user original does not confer uninstall ownership.
+      if txn.old == nil { state.ownedCopies = (state.ownedCopies ?? []).union([id]) }
+      try save(state)
+    } else if live != txn.old || staged != txn.new {
+      throw HubError("A file changed during sync. Both copies were retained for manual review.")
     }
+    // Clear journal before best-effort cleanup. A crash can leave a hidden backup,
+    // never a partial live skill or a journal pointing at half-deleted files.
+    try check(unlinkat(vault.fd, "pending.json", 0) == 0, "Complete transaction")
+    try vault.flush()
+    if staged != nil { try removeStage(staging, txn.stage) }
+  }
+  private func update(_ state: inout LibraryState, name: String, digest: String) {
+    if let i = state.assets.firstIndex(where: { $0.name == name }) {
+      if !state.assets[i].revisions.contains(digest) { state.assets[i].revisions.append(digest) }
+      var dates = state.assets[i].savedAt ?? [:]
+      if dates[digest] == nil { dates[digest] = Date() }
+      state.assets[i].savedAt = dates
+      state.assets[i].current = digest
+    } else {
+      state.assets.append(
+        Asset(
+          id: UUID(), name: name, revisions: [digest], savedAt: [digest: Date()], current: digest))
+    }
+  }
+
+  public func document(name: String) throws -> (String, String) {
+    try locked { state in
+      guard let known = try asset(state, name),
+        let data = try revision(known.current).entries.first(where: { $0.path == "SKILL.md" })?
+          .data,
+        let text = String(data: data, encoding: .utf8)
+      else { throw HubError("A UTF-8 SKILL.md is required for editing.") }
+      return (known.current, text)
+    }
+  }
+  public func edit(name: String, baseline: String, text: String) throws {
+    try locked { state in
+      guard try asset(state, name)?.current == baseline else {
+        throw HubError("The skill changed. Reopen the editor.")
+      }
+      var bundle = try revision(baseline)
+      let data = Data(text.utf8)
+      guard data.count <= 4_194_304,
+        let i = bundle.entries.firstIndex(where: { $0.path == "SKILL.md" })
+      else { throw HubError("Invalid skill document.") }
+      try validateDocument(data, name: name)
+      bundle.entries[i] = Entry(
+        path: "SKILL.md", data: data, executable: bundle.entries[i].executable)
+      guard bundle.entries.reduce(0, { $0 + ($1.data?.count ?? 0) }) <= BundleData.byteLimit else {
+        throw HubError("Bundle exceeds size limit.")
+      }
+      try remember(bundle)
+      update(&state, name: name, digest: bundle.digest)
+      try save(state)
+    }
+  }
+  public func restore(name: String, baseline: String, to digest: String) throws {
+    try locked { state in
+      guard let existing = try asset(state, name), existing.current == baseline,
+        existing.revisions.contains(digest)
+      else { throw HubError("Refresh before restoring this revision.") }
+      _ = try revision(digest)
+      update(&state, name: name, digest: digest)
+      try save(state)
+    }
+  }
+  public func removeCopy(name: String, root: SkillRoot, expected: String) throws {
+    try validate(name)
+    try locked { state in
+      let id = key(root, name)
+      guard state.ownedCopies?.contains(id) == true, state.deployments[id] == expected,
+        let dir = try skillDirectory(home, root), let bundle = try snapshot(dir, name),
+        bundle.digest == expected
+      else { throw HubError("Removal requires the unchanged copy created by this app.") }
+      try remember(bundle)
+      guard let parent = try baseDirectory(home, root) else {
+        throw HubError("Missing installation.")
+      }
+      guard let harness = Harness.allCases.first(where: { $0.readRoots[0] == root }) else {
+        throw HubError("Unknown managed root.")
+      }
+      let txn = Transaction(
+        harness: harness, name: name, removal: true, physicalRoot: root,
+        stage: ".hub-" + UUID().uuidString, old: expected, new: expected)
+      try vault.atomic("pending.json", encoder.encode(txn))
+      try check(
+        renameatx_np(dir.fd, name, parent.fd, txn.stage, UInt32(RENAME_EXCL)) == 0,
+        "Retire installed copy")
+      try parent.flush()
+      try dir.flush()
+      try recover(&state)
+    }
+  }
+
+  public func forget(_ item: Asset) throws {
+    try locked { state in
+      guard let current = state.assets.first(where: { $0.id == item.id }),
+        current.current == item.current,
+        current.revisions == item.revisions
+      else { throw HubError("Refresh before removing this library entry.") }
+      state.assets.removeAll { $0.id == item.id }
+      for key in Array(state.profiles.keys) {
+        state.profiles[key]?.removeAll { $0 == item.id }
+        if state.profiles[key]?.isEmpty == true { state.profiles.removeValue(forKey: key) }
+      }
+      for root in SkillRoot.allCases {
+        let key = self.key(root, item.name)
+        state.ownedCopies?.remove(key)
+        state.deployments.removeValue(forKey: key)
+      }
+      try save(state)
+      try collect(&state)
+    }
+  }
+
+  public func deleteProfile(_ name: String, expected: [UUID]) throws {
+    try locked { state in
+      guard state.profiles[name] == expected else {
+        throw HubError("Profile changed. Refresh before deleting.")
+      }
+      state.profiles.removeValue(forKey: name)
+      try save(state)
+    }
+  }
+  public func prune(_ item: Asset) throws {
+    try locked { state in
+      guard let i = state.assets.firstIndex(where: { $0.id == item.id }),
+        state.assets[i].current == item.current,
+        state.assets[i].revisions == item.revisions
+      else { throw HubError("History changed. Review again.") }
+      let needed = Set(state.deployments.values).union([item.current])
+      state.assets[i].revisions.removeAll { !needed.contains($0) }
+      state.assets[i].savedAt = state.assets[i].savedAt?.filter { needed.contains($0.key) }
+      try save(state)
+      try collect(&state)
+    }
+  }
+  private func collect(_ state: inout LibraryState) throws {
+    let retained = Set(state.assets.flatMap(\.revisions)).union(state.deployments.values)
+    for digest in try objects.names(limit: 65_536) where !retained.contains(digest) {
+      guard digest.count == 64, digest.allSatisfy({ "0123456789abcdef".contains($0) }) else {
+        continue
+      }
+      _ = try revision(digest)
+      // A crash while clearing this hidden directory cannot corrupt a revision.
+      let stage = ".gc-" + UUID().uuidString
+      try check(
+        renameatx_np(objects.fd, digest, objects.fd, stage, UInt32(RENAME_EXCL)) == 0,
+        "Retire unused revision")
+      try objects.flush()
+      try removeStage(objects, stage)
+    }
+  }
+  public func saveProfile(_ name: String, assets: [UUID], expected: [UUID]? = nil) throws {
+    try component(name)
+    try locked { state in
+      guard state.profiles[name] == expected else {
+        throw HubError("Profile changed. Review again.")
+      }
+      guard !assets.isEmpty, Set(assets).isSubset(of: Set(state.assets.map(\.id))) else {
+        throw HubError("Choose at least one library skill.")
+      }
+      state.profiles[name] = assets
+      try save(state)
+    }
+  }
 }
 
 extension Library {
-    private func checkedBackup(_ state: LibraryState) throws -> [String] {
-        guard state.version == 1, Set(state.assets.map(\.id)).count == state.assets.count,
-              Set(state.assets.map { $0.name.lowercased() }).count == state.assets.count else {
-            throw HubError("Invalid backup manifest.")
-        }
-        var digests = Set<String>()
-        for item in state.assets {
-            try validate(item.name)
-            guard item.revisions.contains(item.current) else { throw HubError("Backup is missing a current revision.") }
-            for digest in item.revisions {
-                guard digest.utf8.count == 64, digest.allSatisfy({ "0123456789abcdef".contains($0) }) else { throw HubError("Invalid backup revision.") }
-                digests.insert(digest)
-            }
-        }
-        let ids = Set(state.assets.map(\.id))
-        for (name, members) in state.profiles {
-            try component(name)
-            guard Set(members).isSubset(of: ids) else { throw HubError("A backup profile references a missing skill.") }
-        }
-        return digests.sorted()
+  private func checkedBackup(_ state: LibraryState) throws -> [String] {
+    guard state.version == 1, Set(state.assets.map(\.id)).count == state.assets.count,
+      Set(state.assets.map { $0.name.lowercased() }).count == state.assets.count
+    else {
+      throw HubError("Invalid backup manifest.")
     }
-    public func backup(to destination: URL) throws -> String {
-        try locked { state in
-            let parent = try Directory(home: destination)
-            let suffix = UUID().uuidString
-            let name = "Harness Hub Backup " + suffix
-            let stage = ".hub-backup-" + suffix
-            let backup = try parent.child(stage, create: true)
-            let revisions = try backup.child("revisions", create: true)
-            for digest in try checkedBackup(state) {
-                try revision(digest).materialize(in: revisions.child(digest, create: true))
-            }
-            var archived = state
-            archived.deployments = [:]
-            try backup.atomic("library.json", encoder.encode(archived))
-            try revisions.flush()
-            try backup.flush()
-            try check(renameatx_np(parent.fd, stage, parent.fd, name, UInt32(RENAME_EXCL)) == 0, "Finish backup")
-            try parent.flush()
-            return name
+    var digests = Set<String>()
+    for item in state.assets {
+      try validate(item.name)
+      guard item.revisions.contains(item.current) else {
+        throw HubError("Backup is missing a current revision.")
+      }
+      for digest in item.revisions {
+        guard digest.utf8.count == 64, digest.allSatisfy({ "0123456789abcdef".contains($0) }) else {
+          throw HubError("Invalid backup revision.")
         }
+        digests.insert(digest)
+      }
     }
+    let ids = Set(state.assets.map(\.id))
+    for (name, members) in state.profiles {
+      try component(name)
+      guard Set(members).isSubset(of: ids) else {
+        throw HubError("A backup profile references a missing skill.")
+      }
+    }
+    return digests.sorted()
+  }
+  public func backup(to destination: URL) throws -> String {
+    try locked { state in
+      let parent = try Directory(home: destination)
+      let suffix = UUID().uuidString
+      let name = "MK Skill Ledger Backup " + suffix
+      let stage = ".hub-backup-" + suffix
+      let backup = try parent.child(stage, create: true)
+      let revisions = try backup.child("revisions", create: true)
+      for digest in try checkedBackup(state) {
+        try revision(digest).materialize(in: revisions.child(digest, create: true))
+      }
+      var archived = state
+      archived.deployments = [:]
+      archived.ownedCopies = []
+      try backup.atomic("library.json", encoder.encode(archived))
+      try revisions.flush()
+      try backup.flush()
+      try check(
+        renameatx_np(parent.fd, stage, parent.fd, name, UInt32(RENAME_EXCL)) == 0, "Finish backup")
+      try parent.flush()
+      return name
+    }
+  }
 
-    public func restoreBackup(from source: URL) throws {
-        try locked { state in
-            guard state.assets.isEmpty, state.profiles.isEmpty else { throw HubError("Open a workspace with an empty library to restore an entire backup.") }
-            let backup = try Directory(home: source)
-            var archived = try JSONDecoder().decode(LibraryState.self, from: backup.readFile("library.json", limit: 8_388_608).0)
-            let revisions = try backup.child("revisions")
-            for digest in try checkedBackup(archived) {
-                let content = try BundleData(revisions.child(digest))
-                guard content.digest == digest else { throw HubError("Backup integrity check failed.") }
-                try remember(content)
-            }
-            archived.deployments = [:]
-            try save(archived)
-        }
+  public func restoreBackup(from source: URL) throws {
+    try locked { state in
+      guard state.assets.isEmpty, state.profiles.isEmpty else {
+        throw HubError("Open a workspace with an empty library to restore an entire backup.")
+      }
+      let backup = try Directory(home: source)
+      var archived = try JSONDecoder().decode(
+        LibraryState.self, from: backup.readFile("library.json", limit: 8_388_608).0)
+      let revisions = try backup.child("revisions")
+      for digest in try checkedBackup(archived) {
+        let content = try BundleData(revisions.child(digest))
+        guard content.digest == digest else { throw HubError("Backup integrity check failed.") }
+        try remember(content)
+      }
+      archived.deployments = [:]
+      archived.ownedCopies = []
+      try save(archived)
     }
+  }
 }

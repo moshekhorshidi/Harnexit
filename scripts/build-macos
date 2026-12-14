@@ -1,40 +1,33 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-# Cargo.toml and macos/Info.plist must agree on the release version.
-version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
-plist_version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' macos/Info.plist)
-if [ -z "$version" ] || [ "$version" != "$plist_version" ]; then
-    printf 'Version mismatch: Cargo.toml has "%s", macos/Info.plist has "%s".\n' "$version" "$plist_version" >&2
-    exit 1
-fi
-# Release builds set HARNESS_BUILD_NUMBER to a value that increases with every release.
-build_number=${HARNESS_BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
-case $build_number in ''|*[!0-9]*) printf 'HARNESS_BUILD_NUMBER must be a positive integer.\n' >&2; exit 1 ;; esac
-cargo build --release --locked --offline -p harness
 swift build --package-path macos -c release
 swift_bin=$(swift build --package-path macos -c release --show-bin-path)
 out="$PWD/build"
 mkdir -p "$out"
 stage=$(mktemp -d "$out/.bundle.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-app="$stage/Harness Hub.app"
+app="$stage/MK Skill Ledger.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
-install -m 755 "$swift_bin/HarnessHub" "$app/Contents/MacOS/HarnessHub"
-install -m 755 target/release/harness "$app/Contents/Helpers/harness"
+install -m 755 "$swift_bin/MKSkillLedger" "$app/Contents/MacOS/MKSkillLedger"
+install -m 755 "$swift_bin/mk-skill-ledger" "$app/Contents/Helpers/mk-skill-ledger"
 mkdir "$stage/AppIcon.iconset"
 swift macos/MakeIcon.swift "$stage/AppIcon.iconset"
 iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
+cp LICENSE "$app/Contents/Resources/LICENSE"
+cp macos/.build/checkouts/Yams/LICENSE "$app/Contents/Resources/Yams-LICENSE"
+cp macos/PrivacyInfo.xcprivacy "$app/Contents/Resources/"
 cp macos/Info.plist "$app/Contents/Info.plist"
-cp macos/PrivacyInfo.xcprivacy "$app/Contents/Resources/PrivacyInfo.xcprivacy"
+build_number=${HARNESS_BUILD_NUMBER:-$(git rev-list --count HEAD)}
+case "$build_number" in ''|*[!0-9]*) echo "Invalid build number" >&2; exit 2;; esac
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"
-codesign --force --sign - "$app/Contents/Helpers/harness"
+codesign --force --sign - "$app/Contents/Helpers/mk-skill-ledger"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 # Keep the previous local bundle until the replacement has been built and verified.
-if [ -e "$out/Harness Hub.app" ]; then mv "$out/Harness Hub.app" "$stage/prior.app"; fi
-if ! mv "$app" "$out/Harness Hub.app"; then
-    if [ -e "$stage/prior.app" ]; then mv "$stage/prior.app" "$out/Harness Hub.app"; fi
+if [ -e "$out/MK Skill Ledger.app" ]; then mv "$out/MK Skill Ledger.app" "$stage/prior.app"; fi
+if ! mv "$app" "$out/MK Skill Ledger.app"; then
+    if [ -e "$stage/prior.app" ]; then mv "$stage/prior.app" "$out/MK Skill Ledger.app"; fi
     exit 1
 fi
-printf 'Built %s/Harness Hub.app (version %s, build %s)\n' "$out" "$version" "$build_number"
+printf 'Built %s/MK Skill Ledger.app\n' "$out"

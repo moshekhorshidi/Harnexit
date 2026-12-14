@@ -1,9 +1,8 @@
 **
-!Cargo.toml
-!Cargo.lock
-!apps/
-!apps/cli/
-!apps/cli/**
-!crates/
-!crates/core/
-!crates/core/**
+!macos/
+!macos/Package.swift
+!macos/Sources/
+!macos/Sources/SkillInventory/
+!macos/Sources/SkillInventory/**
+!macos/Sources/InventoryCLI/
+!macos/Sources/InventoryCLI/**

@@ -1,0 +1,25 @@
+"""Check the installed binary, including the version 2 protocol used by older clients."""
+import json
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+cli = Path(sys.argv[1]).resolve()
+root = Path(__file__).resolve().parents[1] / "tests/fixtures/home"
+
+def run(*args):
+    return subprocess.check_output([cli, *args])
+
+assert run("--version").strip() == b"mk-skill-ledger 0.3.0-alpha.1"
+rows = json.loads(run("discover", "--json", root))
+assert len(rows) == 6
+cursor = next(row for row in rows if row["harness"] == "Cursor")
+assert {item["path"] for item in cursor["skills"]} == {"design", "documentation", "review"}
+fields = run("discover", "--null", root).split(b"\0")
+assert fields[:2] == [b"harness-hub-inventory", b"2"] and fields[-1] == b""
+assert fields.count(b"harness") == 6 and fields.count(b"skill") == 6
+assert subprocess.run([cli, "unknown"], capture_output=True).returncode == 2
+
+config = tomllib.loads(run("mcp", "render", "codex", "docs", "https://example.org/mcp").decode())
+assert config == {"mcp_servers": {"docs": {"url": "https://example.org/mcp"}}}

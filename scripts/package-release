@@ -19,10 +19,10 @@ esac
 ./scripts/build-macos
 stage=$(mktemp -d "$PWD/build/.distribution.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-app="$stage/Harness Hub.app"
-ditto "build/Harness Hub.app" "$app"
+app="$stage/MK Skill Ledger.app"
+ditto "build/MK Skill Ledger.app" "$app"
 if [ "$unsigned" = false ]; then
-    codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app/Contents/Helpers/harness"
+    codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app/Contents/Helpers/mk-skill-ledger"
     codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app"
     codesign --verify --deep --strict "$app"
     ditto -c -k --keepParent "$app" "$stage/submission.zip"
@@ -32,12 +32,8 @@ if [ "$unsigned" = false ]; then
     spctl --assess --type execute --verbose "$app"
 fi
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
-archive="Harness-Hub-$version-$(uname -m).zip"
+archive="MK-Skill-Ledger-$version-$(uname -m).zip"
 ditto -c -k --keepParent "$app" "$stage/$archive"
 mv "$stage/$archive" "build/$archive"
 sha=$(cd build && shasum -a 256 "$archive" | tee "$archive.sha256" | cut -d ' ' -f 1)
-sed -i '' -e "s/^  version \".*\"$/  version \"$version\"/" -e "s/^  sha256 \".*\"$/  sha256 \"$sha\"/" Casks/harness-hub.rb
-grep -q "sha256 \"$sha\"" Casks/harness-hub.rb || { printf 'Could not update Casks/harness-hub.rb.\n' >&2; exit 1; }
-if [ "$unsigned" = true ]; then kind=unsigned; else kind=notarized; fi
-printf 'Built %s archive: build/%s\nSHA-256: %s\nUpdated Casks/harness-hub.rb. Commit it, tag v%s and attach the archive to that GitHub Release.\n' \
-    "$kind" "$archive" "$sha" "$version"
+printf 'Archive: build/%s\nSHA-256: %s\n' "$archive" "$sha"

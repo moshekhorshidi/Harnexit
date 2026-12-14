@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-alpha.1 (source candidate)
+
+- Renamed the working app to MK Skill Ledger and its CLI to `mk-skill-ledger`. Existing vaults and version 2 CLI records remain readable.
+- Unified discovery in Swift, added shared-path checks and linked entries, and moved sync staging outside the skills tree.
+- Added portable skill metadata validation, bounded text previews, dated revisions, profile management, uninstall and history pruning.
+
 ## 0.2.0 - 2026-12-14
 
 ### Added
