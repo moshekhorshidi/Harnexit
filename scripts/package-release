@@ -4,7 +4,7 @@
 #   Notarized: set DEVELOPER_ID_APPLICATION and NOTARY_PROFILE, then run with no arguments.
 #   Local packaging check: pass --unsigned.
 #
-# Set HARNESS_BUILD_NUMBER to a number higher than the previous release's.
+# Set HARNEX_BUILD_NUMBER to a number higher than the previous release's.
 set -eu
 cd "$(dirname "$0")/.."
 unsigned=false
@@ -19,10 +19,10 @@ esac
 ./scripts/build-macos
 stage=$(mktemp -d "$PWD/build/.distribution.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-app="$stage/MK Skill Ledger.app"
-ditto "build/MK Skill Ledger.app" "$app"
+app="$stage/Harnex.app"
+ditto "build/Harnex.app" "$app"
 if [ "$unsigned" = false ]; then
-    codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app/Contents/Helpers/mk-skill-ledger"
+    codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app/Contents/Helpers/harnex"
     codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app"
     codesign --verify --deep --strict "$app"
     ditto -c -k --keepParent "$app" "$stage/submission.zip"
@@ -34,7 +34,7 @@ fi
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
 suffix=
 if [ "$unsigned" = true ]; then suffix="-local-adhoc"; fi
-archive="MK-Skill-Ledger-$version-$(uname -m)$suffix.zip"
+archive="Harnex-$version-$(uname -m)$suffix.zip"
 ditto -c -k --keepParent "$app" "$stage/$archive"
 mv "$stage/$archive" "build/$archive"
 sha=$(cd build && shasum -a 256 "$archive" | tee "$archive.sha256" | cut -d ' ' -f 1)

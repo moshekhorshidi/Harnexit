@@ -4,7 +4,7 @@ The 0.3 candidate is distributed as source. The old v0.2.0 archive used an ad-ho
 
 ## Local and source builds
 
-Run `./scripts/test-macos`, `./scripts/test-container`, `./scripts/build-macos`, then `python3 scripts/check-cli "build/MK Skill Ledger.app/Contents/Helpers/mk-skill-ledger"` (Python 3.11+). Record the version in the CLI, Info.plist and changelog. Prerelease suffixes belong in the CLI version and source tag. Set `HARNESS_BUILD_NUMBER` to an increasing integer for distribution.
+Run `./scripts/test-macos`, `./scripts/test-container`, `./scripts/build-macos`, then `python3 scripts/check-cli "build/Harnex.app/Contents/Helpers/harnex"` (Python 3.11+). Record the version in the CLI, Info.plist and changelog. Prerelease suffixes belong in the CLI version and source tag. Set `HARNEX_BUILD_NUMBER` to an increasing integer for distribution.
 
 The source-tag workflow verifies the packaged CLI version against the tag. Repository maintainers should require both Verify jobs before merging. A local signature supports testing on the build Mac.
 

@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-docker compose build harness
-actual=$(docker compose run --rm -T harness)
+docker compose build harnex
+actual=$(docker compose run --rm -T harnex)
 expected='Claude Code: names=1 entries=1
   .claude/skills/review
 Cursor: names=3 entries=3

@@ -1,5 +1,5 @@
 services:
-  harness:
+  harnex:
     build: .
     network_mode: none
     read_only: true
@@ -9,7 +9,7 @@ services:
     mem_limit: 128m
     volumes:
       - type: bind
-        source: ${HARNESS_FIXTURE_HOME:-./tests/fixtures/home}
+        source: ${HARNEX_FIXTURE_HOME:-${HARNESS_FIXTURE_HOME:-./tests/fixtures/home}}
         target: /inventory
         read_only: true
         bind:

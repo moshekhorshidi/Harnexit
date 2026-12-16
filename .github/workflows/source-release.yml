@@ -14,6 +14,6 @@ jobs:
       - run: ./scripts/build-macos
       - name: Check tag against packaged CLI
         run: |
-          cli="build/MK Skill Ledger.app/Contents/Helpers/mk-skill-ledger"
+          cli="build/Harnex.app/Contents/Helpers/harnex"
           python3 scripts/check-cli "$cli"
           test "v$("$cli" --version | awk '{print $2}')" = "$GITHUB_REF_NAME"

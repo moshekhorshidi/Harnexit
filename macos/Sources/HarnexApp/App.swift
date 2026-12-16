@@ -1,14 +1,14 @@
 import AppKit
-import HubKit
+import HarnexKit
 import SwiftUI
 
 // Use the property-wrapper form with Command Line Tools SDKs as well as Xcode.
 typealias ViewState<Value> = State<Value>
 
-@main struct HubApp: App {
+@main struct HarnexApp: App {
   @StateObject var model = Model()
   var body: some Scene {
-    Window("MK Skill Ledger", id: "workspace") {
+    Window("Harnex", id: "workspace") {
       Workspace().environmentObject(model).frame(minWidth: 780, minHeight: 510)
     }.defaultSize(width: 1060, height: 700)
   }
@@ -64,7 +64,7 @@ struct Workspace: View {
               .teal)
             Text("Open your agent workspace").font(.largeTitle.bold())
             Text(
-              "Find skills for Claude Code, Cursor, and Codex. MK Skill Ledger keeps reviewed copies and revision history in .harness-hub inside the folder you open."
+              "Find skills for Claude Code, Cursor, and Codex. Harnex keeps reviewed copies and revision history in the workspace you open."
             )
             .foregroundStyle(.secondary).textSelection(.enabled)
             HStack {
@@ -94,7 +94,7 @@ struct Workspace: View {
           }.font(.callout).padding(10)
         }
       }
-      .navigationTitle(model.home == nil ? "MK Skill Ledger" : (section ?? .harnesses).rawValue)
+      .navigationTitle(model.home == nil ? "Harnex" : (section ?? .harnesses).rawValue)
       .toolbar {
         if let home = model.home {
           Menu {
@@ -130,7 +130,7 @@ struct Workspace: View {
     .sheet(item: $model.review) { review in ReviewView(review: review) }
     .sheet(item: $model.editor) { editor in EditorView(item: editor) }
     .alert(
-      "MK Skill Ledger",
+      "Harnex",
       isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })
     ) {
       Button("OK") { model.error = nil }

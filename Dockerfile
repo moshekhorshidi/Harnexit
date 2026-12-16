@@ -3,10 +3,10 @@ WORKDIR /src
 COPY macos/Package.swift ./
 COPY macos/Sources/SkillInventory Sources/SkillInventory
 COPY macos/Sources/InventoryCLI Sources/InventoryCLI
-RUN swift build -c release --product mk-skill-ledger && cp "$(swift build -c release --show-bin-path)/mk-skill-ledger" /tmp/mk-skill-ledger
+RUN swift build -c release --product harnex && cp "$(swift build -c release --show-bin-path)/harnex" /tmp/harnex
 
 FROM swift:6.2-noble-slim@sha256:b145a72d768ec89626afaa5ff63c614f7820d04b664e4e85a44ade42b9f74624
-COPY --from=build /tmp/mk-skill-ledger /usr/local/bin/mk-skill-ledger
+COPY --from=build /tmp/harnex /usr/local/bin/harnex
 USER 65532:65532
-ENTRYPOINT ["/usr/local/bin/mk-skill-ledger"]
+ENTRYPOINT ["/usr/local/bin/harnex"]
 CMD ["--help"]
