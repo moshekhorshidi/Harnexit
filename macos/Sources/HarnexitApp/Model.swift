@@ -1,0 +1,127 @@
+import HarnexitKit
+import SwiftUI
+
+struct Review: Identifiable {
+  let id = UUID()
+  let plans: [Plan]
+}
+struct Editor: Identifiable {
+  let id = UUID()
+  let name: String
+  let baseline: String
+  var text: String
+}
+@MainActor final class Model: ObservableObject {
+  @Published var home: URL?
+  @Published var installations: [Installation] = []
+  @Published var library: LibraryState?
+  @Published var busy = false
+  @Published var message = ""
+  @Published var error: String?
+  @Published var review: Review?
+  @Published var editor: Editor?
+  private let worker = DispatchQueue(label: "Harnexit.library", qos: .userInitiated)
+
+  func run<T>(_ operation: @escaping () throws -> T, done: @escaping (T) -> Void) {
+    guard !busy else { return }
+    busy = true
+    worker.async {
+      let result = Result { try operation() }
+      DispatchQueue.main.async {
+        self.busy = false
+        switch result {
+        case .success(let value): done(value)
+        case .failure(let problem): self.error = problem.localizedDescription
+        }
+      }
+    }
+  }
+  func open(_ url: URL) {
+    run {
+      let rows = try discover(home: url)
+      let library = try Library(home: url).state()
+      return (rows, library)
+    } done: { rows, state in
+      self.home = url
+      self.installations = rows
+      self.library = state
+    }
+  }
+  func refresh() { if let home { open(home) } }
+  func plan(_ names: [String], _ harness: Harness, _ deploy: Bool, source: SkillRoot? = nil) {
+    guard let home else { return }
+    run {
+      let lib = try Library(home: home)
+      return try names.map {
+        try lib.preview(name: $0, harness: harness, deploy: deploy, source: source)
+      }
+    } done: {
+      self.review = Review(plans: $0)
+    }
+  }
+  func apply(_ plans: [Plan], confirmOverlap: Bool) {
+    guard let home else { return }
+    review = nil
+    run {
+      let lib = try Library(home: home)
+      for (index, plan) in plans.enumerated() {
+        do { try lib.apply(plan, confirmOverlap: confirmOverlap) } catch {
+          throw NSError(
+            domain: "Harnexit", code: 1,
+            userInfo: [
+              NSLocalizedDescriptionKey:
+                "\(index) of \(plans.count) completed. \(error.localizedDescription)"
+            ])
+        }
+      }
+    } done: {
+      self.message = "Applied \(plans.count) reviewed change(s)."
+      self.refresh()
+    }
+  }
+  func edit(_ name: String) {
+    guard let home else { return }
+    run {
+      try Library(home: home).document(name: name)
+    } done: {
+      self.editor = Editor(name: name, baseline: $0.0, text: $0.1)
+    }
+  }
+  func save(_ item: Editor) {
+    guard let home else { return }
+    run {
+      try Library(home: home).edit(name: item.name, baseline: item.baseline, text: item.text)
+    } done: {
+      self.editor = nil
+      self.message = "Revision saved to the library."
+      self.refresh()
+    }
+  }
+  func restore(_ asset: Asset, _ digest: String) {
+    guard let home else { return }
+    run {
+      try Library(home: home).restore(name: asset.name, baseline: asset.current, to: digest)
+    } done: {
+      self.message = "Library revision restored."
+      self.refresh()
+    }
+  }
+  func profile(_ name: String, _ assets: Set<UUID>, expected: [UUID]? = nil) {
+    guard let home else { return }
+    run {
+      try Library(home: home).saveProfile(name, assets: Array(assets), expected: expected)
+    } done: {
+      self.message = "Profile saved."
+      self.refresh()
+    }
+  }
+  func changeLibrary(_ action: @escaping (Library) throws -> Void) {
+    guard let home else { return }
+    run {
+      try action(Library(home: home))
+    } done: {
+      self.message = "Library updated."
+      self.refresh()
+    }
+  }
+}

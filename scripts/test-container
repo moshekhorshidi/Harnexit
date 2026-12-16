@@ -1,19 +1,32 @@
 #!/bin/sh
 set -eu
-docker compose build harness
-actual=$(docker compose run --rm -T harness)
-expected='Claude Code: 1 skill
-  "review"
-Cursor: 1 skill
-  "design"
-Codex: 1 skill
-  "documentation"
-Antigravity: 1 skill
-  "planning"
-OpenCode: 1 skill
-  "release"
-Gemini CLI (legacy): 1 skill
-  "research"'
+cd "$(dirname "$0")/.."
+docker compose build harnexit
+actual=$(docker compose run --rm -T harnexit)
+expected='Claude Code: names=1 entries=1
+  .claude/skills/review
+Cursor: names=3 entries=3
+  .cursor/skills/design
+  .agents/skills/documentation
+  .claude/skills/review
+Codex: names=1 entries=1
+  .agents/skills/documentation
+Antigravity: names=2 entries=2
+  .gemini/config/skills/planning
+  .agents/skills/documentation
+Antigravity CLI: names=3 entries=3
+  .gemini/config/skills/planning
+  .agents/skills/documentation
+  .gemini/skills/research
+Antigravity IDE: names=1 entries=1
+  .gemini/config/skills/planning
+OpenCode: names=3 entries=3
+  .config/opencode/skills/release
+  .agents/skills/documentation
+  .claude/skills/review
+Gemini CLI (legacy): names=2 entries=2
+  .gemini/skills/research
+  .agents/skills/documentation'
 if [ "$actual" != "$expected" ]; then
     printf 'Unexpected inventory output:\n%s\n' "$actual" >&2
     exit 1

@@ -1,12 +1,12 @@
-FROM rust:1.94.1-slim-bookworm@sha256:cf9dd0ec73e75f827fe59123fff9dc65af1a1c8363c3c31ee8d7f8ad0b6a5fb2 AS build
+FROM swift:6.2-noble@sha256:27e5cc21c07d96c69772d5ac5051c96fbb5c0ea4732ffcc598f173d8a29e4670 AS build
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
-COPY apps/cli apps/cli
-COPY crates/core crates/core
-RUN cargo test --workspace --locked --offline && cargo build --release --locked --offline -p harness
+COPY macos/Package.swift ./
+COPY macos/Sources/SkillInventory Sources/SkillInventory
+COPY macos/Sources/InventoryCLI Sources/InventoryCLI
+RUN swift build -c release --product harnexit && cp "$(swift build -c release --show-bin-path)/harnexit" /tmp/harnexit
 
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS cli
-COPY --from=build /src/target/release/harness /usr/local/bin/harness
+FROM swift:6.2-noble-slim@sha256:b145a72d768ec89626afaa5ff63c614f7820d04b664e4e85a44ade42b9f74624
+COPY --from=build /tmp/harnexit /usr/local/bin/harnexit
 USER 65532:65532
-ENTRYPOINT ["/usr/local/bin/harness"]
+ENTRYPOINT ["/usr/local/bin/harnexit"]
 CMD ["--help"]

@@ -1,0 +1,19 @@
+name: Verify source release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: ./scripts/test-macos
+      - run: ./scripts/build-macos
+      - name: Check tag against packaged CLI
+        run: |
+          cli="build/Harnexit.app/Contents/Helpers/harnexit"
+          python3 scripts/check-cli "$cli"
+          test "v$("$cli" --version | awk '{print $2}')" = "$GITHUB_REF_NAME"

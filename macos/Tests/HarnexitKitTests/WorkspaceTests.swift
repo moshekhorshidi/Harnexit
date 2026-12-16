@@ -1,0 +1,299 @@
+import Foundation
+import Testing
+
+@testable import HarnexitKit
+
+@Suite final class WorkspaceTests {
+  var home: URL!
+  var lib: Library!
+  let name = "review"
+  var first: String { "---\nname: review\ndescription: Review changes\n---\nFirst revision" }
+  var revised: String { first + "\nUpdated" }
+  func detachOriginal() throws {
+    try fm.moveItem(at: path(".claude/skills/review"), to: path("saved-original"))
+  }
+  let fm = FileManager.default
+  init() throws {
+    home = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let source = home.appendingPathComponent(".claude/skills/review/references")
+    try fm.createDirectory(at: source, withIntermediateDirectories: true)
+    try fm.createDirectory(
+      at: home.appendingPathComponent(".cursor"), withIntermediateDirectories: true)
+    try Data(first.utf8).write(to: path(".claude/skills/review/SKILL.md"))
+    try Data([0, 1, 2]).write(to: source.appendingPathComponent("guide.bin"))
+    lib = try Library(home: home)
+  }
+  deinit { if let home { try? fm.removeItem(at: home) } }
+  func path(_ rel: String) -> URL { home.appendingPathComponent(rel) }
+  func importPlan() throws -> Plan { try lib.preview(name: name, harness: .claude, deploy: false) }
+  func syncPlan() throws -> Plan { try lib.preview(name: name, harness: .cursor, deploy: true) }
+  @Test func rebrandOpensLegacyVaultInPlace() throws {
+    try lib.apply(importPlan())
+    let saved = try lib.state().assets[0]
+    lib = nil
+    try fm.moveItem(at: path(".harnexit"), to: path(".harness-hub"))
+    let preview = try Library.reviewSync(home: home, name: name, harness: .cursor)
+    #expect(preview.digest == saved.current)
+    lib = try Library(home: home)
+    #expect(try lib.state().assets.first?.id == saved.id)
+    #expect(!fm.fileExists(atPath: path(".harnexit").path))
+    try fm.createDirectory(at: path(".harnexit"), withIntermediateDirectories: false)
+    #expect(throws: (any Error).self) { try Library(home: home) }
+    #expect(fm.fileExists(atPath: path(".harness-hub/library.json").path))
+  }
+
+  @Test func testFullWorkflow() throws {
+    let plan = try importPlan()
+    #expect(Set(plan.files) == ["SKILL.md", "references", "references/guide.bin"])
+    #expect(try lib.state().assets.isEmpty)
+    try lib.apply(plan)
+    try detachOriginal()
+    try lib.apply(syncPlan())
+    let old = try lib.document(name: name)
+    try lib.edit(name: name, baseline: old.0, text: revised)
+    try lib.apply(syncPlan())
+    #expect(try String(contentsOf: path(".agents/skills/review/SKILL.md")) == revised)
+    #expect(
+      try Data(contentsOf: path(".agents/skills/review/references/guide.bin")) == Data([0, 1, 2]))
+    #expect(try String(contentsOf: path("saved-original/SKILL.md")) == first)
+    let current = try lib.state().assets[0]
+    try lib.restore(name: name, baseline: current.current, to: old.0)
+    try lib.apply(syncPlan())
+    try lib.apply(syncPlan())
+    #expect(try lib.document(name: name).1 == first)
+    #expect(try lib.state().assets[0].revisions.count == 2)
+    #expect(try Library(home: home).state().assets[0].id == current.id)
+  }
+  @Test func testExportAndRestore() throws {
+    try lib.apply(importPlan())
+    let asset = try lib.state().assets[0]
+    try lib.saveProfile("Review", assets: [asset.id])
+    let exported = try lib.backup(to: home)
+    let other = path("clean")
+    try fm.createDirectory(at: other, withIntermediateDirectories: false)
+    let restored = try Library(home: other)
+    try restored.restoreBackup(from: path(exported))
+    let state = try restored.state()
+    #expect(state.assets[0].id == asset.id)
+    #expect(state.profiles["Review"] == [asset.id])
+    #expect(state.deployments.isEmpty)
+    #expect(try restored.document(name: name).1 == first)
+    #expect(throws: (any Error).self) { try restored.restoreBackup(from: path(exported)) }
+  }
+  @Test func testStaleImportAndEdit() throws {
+    let plan = try importPlan()
+    try Data(revised.utf8).write(to: path(".claude/skills/review/SKILL.md"))
+    #expect(throws: (any Error).self) { try lib.apply(plan) }
+    try lib.apply(importPlan())
+    #expect(throws: (any Error).self) {
+      try lib.edit(name: name, baseline: plan.digest, text: "old editor")
+    }
+  }
+  @Test func testIndependentDestinationChanges() throws {
+    try lib.apply(importPlan())
+    try detachOriginal()
+    try lib.apply(syncPlan())
+    let preview = try syncPlan()
+    try Data("User edit".utf8).write(to: path(".agents/skills/review/SKILL.md"))
+    #expect(throws: (any Error).self) { try lib.apply(preview) }
+    #expect(throws: (any Error).self) { try syncPlan() }
+    #expect(try String(contentsOf: path(".agents/skills/review/SKILL.md")) == "User edit")
+  }
+  @Test func testLinksAndNames() throws {
+    try fm.createSymbolicLink(at: path(".claude/skills/review/link"), withDestinationURL: home)
+    #expect(throws: (any Error).self) { try importPlan() }
+    #expect(throws: (any Error).self) {
+      try lib.preview(name: "..", harness: .cursor, deploy: false)
+    }
+  }
+  @Test func testProfileAndCorruptRevision() throws {
+    try lib.apply(importPlan())
+    let asset = try lib.state().assets[0]
+    try lib.saveProfile("Work", assets: [asset.id])
+    #expect(try lib.state().profiles["Work"] == [asset.id])
+    #expect(throws: (any Error).self) { try lib.saveProfile("Missing", assets: [UUID()]) }
+    try detachOriginal()
+    try Data("Bad copy".utf8).write(to: path(".harnexit/revisions/\(asset.current)/SKILL.md"))
+    #expect(throws: (any Error).self) { try syncPlan() }
+  }
+  @Test func testUnfinishedJournal() throws {
+    let plan = try importPlan()
+    try lib.apply(plan)
+    let stage = ".hub-" + UUID().uuidString
+    try fm.createDirectory(at: path(".cursor/skills"), withIntermediateDirectories: true)
+    try fm.copyItem(at: path(".claude/skills/review"), to: path(".cursor/skills/" + stage))
+    let record = ["name": name, "stage": stage, "new": plan.digest, "harness": "Cursor"]
+    let journal = path(".harnexit/pending.json")
+    try JSONSerialization.data(withJSONObject: record).write(to: journal)
+    _ = try lib.state()
+    #expect(!fm.fileExists(atPath: journal.path))
+    #expect(!fm.fileExists(atPath: path(".cursor/skills/" + stage).path))
+    try fm.copyItem(at: path(".claude/skills/review"), to: path(".cursor/skills/review"))
+    try JSONSerialization.data(withJSONObject: record).write(to: journal)
+    #expect(try lib.state().deployments[".cursor/review"] == plan.digest)
+    #expect(!fm.fileExists(atPath: journal.path))
+  }
+  @Test func visibilityAndUnmanagedLinks() throws {
+    try fm.createSymbolicLink(at: path(".claude/skills/linked"), withDestinationURL: home)
+    let rows = try discover(home: home)
+    let cursor = try #require(rows.first { $0.harness == .cursor })
+    #expect(cursor.skills.contains { $0.linked && $0.name == "linked" })
+    try lib.apply(importPlan())
+    let visible = try syncPlan()
+    #expect(visible.notice != nil)
+    try lib.apply(visible)
+    #expect(!fm.fileExists(atPath: path(".cursor/skills/review").path))
+    #expect(!fm.fileExists(atPath: path(".agents/skills/review").path))
+    let plan = try lib.preview(name: name, harness: .codex, deploy: true)
+    #expect(plan.overlapWarning?.contains("Cursor") == true)
+    #expect(plan.overlapWarning?.contains("OpenCode") == true)
+    #expect(throws: (any Error).self) { try lib.apply(plan) }
+    #expect(!fm.fileExists(atPath: path(".agents/skills/review").path))
+    try lib.apply(plan, confirmOverlap: true)
+    #expect(try String(contentsOf: path(".agents/skills/review/SKILL.md")) == first)
+    let repeated = try lib.preview(name: name, harness: .codex, deploy: true)
+    #expect(repeated.changes.isEmpty)
+    try Data(revised.utf8).write(to: path(".agents/skills/review/SKILL.md"))
+    #expect(throws: (any Error).self) { try lib.apply(repeated, confirmOverlap: true) }
+    #expect(throws: (any Error).self) { try lib.preview(name: name, harness: .codex, deploy: true) }
+  }
+
+  @Test func syncCodexIntoClaudeRequiresCurrentConfirmation() throws {
+    try fm.createDirectory(at: path(".agents/skills"), withIntermediateDirectories: true)
+    try fm.moveItem(at: path(".claude/skills/review"), to: path(".agents/skills/review"))
+    try lib.apply(lib.preview(name: name, harness: .codex, deploy: false))
+    let preview = try lib.preview(name: name, harness: .claude, deploy: true)
+    #expect(preview.overlapWarning != nil)
+    #expect(throws: (any Error).self) { try lib.apply(preview) }
+    try fm.moveItem(at: path(".agents/skills/review"), to: path("aside"))
+    #expect(throws: (any Error).self) { try lib.apply(preview, confirmOverlap: true) }
+    try fm.moveItem(at: path("aside"), to: path(".agents/skills/review"))
+    try lib.apply(lib.preview(name: name, harness: .claude, deploy: true), confirmOverlap: true)
+    #expect(try String(contentsOf: path(".claude/skills/review/SKILL.md")) == first)
+    #expect(try String(contentsOf: path(".agents/skills/review/SKILL.md")) == first)
+  }
+
+  @Test func inventoryContinuesAfterUnreadableFolder() throws {
+    let blocked = path(".cursor/skills/private-notes")
+    try fm.createDirectory(at: blocked, withIntermediateDirectories: true)
+    let sibling = path(".cursor/skills/design")
+    try fm.createDirectory(at: sibling, withIntermediateDirectories: true)
+    try Data().write(to: sibling.appendingPathComponent("SKILL.md"))
+    try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: blocked.path)
+    defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: blocked.path) }
+    let rows = try discover(home: home)
+    let cursor = try #require(rows.first { $0.harness == .cursor })
+    #expect(cursor.issues.map(\.path) == [".cursor/skills/private-notes"])
+    #expect(Set(cursor.skills.map(\.name)) == ["design", "review"])
+    #expect(rows.first { $0.harness == .claude }?.issues.isEmpty == true)
+    try lib.apply(importPlan())
+    #expect(throws: (any Error).self) { try lib.preview(name: name, harness: .codex, deploy: true) }
+  }
+
+  @Test func oversizedRootStillReturnsOtherInstallationsAndPartialResults() throws {
+    let dir = path(".cursor/skills")
+    try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    for index in 0...4096 {
+      try fm.createSymbolicLink(
+        at: dir.appendingPathComponent("item-\(index)"), withDestinationURL: home)
+    }
+    let rows = try discover(home: home)
+    let cursor = try #require(rows.first { $0.harness == .cursor })
+    #expect(cursor.issues.map(\.path) == [".cursor/skills"])
+    #expect(cursor.skills.filter(\.linked).count == 4096)
+    #expect(rows.first { $0.harness == .claude }?.skills.first?.name == name)
+  }
+  @Test func visibilityChangesAfterPreview() throws {
+    try lib.apply(importPlan())
+    try detachOriginal()
+    let preview = try syncPlan()
+    try fm.createDirectory(at: path(".cursor/skills"), withIntermediateDirectories: true)
+    try fm.copyItem(at: path("saved-original"), to: path(".cursor/skills/review"))
+    #expect(throws: (any Error).self) { try lib.apply(preview) }
+    #expect(!fm.fileExists(atPath: path(".agents/skills/review").path))
+  }
+  @Test func invalidManifestAndTextReview() throws {
+    let plan = try importPlan()
+    #expect(plan.textChanges["SKILL.md"]?.contains("+ First revision") == true)
+    try lib.apply(plan)
+    #expect(throws: (any Error).self) {
+      try lib.edit(name: name, baseline: plan.digest, text: "No metadata")
+    }
+    let wrong = first.replacingOccurrences(of: "name: review", with: "name: other")
+    try Data(wrong.utf8).write(to: path(".claude/skills/review/SKILL.md"))
+    #expect(throws: (any Error).self) { try importPlan() }
+  }
+  @Test func conflictingRecoveryPreservesJournal() throws {
+    let plan = try importPlan()
+    let record = [
+      "name": name, "stage": ".hub-" + UUID().uuidString, "old": plan.digest, "new": plan.digest,
+      "harness": "Cursor",
+    ]
+    try fm.createDirectory(at: path(".cursor/skills"), withIntermediateDirectories: true)
+    let journal = path(".harnexit/pending.json")
+    try JSONSerialization.data(withJSONObject: record).write(to: journal)
+    #expect(throws: (any Error).self) { try lib.state() }
+    #expect(fm.fileExists(atPath: journal.path))
+  }
+  @Test func changedInstallationCannotBeUninstalled() throws {
+    try lib.apply(importPlan())
+    try detachOriginal()
+    try lib.apply(syncPlan())
+    let digest = try lib.state().assets[0].current
+    let destination = path(".agents/skills/review/SKILL.md")
+    try Data(revised.utf8).write(to: destination)
+    #expect(throws: (any Error).self) {
+      try lib.removeCopy(name: name, root: .shared, expected: digest)
+    }
+    #expect(try String(contentsOf: destination) == revised)
+  }
+  @Test func competingWriterIsRejected() throws {
+    let fd = open(path(".harnexit/lock").path, O_RDWR)
+    #expect(fd >= 0)
+    defer { close(fd) }
+    #expect(flock(fd, LOCK_EX | LOCK_NB) == 0)
+    #expect(throws: (any Error).self) { try lib.state() }
+  }
+  @Test func managedRemovalAndPruning() throws {
+    try lib.apply(importPlan())
+    try detachOriginal()
+    try lib.apply(syncPlan())
+    let item = try lib.state().assets[0]
+    try lib.edit(name: name, baseline: item.current, text: revised)
+    try lib.apply(syncPlan())
+    let current = try lib.state().assets[0]
+    try lib.prune(current)
+    #expect(try lib.state().assets[0].revisions.contains(current.current))
+    try lib.removeCopy(name: name, root: .shared, expected: current.current)
+    #expect(!fm.fileExists(atPath: path(".agents/skills/review").path))
+    #expect(try lib.document(name: name).1 == revised)
+    try lib.saveProfile("Demo", assets: [current.id])
+    try lib.deleteProfile("Demo", expected: [current.id])
+    try lib.forget(lib.state().assets[0])
+    #expect(try lib.state().assets.isEmpty)
+    #expect(fm.fileExists(atPath: path("saved-original/SKILL.md").path))
+  }
+  @Test func nestedAdapterAndLegacyRecord() throws {
+    let bytes = Data(#"{"id":"opencode","name":"OpenCode","base":".config/opencode"}"#.utf8)
+    #expect(try JSONDecoder().decode(Harness.self, from: bytes) == .opencode)
+    try lib.apply(importPlan())
+    try detachOriginal()
+    try fm.createDirectory(at: path(".config/opencode"), withIntermediateDirectories: true)
+    try lib.apply(lib.preview(name: name, harness: .opencode, deploy: true))
+    #expect(fm.fileExists(atPath: path(".config/opencode/skills/review/SKILL.md").path))
+  }
+  @Test func testMCPConfigurationIsExclusiveAndOffline() throws {
+    for harness in MCPTarget.allCases {
+      let config = try MCPConfig(target: harness, name: "docs", endpoint: "https://example.org/mcp")
+      try config.create(in: home)
+      #expect(try String(contentsOf: path(config.relativePath)) == config.text)
+      #expect(throws: (any Error).self) { try config.create(in: home) }
+    }
+    #expect(throws: (any Error).self) {
+      try MCPConfig(target: .cursor, name: "docs", endpoint: "https://u:p@example.org")
+    }
+    #expect(throws: (any Error).self) {
+      try MCPConfig(target: .codex, name: "docs", endpoint: "https://example.org/?token=value")
+    }
+  }
+}
