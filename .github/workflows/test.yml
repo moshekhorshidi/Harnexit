@@ -17,4 +17,4 @@ jobs:
       - run: xcrun swift-format lint --strict --recursive macos/Sources macos/Tests
       - run: ./scripts/test-macos
       - run: ./scripts/build-macos
-      - run: python3 scripts/check-cli "build/MK Skill Ledger.app/Contents/Helpers/mk-skill-ledger"
+      - run: python3 scripts/check-cli "build/Harnexit.app/Contents/Helpers/harnexit"

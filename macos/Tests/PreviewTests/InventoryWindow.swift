@@ -1,14 +1,14 @@
 import AppKit
-import HubKit
+import HarnexitKit
 import SwiftUI
 import Testing
 
-@testable import HubApp
+@testable import HarnexitApp
 
 // Render the real window against repository fixtures only. The optional PNG
 // comes from the app view hierarchy and never captures the user's desktop.
 @Test @MainActor func inventoryWindow() throws {
-  guard let destination = ProcessInfo.processInfo.environment["LEDGER_FIXTURE_SCREENSHOT"] else {
+  guard let destination = ProcessInfo.processInfo.environment["HARNEXIT_FIXTURE_SCREENSHOT"] else {
     return
   }
   let fixture = URL(fileURLWithPath: #filePath)
@@ -24,7 +24,7 @@ import Testing
     contentRect: NSRect(x: 0, y: 0, width: 1000, height: 660), styleMask: [.titled, .resizable],
     backing: .buffered, defer: false)
   window.contentView = view
-  window.title = "MK Skill Ledger"
+  window.title = "Harnexit"
   window.appearance = NSAppearance(named: .aqua)
   window.displayIfNeeded()
   RunLoop.current.run(until: Date().addingTimeInterval(0.4))

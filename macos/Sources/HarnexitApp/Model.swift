@@ -1,4 +1,4 @@
-import HubKit
+import HarnexitKit
 import SwiftUI
 
 struct Review: Identifiable {
@@ -20,7 +20,7 @@ struct Editor: Identifiable {
   @Published var error: String?
   @Published var review: Review?
   @Published var editor: Editor?
-  private let worker = DispatchQueue(label: "HarnessHub.library", qos: .userInitiated)
+  private let worker = DispatchQueue(label: "Harnexit.library", qos: .userInitiated)
 
   func run<T>(_ operation: @escaping () throws -> T, done: @escaping (T) -> Void) {
     guard !busy else { return }
@@ -67,7 +67,7 @@ struct Editor: Identifiable {
       for (index, plan) in plans.enumerated() {
         do { try lib.apply(plan, confirmOverlap: confirmOverlap) } catch {
           throw NSError(
-            domain: "HarnessHub", code: 1,
+            domain: "Harnexit", code: 1,
             userInfo: [
               NSLocalizedDescriptionKey:
                 "\(index) of \(plans.count) completed. \(error.localizedDescription)"

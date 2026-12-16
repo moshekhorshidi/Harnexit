@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import HubKit
+@testable import HarnexitKit
 
 @Suite final class WorkspaceTests {
   var home: URL!
@@ -27,6 +27,21 @@ import Testing
   func path(_ rel: String) -> URL { home.appendingPathComponent(rel) }
   func importPlan() throws -> Plan { try lib.preview(name: name, harness: .claude, deploy: false) }
   func syncPlan() throws -> Plan { try lib.preview(name: name, harness: .cursor, deploy: true) }
+  @Test func rebrandOpensLegacyVaultInPlace() throws {
+    try lib.apply(importPlan())
+    let saved = try lib.state().assets[0]
+    lib = nil
+    try fm.moveItem(at: path(".harnexit"), to: path(".harness-hub"))
+    let preview = try Library.reviewSync(home: home, name: name, harness: .cursor)
+    #expect(preview.digest == saved.current)
+    lib = try Library(home: home)
+    #expect(try lib.state().assets.first?.id == saved.id)
+    #expect(!fm.fileExists(atPath: path(".harnexit").path))
+    try fm.createDirectory(at: path(".harnexit"), withIntermediateDirectories: false)
+    #expect(throws: (any Error).self) { try Library(home: home) }
+    #expect(fm.fileExists(atPath: path(".harness-hub/library.json").path))
+  }
+
   @Test func testFullWorkflow() throws {
     let plan = try importPlan()
     #expect(Set(plan.files) == ["SKILL.md", "references", "references/guide.bin"])
@@ -98,7 +113,7 @@ import Testing
     #expect(try lib.state().profiles["Work"] == [asset.id])
     #expect(throws: (any Error).self) { try lib.saveProfile("Missing", assets: [UUID()]) }
     try detachOriginal()
-    try Data("Bad copy".utf8).write(to: path(".harness-hub/revisions/\(asset.current)/SKILL.md"))
+    try Data("Bad copy".utf8).write(to: path(".harnexit/revisions/\(asset.current)/SKILL.md"))
     #expect(throws: (any Error).self) { try syncPlan() }
   }
   @Test func testUnfinishedJournal() throws {
@@ -108,7 +123,7 @@ import Testing
     try fm.createDirectory(at: path(".cursor/skills"), withIntermediateDirectories: true)
     try fm.copyItem(at: path(".claude/skills/review"), to: path(".cursor/skills/" + stage))
     let record = ["name": name, "stage": stage, "new": plan.digest, "harness": "Cursor"]
-    let journal = path(".harness-hub/pending.json")
+    let journal = path(".harnexit/pending.json")
     try JSONSerialization.data(withJSONObject: record).write(to: journal)
     _ = try lib.state()
     #expect(!fm.fileExists(atPath: journal.path))
@@ -215,7 +230,7 @@ import Testing
       "harness": "Cursor",
     ]
     try fm.createDirectory(at: path(".cursor/skills"), withIntermediateDirectories: true)
-    let journal = path(".harness-hub/pending.json")
+    let journal = path(".harnexit/pending.json")
     try JSONSerialization.data(withJSONObject: record).write(to: journal)
     #expect(throws: (any Error).self) { try lib.state() }
     #expect(fm.fileExists(atPath: journal.path))
@@ -233,7 +248,7 @@ import Testing
     #expect(try String(contentsOf: destination) == revised)
   }
   @Test func competingWriterIsRejected() throws {
-    let fd = open(path(".harness-hub/lock").path, O_RDWR)
+    let fd = open(path(".harnexit/lock").path, O_RDWR)
     #expect(fd >= 0)
     defer { close(fd) }
     #expect(flock(fd, LOCK_EX | LOCK_NB) == 0)

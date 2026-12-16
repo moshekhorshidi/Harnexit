@@ -1,8 +1,8 @@
 import Foundation
 import SkillInventory
 
-#if canImport(HubKit)
-  import HubKit
+#if canImport(HarnexitKit)
+  import HarnexitKit
 #endif
 
 let args = Array(CommandLine.arguments.dropFirst())
@@ -14,10 +14,10 @@ if args.isEmpty || args == ["--help"] || args == ["-h"] {
   exit(0)
 }
 if args == ["--version"] || args == ["-V"] {
-  print("mk-skill-ledger 0.3.0-alpha.1")
+  print("harnexit 0.3.0-alpha.1")
   exit(0)
 }
-#if canImport(HubKit)
+#if canImport(HarnexitKit)
   do {
     if args.count == 5, Array(args.prefix(2)) == ["mcp", "render"],
       let target = MCPTarget.allCases.first(where: { String(describing: $0) == args[2] })

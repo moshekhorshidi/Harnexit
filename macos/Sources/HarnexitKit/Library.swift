@@ -55,7 +55,13 @@ public final class Library {
   private init(home url: URL, readOnly: Bool) throws {
     self.readOnly = readOnly
     home = try Directory(home: url)
-    vault = try home.child(".harness-hub", create: !readOnly)
+    let legacyVault = try home.info(".harness-hub") != nil
+    if legacyVault, try home.info(".harnexit") != nil {
+      throw HubError(
+        "This workspace contains both .harnexit and .harness-hub. Back up both libraries and move one outside the workspace before continuing."
+      )
+    }
+    vault = try home.child(legacyVault ? ".harness-hub" : ".harnexit", create: !readOnly)
     objects = try vault.child("revisions", create: !readOnly)
     lock = openat(
       vault.fd, "lock",
@@ -567,7 +573,7 @@ extension Library {
     try locked { state in
       let parent = try Directory(home: destination)
       let suffix = UUID().uuidString
-      let name = "MK Skill Ledger Backup " + suffix
+      let name = "Harnexit Backup " + suffix
       let stage = ".hub-backup-" + suffix
       let backup = try parent.child(stage, create: true)
       let revisions = try backup.child("revisions", create: true)

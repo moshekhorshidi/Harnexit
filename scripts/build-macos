@@ -7,10 +7,10 @@ out="$PWD/build"
 mkdir -p "$out"
 stage=$(mktemp -d "$out/.bundle.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-app="$stage/MK Skill Ledger.app"
+app="$stage/Harnexit.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
-install -m 755 "$swift_bin/MKSkillLedger" "$app/Contents/MacOS/MKSkillLedger"
-install -m 755 "$swift_bin/mk-skill-ledger" "$app/Contents/Helpers/mk-skill-ledger"
+install -m 755 "$swift_bin/HarnexitDesktop" "$app/Contents/MacOS/Harnexit"
+install -m 755 "$swift_bin/harnexit" "$app/Contents/Helpers/harnexit"
 mkdir "$stage/AppIcon.iconset"
 swift macos/MakeIcon.swift "$stage/AppIcon.iconset"
 iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
@@ -18,19 +18,19 @@ cp LICENSE "$app/Contents/Resources/LICENSE"
 cp macos/.build/checkouts/Yams/LICENSE "$app/Contents/Resources/Yams-LICENSE"
 cp macos/PrivacyInfo.xcprivacy "$app/Contents/Resources/"
 cp macos/Info.plist "$app/Contents/Info.plist"
-build_number=${HARNESS_BUILD_NUMBER:-}
+build_number=${HARNEXIT_BUILD_NUMBER:-${HARNESS_BUILD_NUMBER:-}}
 if [ -z "$build_number" ]; then
     if [ -e .git ]; then build_number=$(git rev-list --count HEAD); else build_number=1; fi
 fi
 case "$build_number" in ''|*[!0-9]*) echo "Invalid build number" >&2; exit 2;; esac
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"
-codesign --force --sign - "$app/Contents/Helpers/mk-skill-ledger"
+codesign --force --sign - "$app/Contents/Helpers/harnexit"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 # Keep the previous local bundle until the replacement has been built and verified.
-if [ -e "$out/MK Skill Ledger.app" ]; then mv "$out/MK Skill Ledger.app" "$stage/prior.app"; fi
-if ! mv "$app" "$out/MK Skill Ledger.app"; then
-    if [ -e "$stage/prior.app" ]; then mv "$stage/prior.app" "$out/MK Skill Ledger.app"; fi
+if [ -e "$out/Harnexit.app" ]; then mv "$out/Harnexit.app" "$stage/prior.app"; fi
+if ! mv "$app" "$out/Harnexit.app"; then
+    if [ -e "$stage/prior.app" ]; then mv "$stage/prior.app" "$out/Harnexit.app"; fi
     exit 1
 fi
-printf 'Built %s/MK Skill Ledger.app\n' "$out"
+printf 'Built %s/Harnexit.app\n' "$out"

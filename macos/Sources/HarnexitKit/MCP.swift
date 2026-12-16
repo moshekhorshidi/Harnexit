@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import SkillInventory
 
-/// Harnesses whose project MCP configuration Harness Hub can write.
+/// Harnesses whose project MCP configuration Harnexit can write.
 ///
 /// Antigravity and OpenCode are left out until their formats settle: Antigravity
 /// stores MCP servers in its own profiles rather than Gemini CLI's settings.json,

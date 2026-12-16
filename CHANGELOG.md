@@ -2,7 +2,7 @@
 
 ## 0.3.0-alpha.1 (source candidate)
 
-- Renamed the working app to MK Skill Ledger and its CLI to `mk-skill-ledger`. Existing vaults and version 2 CLI records remain readable.
+- Renamed Harness Hub and its MK Skill Ledger preview to **Harnexit**. The macOS bundle is `Harnexit.app`. Use `harnexit` for both the CLI and Docker Compose service. Existing vaults and version 2 CLI records remain readable.
 - Added reviewed Claude Code and Codex sharing, partial inventory diagnostics and Antigravity surface-specific discovery. Withdrew the historical unsigned-download cask from the source candidate.
 - Unified discovery in Swift, added shared-path checks and linked entries, and moved sync staging outside the skills tree.
 - Added portable skill metadata validation, bounded text previews, dated revisions, profile management, uninstall and history pruning.

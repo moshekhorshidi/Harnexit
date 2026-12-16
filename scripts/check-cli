@@ -12,7 +12,7 @@ root = Path(__file__).resolve().parents[1] / "tests/fixtures/home"
 def run(*args):
     return subprocess.check_output([cli, *args])
 
-assert run("--version").strip() == b"mk-skill-ledger 0.3.0-alpha.1"
+assert run("--version").strip() == b"harnexit 0.3.0-alpha.1"
 rows = json.loads(run("discover", "--json", root))
 assert len(rows) == 8
 assert all(row["issues"] == [] for row in rows)
