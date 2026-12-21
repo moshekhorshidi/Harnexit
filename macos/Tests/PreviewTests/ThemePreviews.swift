@@ -6,7 +6,7 @@ import Testing
 @testable import HarnexitApp
 
 // Opt-in snapshots of real views. Use a disposable copy for the library and its overlap warning.
-@Test @MainActor func themePreviews() throws {
+@Test @MainActor func themePreviews() async throws {
   guard let path = ProcessInfo.processInfo.environment["HARNEXIT_THEME_SCREENSHOTS"] else { return }
   let fm = FileManager.default
   let output = URL(fileURLWithPath: path)
@@ -112,7 +112,29 @@ import Testing
         let suffix = panel.rawValue + "-" + (dark ? "dark" : "light") + "-\(Int(scale * 100))"
         func render<V: View>(
           _ name: String, _ content: V, sheet: Bool = false, model: Model = model
-        ) throws {
+        ) async throws {
+          if ProcessInfo.processInfo.environment["HARNEXIT_SEARCH_ONLY"] != nil
+            && name != "project-search"
+          {
+            return
+          }
+          if ProcessInfo.processInfo.environment["HARNEXIT_CONTROLS_ONLY"] != nil
+            && ![
+              "projects", "library", "repo-connect", "context-detail", "servers", "settings",
+              "trash", "share",
+            ].contains(name)
+          {
+            return
+          }
+          if ProcessInfo.processInfo.environment["HARNEXIT_TEMPLATES_ONLY"] != nil
+            && ![
+              "specialists", "templates", "context", "context-detail", "share", "access",
+              "loaded-agent",
+            ]
+            .contains(name)
+          {
+            return
+          }
           if ProcessInfo.processInfo.environment["HARNEXIT_FLOWS_ONLY"] != nil
             && ![
               "first-project", "empty-projects", "servers", "first-server", "json", "projects",
@@ -138,7 +160,7 @@ import Testing
           window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
           window.contentView = view
           window.displayIfNeeded()
-          RunLoop.current.run(until: Date().addingTimeInterval(0.09))
+          try await Task.sleep(for: .milliseconds(100))
           view.layoutSubtreeIfNeeded()
           // The system composites the sidebar separately, so capture it on its own.
           var bounds = view.bounds
@@ -159,46 +181,60 @@ import Testing
           try png.write(to: output.appendingPathComponent("\(name)-\(suffix).png"))
         }
         if panel == .large && scale == 1 {
-          try render(
+          try await render(
             "first-project", Workspace(section: .projects).frame(width: 1512, height: 892),
             sheet: true, model: firstProject)
         }
-        try render("empty-projects", Workspace(section: .projects), model: firstProject)
-        try render(
+        try await render("empty-projects", Workspace(section: .projects), model: firstProject)
+        try await render(
           "servers",
           MCPView(
             name: "microsoft-learn", endpoint: "https://learn.microsoft.com/api/mcp",
             files: ServerFile.discover(home), selectedPath: ".mcp.json",
             selectedName: "microsoft-learn"
           ).scaledControls().workspaceSurface(), model: live)
-        try render(
+        try await render(
           "first-server", MCPView(loaded: true).scaledControls().workspaceSurface(), model: live)
+        try await render(
+          "templates", TemplateBrowser(kind: .instructions, home: home), sheet: true, model: live)
+        try await render(
+          "specialists", TemplateBrowser(kind: .subagents, home: home), sheet: true, model: live)
+        try await render(
+          "access", TemplateBrowser(kind: .subagents, home: home, step: 3, limited: true),
+          sheet: true, model: live)
         if panel == .medium {
-          try render("welcome", Workspace(), model: welcome)
-          try render("home", Workspace())
+          try await render("welcome", Workspace(), model: welcome)
+          try await render("home", Workspace())
+        }
+        do {
           let agent = try #require(live.context?.items.first { $0.kind == .subagents })
-          try render(
+          try await render(
             "context", Workspace(section: .context(.subagents)).environmentObject(live), model: live
           )
-          try render(
+          try await render(
             "context-detail",
-            ContextView(kind: .subagents, selection: agent.id).frame(width: 820, height: 640),
-            sheet: true, model: live)
+            ContextView(kind: .subagents, selection: agent.id).scaledControls().workspaceSurface(),
+            model: live)
+          try await render(
+            "loaded-agent",
+            ContextDetail(item: agent, text: try contextPreview(home: home, item: agent))
+              .scaledControls().workspaceSurface(), model: live)
           let target = ContextShare.targets(for: agent, userScope: false)[0]
-          try render(
+          try await render(
             "share",
-            ShareReviewView(plan: try ContextShare.plan(home: home, item: agent, target: target)),
+            ShareReviewView(plan: try ContextShare.plan(home: home, item: agent, target: target))
+              .background(Palette.workspace),
             sheet: true)
         }
-        try render("harnesses", Workspace(section: .harnesses))
-        try render(
+        try await render("harnesses", Workspace(section: .harnesses))
+        try await render(
           "sidebar",
           WorkspaceSidebar(section: .constant(.harnesses))
             .frame(width: 208 * display.sheetScale, height: 700), sheet: true)
-        try render("import", ReviewView(review: Review(plans: [source])), sheet: true)
-        try render("sync", ReviewView(review: Review(plans: [sync])), sheet: true)
+        try await render("import", ReviewView(review: Review(plans: [source])), sheet: true)
+        try await render("sync", ReviewView(review: Review(plans: [sync])), sheet: true)
         for target in [MCPTarget.claude, .codex] {
-          try render(
+          try await render(
             target == .claude ? "json" : "toml",
             MCPView(
               harness: target, name: "docs", endpoint: "https://example.org/mcp",
@@ -206,32 +242,36 @@ import Testing
             )
             .scaledControls().workspaceSurface(), model: live)
         }
-        try render("empty-library", Workspace(section: .library), model: emptyLibrary)
-        try render("repo-first", Workspace(section: .repo), model: firstCommit)
-        try render("library", Workspace(section: .library), model: live)
-        try render("projects", Workspace(section: .projects), model: live)
-        try render(
+        try await render("empty-library", Workspace(section: .library), model: emptyLibrary)
+        try await render("repo-first", Workspace(section: .repo), model: firstCommit)
+        try await render("library", Workspace(section: .library), model: live)
+        try await render("projects", Workspace(section: .projects), model: live)
+        try await render(
+          "project-search",
+          WorkspaceSearch(query: .constant("review"), open: { _ in }).scaledControls()
+            .workspaceSurface(), model: live)
+        try await render(
           "project-editor",
           ProjectEditor(project: ProjectDraft(), assets: model.library?.assets ?? [], names: []) {},
           sheet: true)
-        try render("trash", Workspace(section: .trash))
-        try render("team", Workspace(section: .team))
-        try render("repo", Workspace(section: .repo), model: team)
-        try render(
+        try await render("trash", Workspace(section: .trash))
+        try await render("team", Workspace(section: .team))
+        try await render("repo", Workspace(section: .repo), model: team)
+        try await render(
           "repo-detail",
           RepoView(openClone: {}, selection: "file:.claude/settings.json")
             .frame(width: 1000, height: 640).workspaceSurface(), sheet: true, model: team)
-        try render("repo-connect", Workspace(section: .repo), model: unconnected)
-        try render(
+        try await render("repo-connect", Workspace(section: .repo), model: unconnected)
+        try await render(
           "diff",
           DiffText(text: try TeamRepo.diff(clone, path: ".claude/settings.json", incoming: false))
             .frame(width: 760).padding().workspaceSurface(), sheet: true, model: team)
-        try render(
+        try await render(
           "repo-share", RepoShareSheet(repo: try #require(team.repo)), sheet: true, model: team)
-        try render(
+        try await render(
           "clone", CloneSheet(address: "https://github.com/team/monitoring.git"), sheet: true)
         team.fileProblem = "Line 3 of config.toml: close the string with \" on the same line."
-        try render(
+        try await render(
           "editor",
           FileEditorView(
             item: FileEditor(
@@ -240,8 +280,8 @@ import Testing
           ),
           sheet: true, model: team)
         team.fileProblem = nil
-        try render("settings", SettingsView(), sheet: true)
-        try render(
+        try await render("settings", SettingsView(), sheet: true)
+        try await render(
           "settings-sidebar", SidebarSettings().frame(width: 540, height: 900), sheet: true)
       }
     }

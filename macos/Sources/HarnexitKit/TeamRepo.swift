@@ -61,6 +61,7 @@ public enum TeamRepo {
     /// The branch the remote's default points at, such as main.
     public let defaultBranch: String?
     public let remote: String?
+    public var pushDestinations: [String] = []
     public let ahead: Int
     public let behind: Int
     public let files: [File]
@@ -82,7 +83,8 @@ public enum TeamRepo {
     public var name: String { root.lastPathComponent }
     /// A branch Harnexit made for a pull request, so not the team's own branch.
     public var onShareBranch: Bool {
-      branch?.hasPrefix("harnexit/") == true && branch != defaultBranch
+      (branch?.hasPrefix("harnexit/") == true || branch?.hasPrefix("harnex/") == true)
+        && branch != defaultBranch
     }
     public var shareable: [File] { files.filter(\.state.shareable) }
     /// Where the remote lives, such as github.com/team/monitoring.
@@ -167,7 +169,7 @@ public enum TeamRepo {
     )
     let current = (try? String(contentsOf: exclude, encoding: .utf8)) ?? ""
     let lines = Set(current.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) })
-    let missing = ["/.harnexit/", "/.harness-hub/"].filter { !lines.contains($0) }
+    let missing = ["/.harnexit/", "/.harnex/", "/.harness-hub/"].filter { !lines.contains($0) }
     if !missing.isEmpty {
       let addition =
         (current.isEmpty || current.hasSuffix("\n") ? "" : "\n")
@@ -240,6 +242,13 @@ public enum TeamRepo {
       ahead: counts.0, behind: counts.1,
       files: files.values.sorted { $0.path < $1.path },
       incoming: upstream == nil ? [] : try incoming(git))
+    if result.remote != nil {
+      result.pushDestinations = try git.text(["remote", "get-url", "--push", "--all", "origin"])
+        .split(separator: "\n").map { address in
+          if let parts = hostPath(String(address)) { return parts.host + "/" + parts.path }
+          return "Local repository · " + (String(address) as NSString).lastPathComponent
+        }
+    }
     result.hasCommit = hasCommit
     return result
   }
@@ -315,7 +324,7 @@ public enum TeamRepo {
   public static func fetch(_ root: URL) throws {
     let git = Git(root: root)
     guard git.remoteURL() != nil else { return }
-    try git.run(["fetch", "--prune"], timeout: 90)
+    try git.run(["fetch", "--prune"], timeout: 25)
   }
 
   /// Brings the branch up to date only when that needs no merge.
@@ -353,7 +362,13 @@ public enum TeamRepo {
   public static func push(_ root: URL) throws {
     let git = Git(root: root)
     guard let branch = git.branch else { throw HubError("Switch to a branch before pushing.") }
-    try git.run(["push", "-u", "origin", branch], timeout: 180)
+    let head = try git.text(["rev-parse", "--verify", "HEAD"])
+    let pushURLs = try git.text(["remote", "get-url", "--push", "--all", "origin"])
+    let sameRemote = pushURLs == git.remoteURL()
+    try ShareSafety.outgoing(git, head: head, excludeOrigin: sameRemote)
+    try git.run(
+      ["push", "--no-follow-tags", "origin", head + ":refs/heads/" + branch], timeout: 180)
+    try git.run(["branch", "--set-upstream-to=origin/" + branch, branch])
   }
 
   /// Commits the chosen agent files on a new branch, pushes it, and returns
@@ -372,18 +387,25 @@ public enum TeamRepo {
     let summary = message.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !summary.isEmpty else { throw HubError("Write a short message for the team.") }
     try git.run(["check-ref-format", "--branch", branch])
+    try ShareSafety.files(root, paths: paths)
+    try ShareSafety.check(summary, location: "commit message")
+    try ShareSafety.check(branch, location: "branch name")
     try git.run(["switch", "-c", branch])
+    // The paths go through standard input: as arguments, a few thousand files would
+    // pass the 4,096 arguments a process can be started with.
+    let list = Data(paths.joined(separator: "\0").utf8)
+    let fromInput = ["--pathspec-from-file=-", "--pathspec-file-nul"]
     do {
-      try git.run(["add", "--"] + paths)
-      try git.run(["commit", "--only", "-m", summary, "--"] + paths, timeout: 120)
+      try git.run(["add"] + fromInput, input: list)
+      try git.run(["commit", "--only", "-m", summary] + fromInput, timeout: 120, input: list)
     } catch {
       // Leave the files as they were and return to the previous branch.
-      _ = try? git.run(["reset", "-q", "--"] + paths)
+      _ = try? git.run(["reset", "-q"] + fromInput, input: list)
       _ = try? git.run(["switch", "-"])
       _ = try? git.run(["branch", "-D", branch])
       throw error
     }
-    do { try git.run(["push", "-u", "origin", branch], timeout: 180) } catch {
+    do { try push(root) } catch {
       throw HubError(
         "Committed on \(branch), but the push failed. "
           + (error.localizedDescription) + " Fix access, then choose Push in Harnexit Git Sync.")
@@ -406,16 +428,23 @@ public enum TeamRepo {
       "default_permissions", "approvals_reviewer", "sandbox_workspace_write",
     ]
     var notes: [String] = []
+    do { try ShareSafety.files(root, paths: paths) } catch {
+      notes.append(error.localizedDescription)
+    }
     for path in paths {
       let name = String(path.split(separator: "/").last ?? "")
-      let after = try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-      let before = git.show("HEAD", path)
+      if path.contains("/scripts/") || name.hasSuffix(".sh") {
+        notes.append("\(path): a script that agents can run on teammates' machines.")
+      }
       let toml = name.hasSuffix(".toml")
+      let settings = name.hasSuffix(".json") || name.hasSuffix(".jsonc") || toml
+      guard settings else { continue }
+      let after = try? ContextShare.read(home: root, path: path)
+      let before = git.show("HEAD", path)
       func changed(_ keys: [String]) -> Bool {
         settingsSection(before ?? "{}", toml: toml, keys: keys)
           != settingsSection(after ?? "{}", toml: toml, keys: keys)
       }
-      let settings = name.hasSuffix(".json") || name.hasSuffix(".jsonc") || toml
       if name == "hooks.json" ? before != after : settings && changed(["hooks"]) {
         notes.append("\(path): hooks run commands on every teammate's machine. Check each command.")
       }
@@ -427,9 +456,6 @@ public enum TeamRepo {
       }
       if settings && changed(["mcpServers", "mcp_servers", "mcp"]) {
         notes.append("\(path): every teammate's agents will connect to these MCP servers.")
-      }
-      if path.contains("/scripts/") || name.hasSuffix(".sh") {
-        notes.append("\(path): a script that agents can run on teammates' machines.")
       }
     }
     return notes
@@ -495,7 +521,9 @@ public enum TeamRepo {
     if url.hasPrefix("https://") || url.hasPrefix("ssh://") {
       guard let parsed = URL(string: url), parsed.host?.isEmpty == false, parsed.path.count > 1
       else { throw HubError(usage) }
-      guard parsed.password == nil else {
+      guard parsed.password == nil, parsed.query == nil, parsed.fragment == nil,
+        parsed.scheme != "https" || parsed.user == nil
+      else {
         throw HubError(
           "Remove the password or token from the address. Harnexit signs in with your Git setup.")
       }
@@ -568,7 +596,7 @@ public enum TeamRepo {
     try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
     do {
       try Git(root: parent).run(
-        ["clone", "--", url, destination.path], timeout: 900,
+        ["clone", "--", url, destination.path], timeout: 250,
         environment: ["GIT_ALLOW_PROTOCOL": protocols])
     } catch let failure as Git.Failure {
       let text = failure.output.lowercased()

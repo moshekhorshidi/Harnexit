@@ -6,7 +6,7 @@ import Foundation
   import Glibc
 #endif
 
-public enum SkillRoot: String, CaseIterable, Codable {
+public enum SkillRoot: String, CaseIterable, Codable, Sendable {
   case claude = ".claude"
   case cursor = ".cursor"
   case shared = ".agents"
@@ -23,7 +23,7 @@ public enum SkillRoot: String, CaseIterable, Codable {
   case antigravity = ".gemini/config"
 }
 
-public enum Harness: String, CaseIterable, Codable, Identifiable {
+public enum Harness: String, CaseIterable, Codable, Identifiable, Sendable {
   case claude = "Claude Code"
   case cursor = "Cursor"
   case codex = "Codex"
@@ -106,20 +106,20 @@ public enum Harness: String, CaseIterable, Codable, Identifiable {
   }
 }
 
-public struct SkillLocation: Codable, Hashable, Identifiable {
+public struct SkillLocation: Codable, Hashable, Identifiable, Sendable {
   public let root: SkillRoot
   public let path: String
   public let linked: Bool
   public var name: String { String(path.split(separator: "/").last!) }
   public var id: String { root.rawValue + "/skills/" + path }
 }
-public struct InventoryIssue: Encodable, Hashable {
+public struct InventoryIssue: Encodable, Hashable, Sendable {
   public let root: SkillRoot
   public let path: String
   public let message: String
 }
 
-public struct Installation: Identifiable, Encodable {
+public struct Installation: Identifiable, Encodable, Sendable {
   public var id: Harness { harness }
   public let harness: Harness
   public let present: Bool
@@ -183,7 +183,7 @@ package func discover(home: Directory, legacy: Bool = false) throws
         return
       }
       do {
-        let listing = try dir.listing(limit: min(remaining, 4096), partial: true)
+        let listing = try dir.listing(limit: remaining, partial: true)
         remaining -= listing.inspected
         if listing.truncated { record(relative, "Inventory entry limit reached.") }
         for name in listing.names where !name.hasPrefix(".") {

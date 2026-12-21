@@ -1,13 +1,34 @@
-# Security
+# Security policy
 
-For a suspected vulnerability, contact the maintainer privately through the contact information on the repository owner's GitHub profile, or use **Report a vulnerability** in the repository Security tab if available. Include the build, macOS version, and the affected operation. Use synthetic fixtures and redact credentials, workspace paths, and skill contents from reports.
+## Report a vulnerability privately
 
-Discovery reads directory metadata. Linked entries are listed without opening their targets. Review and sync operate on bounded regular files in physical directories. Treat a skill from another developer as code: the importing app never runs bundled scripts, but the receiving harness can use them.
+Please keep security reports out of public issues and pull requests. If available, use **Report a vulnerability** in the [repository Security tab](https://github.com/moshekhorshidi/Harnexit/security). Otherwise use a private contact listed on the [maintainer’s profile](https://github.com/moshekhorshidi). If neither is available, open a public issue requesting a private contact method without describing the vulnerability.
 
-Library revisions and exported backups contain the selected files in plaintext. Store backups in a private destination. Signing or notarization authenticates the application publisher; it does not certify the contents of imported skills.
+Include the Harnexit version or commit, macOS version, affected operation, expected behavior and impact. Use minimal synthetic files for reproduction. Remove account names, paths, URLs with credentials, private prompts and real configuration values. Never send a live secret. If a credential was exposed, revoke or rotate it immediately.
 
-Context previews read files and settings sections in place. Discovery and the CLI print names, paths, counts and readers, not values; the app's preview pane shows the text of the selected file or section. Open in Editor uses the default text editor, so a script is shown, never run. Copy to writes only after review, into the open folder, and keeps the replaced text under `replaced/` in the vault.
+## What stays on disk
 
-The update check sends one request to api.github.com for the latest release. It carries no account, workspace or device information. Turn it off in Settings. MCP Test connection contacts only the address you enter.
+- The local library, revision history, replaced files and backup exports can contain plaintext settings and instructions. Store backups privately. Trash is excluded from exports.
+- New libraries use `.harnexit/`. Existing `.harnex/` or `.harness-hub/` libraries can still be opened. A local ignore file helps keep library contents out of Git. Check for already tracked files before committing.
+- Discovery reports linked entries without opening their targets. Partial inventories include warnings. Check them before relying on a scan.
+- A skill can include executable scripts. Inspect the complete bundle before syncing it to an agent that might run those scripts. The same applies to hooks, permissions and MCP configurations.
 
-Team repo runs your own `git` with your existing sign-in (SSH agent or credential helper). Harnexit stores no tokens, disables Git's password prompts, accepts only https:// and SSH clone addresses, and refuses addresses that contain a password. It stages only the agent files you choose, never personal files, never force-pushes, rebases or merges, and pulls only when no merge is needed. A shared hook, permission, MCP server or script runs on every teammate's machine once merged, so the share review warns about each one. Review pull requests that change them as you would code.
+## Network access
+
+| Action | What happens |
+| --- | --- |
+| Check for updates | Harnexit requests release metadata from GitHub. You can disable automatic checks in Settings. |
+| Test an MCP connection | Harnexit contacts the HTTPS service to initialize a session and request its tool list. The probe does not supply stored credentials. Only test addresses you trust. |
+| Enable Git Sync | Harnexit uses system Git and your configured authentication. Trusted repositories can fetch automatically. Sharing pushes a branch to the configured remote. |
+
+## Git trust and sharing limits
+
+Choose **Open without Git Sync** to browse an unfamiliar repository. Git Sync disables Git hooks and filesystem monitors and checks local and worktree settings for unsafe commands, credential handlers and transport overrides. These controls do not sandbox Git. Verify both fetch and push destinations before sharing.
+
+Review each diff and any earlier commits that could be pushed. Harnexit checks selected files, branch names and commit messages for likely credentials. It also checks outgoing objects beyond locally known origin references, or the reachable history for a separate push address. A pattern scan can miss a credential or flag a harmless example. Use environment references such as `${ENV_VAR}` where supported.
+
+PNG, JPEG, GIF and WebP signatures bypass text inspection, including image metadata. Unsupported binary content, non-UTF-8 text, Git LFS pointers and objects over 32 MiB can block sharing. Use a trusted client for LFS transfers and inspect the underlying files separately.
+
+## Repository checks
+
+Contributors can [install the local pre-push check](CONTRIBUTING.md#check-for-secrets-before-pushing). GitHub Actions also runs Gitleaks on the checked-out files and reachable history with redacted output. These checks are separate from the app's Git Sync scanner. A passing scan cannot establish that a repository is safe to publish. Review commit metadata, screenshots, binary assets and logs separately.

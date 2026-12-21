@@ -10,7 +10,7 @@ import Testing
     let sections = layout.sections
     #expect(sections.map(\.group) == [nil, .workspace, .context, .about])
     #expect(sections[0].tabs == [.home])
-    #expect(sections[1].tabs == [.harnesses, .library, .projects, .mcp, .repo, .trash])
+    #expect(sections[1].tabs == [.harnesses, .library, .projects, .mcp, .repo, .search, .trash])
     #expect(sections[2].tabs == ContextKind.allCases.map(SectionID.context))
     #expect(
       sections[3].tabs == [.link(.documentation), .link(.releaseNotes), .link(.contribute), .team])
@@ -49,9 +49,9 @@ import Testing
     let kinds: [ContextKind] = [.instructions, .subagents, .hooks, .rules, .commands]
     #expect(
       Array(layout.entries.prefix(6)) == [.group(.context)] + kinds.map { .tab(.context($0)) })
-    // Team repo and Trash follow MCP servers, as they do by default.
+    // Git Sync, Search and Trash follow MCP servers, as they do by default.
     let mcp = layout.entries.firstIndex(of: .tab(.mcp))!
-    #expect(Array(layout.entries[mcp + 1...mcp + 2]) == [.tab(.repo), .tab(.trash)])
+    #expect(Array(layout.entries[mcp + 1...mcp + 3]) == [.tab(.repo), .tab(.search), .tab(.trash)])
   }
 
   @Test func hiddenTabsLeaveTheSidebarButHomeStays() {
@@ -63,5 +63,15 @@ import Testing
     // A group with every tab hidden disappears.
     let all = SectionID.workspace.map(\.key).joined(separator: ",")
     #expect(SidebarLayout(hidden: all).sections.map(\.group) == [nil, .context, .about])
+  }
+}
+
+@Test func sidebarProvidesDistinctDestinationsBeforeOpeningAFolder() {
+  let tabs =
+    SectionID.workspace.filter { $0 != .repo } + ContextKind.allCases.map(SectionID.context)
+  let prompts = tabs.compactMap(\.workspacePrompt)
+  #expect(Set(prompts).count == tabs.count)
+  for tab in [SectionID.home, .repo, .team] {
+    #expect(tab.workspacePrompt == nil)
   }
 }

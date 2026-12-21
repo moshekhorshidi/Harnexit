@@ -37,14 +37,15 @@ struct ContextView: View {
   @Environment(\.display) var display
   let kind: ContextKind
   @ViewState var selection: ContextItem.ID?
+  @ViewState var browsing = false
   @ViewState var search = ""
 
   var body: some View {
     let all = model.context?.items.filter { $0.kind == kind } ?? []
     let items = all.filter { item in
       (model.contextTool.map(item.readers.contains) ?? true)
-        && (search.isEmpty || item.name.localizedCaseInsensitiveContains(search)
-          || item.path.localizedCaseInsensitiveContains(search))
+        && (search.isEmpty || item.name.matchesSearch(search)
+          || item.path.matchesSearch(search))
     }
     let groups = Dictionary(grouping: items, by: \.readerNames).sorted { $0.key < $1.key }
     VStack(alignment: .leading, spacing: 10) {
@@ -52,6 +53,13 @@ struct ContextView: View {
         Text(kind.summary).scaledFont(.callout).foregroundStyle(Palette.detail)
         Spacer()
         if ContextShare.sharable(kind), let home = model.home {
+          Button("Browse templates") { browsing = true }.sheet(isPresented: $browsing) {
+            TemplateBrowser(kind: kind, home: home)
+          }
+          if kind == .subagents {
+            Button("New subagent") { browsing = true }.buttonStyle(
+              HarnexitButtonStyle(primary: true))
+          }
           NewContextMenu(kind: kind, home: home, existing: Set(all.map(\.path)))
         }
       }.padding([.horizontal, .top])
@@ -78,19 +86,19 @@ struct ContextView: View {
         HStack {
           TextField("Filter by name or path", text: $search).workspaceField()
           Picker("Read by", selection: $model.contextTool) {
-            Text("All tools").tag(Harness?.none)
+            Text("All harnesses").tag(Harness?.none)
             ForEach(Harness.allCases) { Text($0.rawValue).tag(Harness?.some($0)) }
           }.workspacePicker().frame(maxWidth: 260 * display.sheetScale)
         }.padding(.horizontal)
         HSplitView {
-          List(selection: $selection) {
+          WorkspaceChoices(ids: groups.flatMap { $0.value.map(\.id) }, selection: $selection) {
             ForEach(groups, id: \.key) { group in
               Section(group.key.isEmpty ? "Not read by any tool" : "Read by " + group.key) {
-                ForEach(group.value) { item in row(item).tag(item.id) }
+                ForEach(group.value) { item in row(item).id(item.id) }
               }
             }
           }
-          .listStyle(.inset).scrollContentBackground(.hidden)
+          .padding(.horizontal, 10)
           // A click selects the row; ⌘C copies the selected item's path.
           .textSelection(.disabled)
           .onCopyCommand {
@@ -100,7 +108,7 @@ struct ContextView: View {
           .frame(minWidth: 260 * display.sheetScale, idealWidth: 340 * display.sheetScale)
           Group {
             if let item = items.first(where: { $0.id == selection }) {
-              ContextDetail(item: item)
+              ContextDetail(item: item).id((model.home?.path ?? "") + item.id)
             } else {
               ContentUnavailableView(
                 items.isEmpty ? "Nothing matches" : "Select an item",
@@ -117,21 +125,33 @@ struct ContextView: View {
   }
 
   func row(_ item: ContextItem) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
-      HStack {
-        Text(item.name).scaledFont(.headline).lineLimit(1)
-        if item.linked { Image(systemName: "link").foregroundStyle(Palette.detail) }
-        Spacer()
-        if let tokens = item.tokens {
-          Text(tokens).scaledFont(.caption).foregroundStyle(Palette.detail)
+    let selected = selection == item.id
+    return WorkspaceChoice(
+      selected: selected, icon: "doc.text", action: { selection = item.id },
+      content: {
+        VStack(alignment: .leading, spacing: 3) {
+          HStack {
+            Text(item.name).scaledFont(.headline).lineLimit(1)
+            if item.linked {
+              Image(systemName: "link").foregroundStyle(selected ? Palette.ink : Palette.detail)
+            }
+            Spacer()
+            if let tokens = item.tokens {
+              Text(tokens).scaledFont(.caption).foregroundStyle(
+                selected ? Palette.ink : Palette.detail)
+            }
+          }
+          if !item.detail.isEmpty {
+            Text(item.detail).scaledFont(.caption).foregroundStyle(
+              selected ? Palette.ink : Palette.detail
+            ).lineLimit(2)
+          }
+          Text(item.path).font(display.pathFont).foregroundStyle(
+            selected ? Palette.ink : Palette.detail
+          )
+          .lineLimit(1).truncationMode(.middle)
         }
-      }
-      if !item.detail.isEmpty {
-        Text(item.detail).scaledFont(.caption).foregroundStyle(Palette.detail).lineLimit(2)
-      }
-      Text(item.path).font(display.pathFont).foregroundStyle(Palette.detail)
-        .lineLimit(1).truncationMode(.middle)
-    }.padding(.vertical, display.density.rowPadding / 2)
+      })
   }
 }
 
@@ -178,6 +198,7 @@ struct ContextDetail: View {
   @Environment(\.display) var display
   let item: ContextItem
   @ViewState var text: String?
+  @ViewState var duplicating = false
   @ViewState var problem: String?
 
   var body: some View {
@@ -207,12 +228,45 @@ struct ContextDetail: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.warning, in: RoundedRectangle(cornerRadius: 8))
         }
+        if item.kind == .subagents, let text {
+          if let info = try? Templates.inspect(text, path: item.path) {
+            Text(info.fields["description"] ?? "Missing description")
+            LabeledContent("Model", value: info.fields["model"] ?? "Inherit")
+            LabeledContent("Tools and permissions", value: info.access)
+            LabeledContent(
+              "Status",
+              value: (info.fields["description"] ?? "").isEmpty || info.body.isEmpty
+                ? "Incomplete" : "Parsed")
+            if !item.linked, text.utf8.count < 262144,
+              (try? Templates.replacingPrompt(in: text, path: item.path, with: info.body)) == text
+            {
+              Button("Edit instructions") {
+                model.fileProblem = nil
+                model.fileEditor = FileEditor(
+                  path: item.path, before: text, text: info.body, promptOnly: true)
+              }
+            }
+            Text("Instructions").bold()
+            Text(info.body)
+          } else {
+            Text("Invalid or advanced configuration. Review in the raw editor.").foregroundStyle(
+              Palette.warningInk)
+          }
+        }
         ActionRow {
+          if item.kind == .subagents, !item.linked, let home = model.home {
+            Button("Duplicate") { duplicating = true }.sheet(isPresented: $duplicating) {
+              TemplateBrowser(kind: .subagents, home: home, source: item, name: "")
+            }
+          }
           if !item.linked, !item.isFolder, ContextShare.editable(item.path) {
             Button {
               model.editFile(item.path)
             } label: {
-              Text(item.section == nil ? "Edit" : "Edit file").scaledFont(.body)
+              Text(
+                item.kind == .subagents
+                  ? "Edit raw file" : item.section == nil ? "Edit" : "Edit file"
+              ).scaledFont(.body)
             }.buttonStyle(HarnexitButtonStyle(primary: true))
               .help("Edit in Harnexit. The format is checked before saving.")
           }
@@ -229,14 +283,14 @@ struct ContextDetail: View {
                 Button(target.title) { model.share(item, to: target) }
               }
             } label: {
-              Text("Copy to…").font(display.font(.body))
+              Text("Copy to…").font(display.font(.body)).dropdownLabel()
             }.help("Convert this file for another tool. You review the result before it's written.")
           }
         }
         if ContextShare.sharable(item.kind), targets.isEmpty, !item.linked {
           Text(
             item.path.hasSuffix(".toml")
-              ? "Copying from TOML isn't supported yet. Copy from a Markdown version instead."
+              ? "No available TOML conversion."
               : "This item can't be copied to another tool."
           ).scaledFont(.caption).foregroundStyle(Palette.detail)
         }
@@ -244,6 +298,7 @@ struct ContextDetail: View {
           Label(problem, systemImage: "exclamationmark.triangle").scaledFont(.callout)
             .foregroundStyle(Palette.detail)
         } else if let text {
+          if item.kind == .subagents { Text("Configuration file").bold() }
           Text(text.isEmpty ? "Empty" : text).codePreview()
         } else {
           ProgressView().controlSize(.small)
@@ -255,7 +310,6 @@ struct ContextDetail: View {
   }
 
   func load() async {
-    text = nil
     problem = nil
     guard let home = model.home else { return }
     let item = item
@@ -263,7 +317,9 @@ struct ContextDetail: View {
     guard !Task.isCancelled else { return }
     switch result {
     case .success(let value): text = value
-    case .failure(let error): problem = error.localizedDescription
+    case .failure(let error):
+      text = nil
+      problem = error.localizedDescription
     }
   }
 
@@ -281,6 +337,7 @@ struct ContextDetail: View {
 struct ShareReviewView: View {
   @EnvironmentObject var model: Model
   @Environment(\.display) var display
+  @ViewState var showingPreview = true
   let plan: ContextShare.Plan
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -306,12 +363,16 @@ struct ShareReviewView: View {
               .frame(maxWidth: .infinity, alignment: .leading)
               .background(Palette.warning, in: RoundedRectangle(cornerRadius: 8))
           }
+          if plan.item.kind == .subagents {
+            DisclosureGroup("Source configuration") { Text(plan.source).codePreview() }
+            DisclosureGroup("Converted configuration") { Text(plan.text).codePreview() }
+          }
           if plan.before == nil {
-            DisclosureGroup("New file", isExpanded: .constant(true)) {
+            DisclosureGroup("New file", isExpanded: $showingPreview) {
               Text(plan.text).codePreview()
             }
           } else if let change = plan.change {
-            DisclosureGroup("Changes", isExpanded: .constant(true)) { Text(change).codePreview() }
+            DisclosureGroup("Changes", isExpanded: $showingPreview) { Text(change).codePreview() }
           } else if !plan.unchanged {
             Text("The change is too large to preview. Open both files to compare them.")
               .foregroundStyle(Palette.detail)
@@ -344,7 +405,7 @@ private struct NewContextMenu: View {
     let choices = ContextShare.destinations(kind: kind, name: "name", userScope: user)
       .filter { !existing.contains($0.path) }
     if !choices.isEmpty {
-      Menu("New…") {
+      Menu {
         ForEach(choices) { choice in
           Button(choice.title) {
             if kind == .instructions {
@@ -355,6 +416,8 @@ private struct NewContextMenu: View {
             }
           }
         }
+      } label: {
+        Text(kind == .subagents ? "Raw file…" : "New…").dropdownLabel()
       }.fixedSize().accessibilityLabel("New file")
         .alert(
           "Name the file",
@@ -368,13 +431,14 @@ private struct NewContextMenu: View {
           Button("Continue") { if let path { create(path) } }.disabled(path == nil)
         } message: { choice in
           Text(
-            "Use letters, numbers, hyphens or underscores. Harnexit adds the extension for \(choice.path)."
+            "Spaces become hyphens. Use letters, numbers, hyphens or underscores. Harnexit adds the extension for \(choice.path)."
           )
         }
     }
   }
 
   static func path(for choice: ContextShare.Target, name: String) -> String? {
+    let name = name.identifierWithHyphens
     guard (1...64).contains(name.utf8.count),
       name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" })
     else { return nil }

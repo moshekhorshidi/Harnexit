@@ -1,7 +1,7 @@
 import Foundation
 
 /// The kinds of context an agent loads besides its skills.
-public enum ContextKind: String, CaseIterable, Codable, Identifiable {
+public enum ContextKind: String, CaseIterable, Codable, Identifiable, Sendable {
   case instructions, subagents, hooks, rules, commands, plugins, memory, permissions
   case scripts, assets, references
   public var id: Self { self }
@@ -51,8 +51,8 @@ public enum ContextKind: String, CaseIterable, Codable, Identifiable {
 
 /// One documented place where tools read context. Paths are relative to the
 /// workspace, which is either a home folder or a project.
-public struct ContextSource {
-  enum Form {
+public struct ContextSource: Sendable {
+  enum Form: Sendable {
     case file
     /// Files with these extensions, searched `depth` folders deep.
     case files([String], depth: Int)
@@ -199,7 +199,7 @@ public struct ContextSource {
   ]
 }
 
-public struct ContextItem: Codable, Hashable, Identifiable {
+public struct ContextItem: Codable, Hashable, Identifiable, Sendable {
   public let kind: ContextKind
   public let name: String
   public let path: String
@@ -213,11 +213,11 @@ public struct ContextItem: Codable, Hashable, Identifiable {
   public var id: String { [kind.rawValue, path, section ?? "", name].joined(separator: "\u{1F}") }
   public var isFolder: Bool { kind.skillFolder != nil }
 }
-public struct ContextIssue: Codable, Hashable {
+public struct ContextIssue: Codable, Hashable, Sendable {
   public let path: String
   public let message: String
 }
-public struct ContextInventory: Codable {
+public struct ContextInventory: Codable, Sendable {
   public var items: [ContextItem]
   public var issues: [ContextIssue]
 }

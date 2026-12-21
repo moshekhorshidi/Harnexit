@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Run Harnexit's performance suite and write a report.
+
+    scripts/test-performance [options]
+
+Generates synthetic workspaces once (cached under build/performance/workspaces),
+builds the tests in release mode, runs each benchmark suite in its own process so
+memory and timing don't mix, and writes build/performance/<run>/report.md and
+results.jsonl. Targets are in docs/performance.md.
+
+Options:
+  --profiles LIST   Sizes to measure (default small,medium,large,very-large).
+                    Add stress for 100,000 files.
+  --quick           small and medium only, 3 repetitions: a check that runs in minutes.
+  --suites LIST     Only these suites, such as Search,Git.
+  --network         Include the stalled-network Git test (adds about 90 seconds).
+  --launch          Also measure launch time, idle CPU and memory of the built app.
+                    This opens Harnexit windows for a few seconds.
+  --iterations N    Repetitions for timed samples (default 7).
+  --baseline        Record results without failing on missed targets.
+  --workspaces DIR  Where to keep generated workspaces.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GENERATOR = ROOT / "scripts" / "perf-workspace"
+SUITES = ["Discovery", "Search", "Interface", "Library", "Git", "MCP", "Memory"]
+# Git Sync workspaces: changed files and updates waiting on origin, per size.
+GIT = {"small": (20, 5), "medium": (100, 20), "large": (1_000, 100), "very-large": (10_000, 500)}
+
+
+def run(command, **options):
+    return subprocess.run(command, check=True, **options)
+
+
+def generator_version() -> int:
+    return int(subprocess.check_output([sys.executable, "-I", str(GENERATOR), "--version"]))
+
+
+def ensure(folder: Path, profile: str, extra: list[str], version: int):
+    """Generates a workspace unless an identical complete one is cached."""
+    manifest = folder / ".perf-manifest.json"
+    wanted = {"profile": profile, "extra": extra, "generator": version}
+    try:
+        current = json.loads(manifest.read_text())
+        if current.get("complete") and current.get("request") == wanted:
+            return
+    except (OSError, ValueError):
+        pass
+    print(f"Generating {folder.name}…", flush=True)
+    run([sys.executable, "-I", str(GENERATOR), profile, str(folder), "--force", *extra])
+    data = json.loads(manifest.read_text())
+    data["request"] = wanted
+    manifest.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def swift_flags() -> list[str]:
+    developer = subprocess.check_output(["xcode-select", "-p"], text=True).strip()
+    plugins = Path(developer) / "usr/lib/swift/host/plugins/testing"
+    return ["-Xswiftc", "-plugin-path", "-Xswiftc", str(plugins)] if plugins.is_dir() else []
+
+
+def machine() -> dict:
+    def sysctl(name):
+        try:
+            return subprocess.check_output(["sysctl", "-n", name], text=True).strip()
+        except (OSError, subprocess.CalledProcessError):
+            return ""
+
+    def git(*args):
+        try:
+            return subprocess.check_output(
+                ["git", "-C", str(ROOT), *args], text=True, stderr=subprocess.DEVNULL).strip()
+        except (OSError, subprocess.CalledProcessError):
+            return ""
+
+    memory = sysctl("hw.memsize")
+    commit = git("rev-parse", "--short", "HEAD")
+    return {
+        "chip": sysctl("machdep.cpu.brand_string") or platform.machine(),
+        "memory": f"{int(memory) // 2**30} GB" if memory.isdigit() else "",
+        "macOS": platform.mac_ver()[0],
+        # A copy without .git can't tell, which is not the same as no changes.
+        "commit": commit or "unknown",
+        "uncommitted changes": bool(git("status", "--porcelain")) if commit else None,
+        "power": "battery" if "Battery Power" in subprocess.run(
+            ["pmset", "-g", "batt"], capture_output=True, text=True).stdout else "AC",
+    }
+
+
+def report(rows: list[dict], info: dict, failures: list[str], path: Path):
+    def number(row, key):
+        value = row.get(key)
+        if value is None:
+            return ""
+        unit = row["unit"]
+        text = f"{value:,.0f}" if abs(value) >= 100 else f"{value:,.2f}".rstrip("0").rstrip(".")
+        return text + ("" if unit == "count" else " " + unit)
+
+    def target(row):
+        if "target" not in row:
+            return ""
+        return f"{row['comparison']} {row['target']:g} {row['unit']} ({row['statistic']})"
+
+    order = {"fail": 0, "gap": 1, "pass": 2, "info": 3}
+    counts = {status: sum(r["status"] == status for r in rows) for status in order}
+    lines = [
+        "# Harnexit performance report",
+        "",
+        f"{info['date']} · {info['chip']} · {info['memory']} · macOS {info['macOS']} · "
+        f"commit {info['commit']}{' with uncommitted changes' if info['uncommitted changes'] else ''}"
+        f" · {info['power']} power · profiles {info['profiles']}",
+        "",
+        f"**{counts['fail']} missed targets, {counts['gap']} gaps, {counts['pass']} met, "
+        f"{counts['info']} recorded without a target.**",
+        "",
+        "Times are milliseconds, median and 95th percentile of repeated runs. A gap is a "
+        "capability the target needs that doesn't exist yet.",
+    ]
+    if failures:
+        lines += ["", "Suites that failed or crashed: " + ", ".join(failures)]
+    missed = sorted((r for r in rows if r["status"] in ("fail", "gap")),
+                    key=lambda r: (order[r["status"]], r["area"], r["metric"]))
+    if missed:
+        lines += ["", "## Missed targets and gaps", "",
+                  "| Status | Area | Metric | Profile | Median or value | p95 | Target | Note |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for r in missed:
+            lines.append(
+                f"| {r['status']} | {r['area']} | {r['metric']} | {r.get('profile', '')} | "
+                f"{number(r, 'median') or number(r, 'value')} | {number(r, 'p95')} | "
+                f"{target(r)} | {r['note'].replace('|', '/')} |")
+    for area in sorted({r["area"] for r in rows}):
+        lines += ["", f"## {area}", "",
+                  "| Metric | Profile | Median or value | p95 | Target | Status | Note |",
+                  "|---|---|---|---|---|---|---|"]
+        for r in [r for r in rows if r["area"] == area]:
+            lines.append(
+                f"| {r['metric']} | {r.get('profile', '')} | "
+                f"{number(r, 'median') or number(r, 'value')} | {number(r, 'p95')} | "
+                f"{target(r)} | {r['status']} | {r['note'].replace('|', '/')} |")
+    path.write_text("\n".join(lines) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--profiles", default="small,medium,large,very-large")
+    parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--suites", default=",".join(SUITES))
+    parser.add_argument("--network", action="store_true")
+    parser.add_argument("--launch", action="store_true")
+    parser.add_argument("--iterations", type=int, default=7)
+    parser.add_argument("--baseline", action="store_true")
+    parser.add_argument("--workspaces", default=str(ROOT / "build/performance/workspaces"))
+    options = parser.parse_args()
+    if platform.system() != "Darwin":
+        sys.exit("The performance suite needs macOS.")
+    profiles = ["small", "medium"] if options.quick else options.profiles.split(",")
+    iterations = 3 if options.quick else options.iterations
+    suites = [s.strip() for s in options.suites.split(",") if s.strip()]
+    unknown = [s for s in suites if s not in SUITES] + [p for p in profiles if p not in
+                                                        ("small", "medium", "large", "very-large",
+                                                         "stress")]
+    if unknown:
+        sys.exit("Unknown: " + ", ".join(unknown))
+
+    workspaces = Path(options.workspaces).absolute()
+    workspaces.mkdir(parents=True, exist_ok=True)
+    version = generator_version()
+    for profile in profiles:
+        ensure(workspaces / profile, profile, [], version)
+        if profile in GIT and "Git" in suites:
+            changed, incoming = GIT[profile]
+            ensure(workspaces / f"{profile}-git", profile,
+                   ["--git", "--changed", str(changed), "--incoming", str(incoming)], version)
+    if "Discovery" in suites:
+        ensure(workspaces / "corrupt", "medium", ["--corrupt"], version)
+
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    output = ROOT / "build/performance" / stamp
+    output.mkdir(parents=True)
+    results = output / "results.jsonl"
+    scratch = ROOT / "build/.perf-build"
+    flags = swift_flags()
+    print("Building the tests in release mode…", flush=True)
+    run(["swift", "build", "--package-path", str(ROOT / "macos"), "--scratch-path", str(scratch),
+         "-c", "release", "-Xswiftc", "-enable-testing", "--build-tests", *flags])
+
+    environment = dict(
+        os.environ,
+        HARNEXIT_PERF="1",
+        HARNEXIT_PERF_WORKSPACES=str(workspaces),
+        HARNEXIT_PERF_REPORT=str(results),
+        HARNEXIT_PERF_ITERATIONS=str(iterations),
+        HARNEXIT_PERF_LIBRARY_PROFILE="medium" if options.quick else "large",
+    )
+    if options.network:
+        environment["HARNEXIT_PERF_NETWORK"] = "1"
+    failures = []
+    log = output / "test-output.log"
+    # Memory runs once per size, so each number starts from an empty process. The
+    # largest Git test starts thousands of Git processes, so it gets a process of its own.
+    runs = [(suite, profiles) for suite in suites if suite not in ("Memory", "Git")]
+    if "Git" in suites:
+        runs += [("Git", profiles), ("Git:rest", profiles)]
+    if "Memory" in suites:
+        runs += [("Memory", [profile]) for profile in profiles] + [("Memory", profiles)]
+    for suite, sizes in runs:
+        label = {"Git": "Git status and review", "Git:rest": "Git"}.get(suite, suite)
+        print(f"Running {label} ({','.join(sizes)})…", flush=True)
+        environment["HARNEXIT_PERF_PROFILES"] = ",".join(sizes)
+        environment["HARNEXIT_PERF_SUITE"] = suite.split(":")[0]
+        name = f"PerformanceTests.{suite.split(':')[0]}Benchmarks"
+        skip = []
+        if suite == "Memory" and sizes is not profiles:
+            name += "/footprintAndIdleCPU"
+        elif suite == "Memory":
+            name += "/(modelIsReleased|repeatedWork|memoryReturnsAfterLargeWorkspace)"
+        elif suite == "Git":
+            name += "/statusFetchAndScan"
+        elif suite == "Git:rest":
+            skip = ["--skip", "statusFetchAndScan"]
+        with log.open("a") as handle:
+            done = subprocess.run(
+                ["swift", "test", "--package-path", str(ROOT / "macos"), "--scratch-path",
+                 str(scratch), "-c", "release", "-Xswiftc", "-enable-testing", "--skip-build",
+                 "--disable-xctest", "--filter", name, *skip, *flags],
+                env=environment, stdin=subprocess.DEVNULL, stdout=handle,
+                stderr=subprocess.STDOUT)
+        if done.returncode != 0:
+            failures.append(f"{suite} ({','.join(sizes)})")
+
+    if options.launch:
+        print("Measuring launch…", flush=True)
+        launch = subprocess.run([str(ROOT / "scripts/measure-launch"), "--report", str(results)])
+        if launch.returncode != 0:
+            failures.append("launch")
+
+    rows = [json.loads(line) for line in results.read_text().splitlines() if line.strip()] \
+        if results.exists() else []
+    info = machine() | {"date": stamp, "profiles": ",".join(profiles)}
+    (output / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+    report(rows, info, failures, output / "report.md")
+    latest = ROOT / "build/performance/latest"
+    if latest.is_symlink() or latest.exists():
+        latest.unlink()
+    latest.symlink_to(output.name)
+    missed = sum(r["status"] in ("fail", "gap") for r in rows)
+    print(f"\n{len(rows)} measurements, {missed} missed targets or gaps"
+          + (f", failed suites: {', '.join(failures)}" if failures else ""))
+    print(f"Report: {output / 'report.md'}")
+    if failures or (missed and not options.baseline):
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

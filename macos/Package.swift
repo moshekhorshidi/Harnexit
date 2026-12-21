@@ -17,6 +17,7 @@ targets += [
     .executableTarget(name: "HarnexitApp", dependencies: ["HarnexitKit"]),
     .testTarget(name: "HarnexitKitTests", dependencies: ["HarnexitKit"]),
     .testTarget(name: "PreviewTests", dependencies: ["HarnexitApp", "HarnexitKit"]),
+    .testTarget(name: "PerformanceTests", dependencies: ["HarnexitApp", "HarnexitKit"]),
 ]
 #endif
 targets.append(.executableTarget(name: "InventoryCLI", dependencies: cliDependencies))

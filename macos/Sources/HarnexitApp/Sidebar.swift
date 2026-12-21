@@ -29,6 +29,7 @@ extension SectionID {
   /// A stable name for Settings, independent of the title shown.
   var key: String {
     switch self {
+    case .search: return "search"
     case .home: return "home"
     case .harnesses: return "harnesses"
     case .library: return "library"

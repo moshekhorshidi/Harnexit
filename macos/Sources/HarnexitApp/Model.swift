@@ -1,13 +1,14 @@
 import AppKit
 import HarnexitKit
+import OSLog
 import SwiftUI
 
-struct Review: Identifiable {
+struct Review: Identifiable, Sendable {
   let id = UUID()
   let plans: [Plan]
   var issues: [String] = []
 }
-struct Editor: Identifiable {
+struct Editor: Identifiable, Sendable {
   let id = UUID()
   let name: String
   let baseline: String
@@ -15,20 +16,37 @@ struct Editor: Identifiable {
 }
 /// A context file open for editing. `before` is the text when it was opened,
 /// or nil for a new file, so a save can tell if it changed meanwhile.
-struct FileEditor: Identifiable {
+struct FileEditor: Identifiable, Sendable {
   let id = UUID()
   let path: String
   let before: String?
   let text: String
+  var promptOnly = false
 }
 @MainActor final class Model: ObservableObject {
+  private let log = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Harnexit", category: "Workspace")
+  struct TrustRequest: Identifiable {
+    let id = UUID()
+    let url: URL
+    let message: String
+    let share: Bool
+  }
+  @Published var trustRequest: TrustRequest?
   @Published var home: URL?
   @Published var installations: [Installation] = []
   @Published var context: ContextInventory?
   /// The tool the Context screens are filtered by, kept across kinds.
   @Published var contextTool: Harness?
   /// Changes after every refresh, so open previews reload.
-  @Published var contextVersion = 0
+  @Published var contextVersion = 0 {
+    didSet {
+      searchIndex?.cancel()
+      searchIndex = nil
+    }
+  }
+  // Tabs share a single build even when navigating away before it finishes.
+  var searchIndex: Task<SearchIndex, Never>?
   @Published var sharePlan: ContextShare.Plan?
   @Published var update: UpdateCheck.Status?
   @Published var checkingForUpdates = false
@@ -58,9 +76,10 @@ struct FileEditor: Identifiable {
   static let reposKey = "team.repositories"
   private var fetched: [String: Date] = [:]
 
-  func run<T>(
-    _ operation: @escaping () throws -> T, failed: ((String) -> Void)? = nil,
-    done: @escaping (T) -> Void
+  func run<T: Sendable>(
+    _ operation: @escaping @Sendable () throws -> T,
+    failed: (@MainActor @Sendable (String) -> Void)? = nil,
+    done: @escaping @MainActor @Sendable (T) -> Void
   ) {
     guard !busy else { return }
     busy = true
@@ -72,6 +91,7 @@ struct FileEditor: Identifiable {
         switch result {
         case .success(let value): done(value)
         case .failure(let problem):
+          self.log.error("Workspace operation failed")
           if let failed {
             failed(problem.localizedDescription)
           } else {
@@ -82,17 +102,45 @@ struct FileEditor: Identifiable {
     }
   }
   func open(_ url: URL, successMessage: String = "", reviewShare: Bool = false) {
+    if TeamRepo.isRepository(url) && (url != home || repo == nil) {
+      trustRequest = TrustRequest(url: url, message: successMessage, share: reviewShare)
+      return
+    }
+    loadWorkspace(
+      url, successMessage: successMessage, reviewShare: reviewShare,
+      enableGit: repo != nil && url == home)
+  }
+
+  func openWithoutGit(_ request: TrustRequest) {
+    trustRequest = nil
+    loadWorkspace(
+      request.url, successMessage: request.message, reviewShare: false, enableGit: false)
+  }
+
+  func trust(_ request: TrustRequest) {
+    trustRequest = nil
+    log.info("Git Sync approved for current workspace")
+    loadWorkspace(
+      request.url, successMessage: request.message, reviewShare: request.share, enableGit: true)
+  }
+
+  private func loadWorkspace(_ url: URL, successMessage: String, reviewShare: Bool, enableGit: Bool)
+  {
     let recent = fetched[url.path].map { Date().timeIntervalSince($0) < 300 } ?? false
     let fetch = url != home || !recent
     run {
       var repo: TeamRepo.Status?
       var problem: String?
       if TeamRepo.isRepository(url) {
-        do {
-          // Before the library is made, so Git ignores Harnexit's own folder.
-          try TeamRepo.connect(url)
-          repo = try TeamRepo.status(url)
-        } catch { problem = error.localizedDescription }
+        if enableGit {
+          do {
+            // Before the library is made, so Git ignores Harnexit's own folder.
+            try TeamRepo.connect(url)
+            repo = try TeamRepo.status(url)
+          } catch { problem = error.localizedDescription }
+        } else {
+          problem = "Git Sync is off for this workspace."
+        }
       }
       let rows = try discover(home: url)
       let library = try Library(home: url).state()
@@ -160,7 +208,9 @@ struct FileEditor: Identifiable {
         guard self.home == home else { return }
         switch result {
         case .success(let status):
+          let changed = self.repo?.files != status.files || self.repo?.incoming != status.incoming
           self.repo = status
+          if changed { self.contextVersion += 1 }
           self.repoProblem = nil
           self.fetched[home.path] = Date()
           if !quiet {
@@ -170,6 +220,7 @@ struct FileEditor: Identifiable {
               : plural(status.incoming.count, "agent file") + " changed by the team."
           }
         case .failure(let problem):
+          self.log.error("Git refresh failed")
           let text = "Couldn't check for team updates. " + problem.localizedDescription
           self.repoProblem = text
           if !quiet { self.error = text }
@@ -270,7 +321,10 @@ struct FileEditor: Identifiable {
     guard let home else { return }
     fileProblem = nil
     run {
-      try ContextShare.save(home: home, path: item.path, before: item.before, text: text)
+      let output =
+        item.promptOnly
+        ? try Templates.replacingPrompt(in: item.before ?? "", path: item.path, with: text) : text
+      return try ContextShare.save(home: home, path: item.path, before: item.before, text: output)
     } failed: { problem in
       self.fileProblem = problem
     } done: { kept in
@@ -308,7 +362,10 @@ struct FileEditor: Identifiable {
       self.refresh()
     }
   }
-  func refresh() { if let home { open(home) } }
+  func refresh() {
+    guard let home else { return }
+    loadWorkspace(home, successMessage: "", reviewShare: false, enableGit: repo != nil)
+  }
   func plan(_ names: [String], _ harness: Harness, _ deploy: Bool, source: SkillRoot? = nil) {
     guard let home else { return }
     run {
@@ -384,7 +441,8 @@ struct FileEditor: Identifiable {
     }
   }
   func saveProject(
-    _ name: String, _ assets: Set<UUID>, expected: [UUID]?, saved: @escaping () -> Void
+    _ name: String, _ assets: Set<UUID>, expected: [UUID]?,
+    saved: @escaping @MainActor @Sendable () -> Void
   ) {
     guard let home else { return }
     run {
@@ -398,7 +456,8 @@ struct FileEditor: Identifiable {
     }
   }
   func changeLibrary(
-    done message: String = "Library updated.", _ action: @escaping (Library) throws -> Void
+    done message: String = "Library updated.",
+    _ action: @escaping @Sendable (Library) throws -> Void
   ) {
     guard let home else { return }
     run {

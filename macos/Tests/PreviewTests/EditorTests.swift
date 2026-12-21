@@ -145,3 +145,134 @@ import Testing
   first.hasCommit = false
   #expect(first.shareBlocker != nil)
 }
+
+@Test @MainActor func choiceNavigationUsesVisibleOrderAndStopsAtEdges() {
+  typealias Rows = WorkspaceChoices<String, EmptyView>
+  let visible = ["second", "first"]
+  #expect(Rows.next([], from: nil, offset: 1) == nil)
+  #expect(Rows.next(visible, from: "filtered", offset: 1) == "second")
+  #expect(Rows.next(visible, from: "second", offset: -1) == "second")
+  #expect(Rows.next(visible, from: "second", offset: 1) == "first")
+  #expect(Rows.next(visible, from: "first", offset: 1) == "first")
+}
+
+@Test @MainActor func projectSearchUsesFileIdentityAndDestination() throws {
+  let fixture = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().appendingPathComponent("tests/fixtures/home")
+  let model = Model()
+  let inventory = try discoverContext(home: fixture)
+  model.context = inventory
+  model.installations = try discover(home: fixture)
+  let servers = [
+    ServerFile(
+      target: .claude, path: ".mcp.json", text: #"{"mcpServers":{"docs":{"command":"example"}}}"#)
+  ]
+  let files = ProjectFile.index(model, servers: servers)
+  let agent = try #require(inventory.items.first { $0.path == ".claude/agents/reviewer.md" })
+  let match = try #require(files.first { $0.matches("REVIEWER.MD") })
+  #expect(match.target == .context(.subagents, agent.id))
+  #expect(match.target.tab == .context(.subagents))
+  #expect(files.contains { $0.matches(".mcp.json") && $0.target == .server(".mcp.json", "docs") })
+  #expect(files.contains { $0.matches("review/SKILL.md") && $0.target.tab == .harnesses })
+  #expect(Set(files.map(\.id)).count == files.count)
+}
+
+@Test func workspaceSearchGroupsCopiesAndKeepsEachDestination() {
+  let files = [
+    ProjectFile(name: "review", path: "review/SKILL.md", target: .library(UUID(), false)),
+    ProjectFile(
+      name: "review", path: ".agents/skills/review/SKILL.md",
+      target: .harness(.codex, ".agents/skills/review")),
+    ProjectFile(
+      name: "review", path: ".agents/skills/review/SKILL.md",
+      target: .harness(.cursor, ".agents/skills/review")),
+    ProjectFile(name: "other", path: "other/SKILL.md", target: .library(UUID(), true)),
+  ]
+  let groups = ProjectFile.groups(files, query: "REVIEW")
+  #expect(groups.count == 1)
+  #expect(Set(groups.flatMap { $0.choices.map(\.destination) }).count == 3)
+  #expect(ProjectFile.groups(files, query: "").count == 2)
+  #expect(ProjectFile.groups(files, query: "other").first?.choices.count == 1)
+}
+
+@Test @MainActor func openingRepositoryRequiresTrustBeforeGitOrVaultWrites() throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(
+    at: root.appendingPathComponent(".git"), withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let model = Model()
+  model.open(root)
+  #expect(model.trustRequest?.url == root)
+  #expect(model.home == nil)
+  #expect(!model.busy)
+  #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent(".harnexit").path))
+}
+
+@Test @MainActor func gitFailureAndOfflineChoiceKeepWorkspaceAvailable() async throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let git = Git(root: root)
+  try git.run(["init", "-q"])
+  try git.run(["config", "core.fsmonitor", "untrusted-monitor"])
+  try Data("Local instructions".utf8).write(to: root.appendingPathComponent("AGENTS.md"))
+  let model = Model()
+  for approve in [false, true] {
+    model.open(root)
+    let request = try #require(model.trustRequest)
+    if approve { model.trust(request) } else { model.openWithoutGit(request) }
+    for _ in 0..<500 where model.busy { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(model.home == root)
+    #expect(model.context?.items.contains(where: { $0.path == "AGENTS.md" }) == true)
+    #expect(model.error == nil && model.repo == nil && !model.fetching)
+    #expect(model.repoProblem?.contains(approve ? "core.fsmonitor" : "off") == true)
+    model.refresh()
+    #expect(model.trustRequest == nil)
+    for _ in 0..<500 where model.busy { try await Task.sleep(for: .milliseconds(10)) }
+  }
+}
+
+@Test func flexibleServerNamesAndSearch() throws {
+  #expect(" dlp ".identifierWithHyphens == "dlp")
+  let key = "  DLP   Test\tServer ".identifierWithHyphens
+  #expect(key == "DLP-Test-Server")
+  let config = try MCPConfig(target: .codex, name: key, endpoint: "https://example.com/mcp")
+  #expect(config.text.contains("[mcp_servers.DLP-Test-Server]"))
+  #expect("DLP_test.Server".matchesSearch("  dlp TestSERVER "))
+  let file = ProjectFile(name: key, path: ".codex/config.toml", target: .server("config", key))
+  let index = SearchIndex([file])
+  #expect(try index.results("dlp TEST_server").first?.choices.first?.id == file.id)
+  #expect(try index.results("other").isEmpty)
+}
+
+@Test func liveEditorHighlightsOnlyChangedLines() async {
+  let old = "# Heading\nname: old\nkeep"
+  let new = "# Heading\nname: \"👋\"\nkeep"
+  let marks = await EditorMarks.make(new, original: old)
+  #expect(marks.changed.map { (new as NSString).substring(with: $0) } == ["name: \"👋\""])
+  #expect(marks.tokens.contains { $0.1 == .key })
+  #expect(marks.tokens.contains { $0.1 == .heading })
+  #expect(marks.tokens.contains { $0.1 == .literal })
+  #expect(await EditorMarks.make(old, original: old).changed.isEmpty)
+}
+
+@Test @MainActor func liveFormattingPreservesPlainTextAndCaret() async throws {
+  var draft = "name: old"
+  let editor = CodeEditor(
+    text: Binding(get: { draft }, set: { draft = $0 }), original: draft, title: "Config")
+  let coordinator = editor.makeCoordinator()
+  let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+  view.isRichText = false
+  view.string = "name: new"
+  view.setSelectedRange(NSRange(location: 7, length: 0))
+  coordinator.textDidChange(Notification(name: NSText.didChangeNotification, object: view))
+  await coordinator.pending?.value
+  #expect(draft == "name: new")
+  #expect(view.string == draft)
+  #expect(view.selectedRange().location == 7)
+  #expect(
+    view.layoutManager?.temporaryAttribute(
+      .backgroundColor, atCharacterIndex: 1, effectiveRange: nil) != nil)
+  #expect(view.textStorage?.attribute(.backgroundColor, at: 1, effectiveRange: nil) == nil)
+}

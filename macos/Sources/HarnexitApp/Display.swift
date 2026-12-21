@@ -186,7 +186,9 @@ private struct DisplayRoot: ViewModifier {
 private struct ScaledControls: ViewModifier {
   @Environment(\.display) private var display
   func body(content: Content) -> some View {
-    content.buttonStyle(HarnexitButtonStyle()).controlSize(display.effectiveControlSize)
+    content.disclosureGroupStyle(WorkspaceDisclosureStyle()).menuStyle(.button).menuIndicator(
+      .hidden
+    ).buttonStyle(HarnexitButtonStyle()).controlSize(display.effectiveControlSize)
   }
 }
 

@@ -4,7 +4,7 @@ import SwiftUI
 
 enum AppInfo {
   static var version: String {
-    Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "development"
+    Bundle.main.infoDictionary?["HarnexitVersion"] as? String ?? HarnexitVersion.current
   }
   static var build: String? { Bundle.main.infoDictionary?["CFBundleVersion"] as? String }
   /// Update checks run only in the installed app, never in tests or previews.
@@ -67,25 +67,12 @@ struct HomeView: View {
     if model.home == nil { welcome } else { overview }
   }
 
-  /// First launch: one sentence and the two ways to start.
   var welcome: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      AppIconImage(size: 72 * display.textScale)
-      Text("Open your agent workspace").scaledFont(.largeTitle, weight: .bold)
-      Text(
-        "See the skills, instructions, rules and settings that your coding agents load. Harnexit keeps reviewed copies and history in the folder you open."
-      )
-      .foregroundStyle(Palette.detail)
-      ActionRow {
-        Button {
-          model.open(FileManager.default.homeDirectoryForCurrentUser)
-        } label: {
-          Text("Use my home folder").scaledFont(.body)
-        }.buttonStyle(HarnexitButtonStyle(primary: true))
-        Button("Choose folder…") { open() }
-      }
-    }
-    .padding(40).frame(maxWidth: 620, maxHeight: .infinity, alignment: .leading)
+    WorkspaceStart(
+      destination: .home,
+      prompt:
+        "See the skills, instructions, rules and settings that your coding agents load. Harnexit keeps reviewed copies and history in the folder you open.",
+      open: open)
   }
 
   var overview: some View {
@@ -308,4 +295,34 @@ struct UpdateStatusView: View {
 
 func plural(_ count: Int, _ noun: String) -> String {
   "\(count) \(noun)\(count == 1 ? "" : "s")"
+}
+
+struct WorkspaceStart: View {
+  @EnvironmentObject var model: Model
+  @Environment(\.display) var display
+  let destination: SectionID
+  let prompt: String
+  let open: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      if destination == .home {
+        AppIconImage(size: 72 * display.textScale)
+      } else {
+        Image(systemName: destination.icon).scaledFont(.largeTitle).foregroundStyle(Palette.accent)
+          .accessibilityHidden(true)
+      }
+      Text(destination == .home ? "Open your agent workspace" : destination.title).scaledFont(
+        .largeTitle, weight: .bold)
+      Text(prompt).foregroundStyle(Palette.detail)
+      ActionRow {
+        Button {
+          model.open(FileManager.default.homeDirectoryForCurrentUser)
+        } label: {
+          Text("Use my home folder").scaledFont(.body)
+        }.buttonStyle(HarnexitButtonStyle(primary: true))
+        Button("Choose folder…") { open() }
+      }
+    }.padding(40).frame(maxWidth: 620, maxHeight: .infinity, alignment: .leading)
+  }
 }

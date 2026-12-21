@@ -27,11 +27,13 @@ import Testing
   func path(_ rel: String) -> URL { home.appendingPathComponent(rel) }
   func importPlan() throws -> Plan { try lib.preview(name: name, harness: .claude, deploy: false) }
   func syncPlan() throws -> Plan { try lib.preview(name: name, harness: .cursor, deploy: true) }
-  @Test func rebrandOpensLegacyVaultInPlace() throws {
+  @Test(arguments: [".harnex", ".harness-hub"]) func rebrandOpensLegacyVaultInPlace(legacy: String)
+    throws
+  {
     try lib.apply(importPlan())
     let saved = try lib.state().assets[0]
     lib = nil
-    try fm.moveItem(at: path(".harnexit"), to: path(".harness-hub"))
+    try fm.moveItem(at: path(".harnexit"), to: path(legacy))
     let preview = try Library.reviewSync(home: home, name: name, harness: .cursor)
     #expect(preview.digest == saved.current)
     lib = try Library(home: home)
@@ -39,7 +41,7 @@ import Testing
     #expect(!fm.fileExists(atPath: path(".harnexit").path))
     try fm.createDirectory(at: path(".harnexit"), withIntermediateDirectories: false)
     #expect(throws: (any Error).self) { try Library(home: home) }
-    #expect(fm.fileExists(atPath: path(".harness-hub/library.json").path))
+    #expect(fm.fileExists(atPath: path(legacy + "/library.json").path))
   }
 
   @Test func archiveKeepsRevisions() throws {
@@ -223,14 +225,14 @@ import Testing
   @Test func oversizedRootStillReturnsOtherInstallationsAndPartialResults() throws {
     let dir = path(".cursor/skills")
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-    for index in 0...4096 {
+    for index in 0...8192 {
       try fm.createSymbolicLink(
         at: dir.appendingPathComponent("item-\(index)"), withDestinationURL: home)
     }
     let rows = try discover(home: home)
     let cursor = try #require(rows.first { $0.harness == .cursor })
     #expect(cursor.issues.map(\.path) == [".cursor/skills"])
-    #expect(cursor.skills.filter(\.linked).count == 4096)
+    #expect(cursor.skills.filter(\.linked).count == 8192)
     #expect(rows.first { $0.harness == .claude }?.skills.first?.name == name)
   }
   @Test func visibilityChangesAfterPreview() throws {

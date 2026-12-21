@@ -68,7 +68,12 @@ struct RepoView: View {
               .foregroundStyle(Palette.detail)
           }
         }
-        if let problem = model.repoProblem { warning(problem) }
+        if let problem = model.repoProblem {
+          warning(problem)
+          if let home = model.home, TeamRepo.isRepository(home) {
+            Button("Enable Git Sync…") { model.openClone(home) }
+          }
+        }
         launcherGroup("Get started") {
           launcherRow(
             "Open repository", icon: "folder",
@@ -95,13 +100,22 @@ struct RepoView: View {
             ForEach(model.repos, id: \.self) { path in
               if path != model.repos.first { Divider() }
               let url = URL(fileURLWithPath: path)
-              launcherRow(
-                url.lastPathComponent, icon: "arrow.triangle.branch",
-                summary: (path as NSString).abbreviatingWithTildeInPath
-              ) {
-                model.openClone(url)
-              }.contextMenu {
-                Button("Remove from Recents") { model.forget(path) }
+              HStack {
+                launcherRow(
+                  url.lastPathComponent, icon: "arrow.triangle.branch",
+                  summary: (path as NSString).abbreviatingWithTildeInPath
+                ) {
+                  model.openClone(url)
+                }.contextMenu {
+                  Button("Remove from Recents") { model.forget(path) }
+                }
+                Button {
+                  model.forget(path)
+                } label: {
+                  Label("Remove", systemImage: "minus.circle")
+                }
+                .accessibilityLabel("Remove " + url.lastPathComponent + " from Recents")
+                .help("Remove from Recents. The repository stays on disk.").padding(.trailing, 12)
               }
             }
           }
@@ -135,11 +149,16 @@ struct RepoView: View {
   }
   func content(_ repo: TeamRepo.Status) -> some View {
     let filtered = repo.files.filter {
-      search.isEmpty || $0.path.localizedCaseInsensitiveContains(search)
+      search.isEmpty || $0.path.matchesSearch(search)
     }
     let incoming = repo.incoming.filter {
-      search.isEmpty || $0.path.localizedCaseInsensitiveContains(search)
+      search.isEmpty || $0.path.matchesSearch(search)
     }
+    let changed = filtered.filter { $0.state.shareable || $0.state == .conflicted }
+    let shared = filtered.filter { $0.state == .shared }
+    let personal = filtered.filter { $0.state == .personal }
+    let ids =
+      incoming.map { "in:" + $0.path } + (changed + shared + personal).map { "file:" + $0.path }
     return GeometryReader { bounds in
       HStack(spacing: 0) {
         VStack(alignment: .leading, spacing: 12) {
@@ -151,36 +170,36 @@ struct RepoView: View {
               maxWidth: .infinity)
           }.buttonStyle(HarnexitButtonStyle(primary: selection == nil))
           TextField("Find a file", text: $search).workspaceField()
-          List(selection: $selection) {
+          WorkspaceChoices(ids: ids, selection: $selection) {
             if !incoming.isEmpty {
               Section {
                 ForEach(incoming) { change in
                   row(
                     change.path, change.labels, state: change.kind.rawValue,
-                    icon: "arrow.down.circle"
-                  ).tag("in:" + change.path)
+                    icon: "arrow.down.circle", id: "in:" + change.path
+                  ).id("in:" + change.path)
                 }
               } header: {
                 header("Incoming updates · \(incoming.count)")
               }
             }
             section(
-              "Your changes", filtered.filter { $0.state.shareable || $0.state == .conflicted })
-            section("Shared files", filtered.filter { $0.state == .shared })
-            section("Personal files", filtered.filter { $0.state == .personal })
-          }.listStyle(.plain).scrollContentBackground(.hidden).textSelection(.disabled)
-            .overlay {
-              if incoming.isEmpty && filtered.isEmpty {
-                Text(search.isEmpty ? "No agent files yet" : "No matching files").foregroundStyle(
-                  Palette.detail)
-              }
+              "Your changes", changed)
+            section("Shared files", shared)
+            section("Personal files", personal)
+          }
+          .overlay {
+            if incoming.isEmpty && filtered.isEmpty {
+              Text(search.isEmpty ? "No agent files yet" : "No matching files").foregroundStyle(
+                Palette.detail)
             }
-            .onCopyCommand {
-              guard let selection else { return [] }
-              return [
-                NSItemProvider(object: String(selection.drop { $0 != ":" }.dropFirst()) as NSString)
-              ]
-            }
+          }
+          .onCopyCommand {
+            guard let selection else { return [] }
+            return [
+              NSItemProvider(object: String(selection.drop { $0 != ":" }.dropFirst()) as NSString)
+            ]
+          }
         }.padding(16).frame(
           maxWidth: min(325, max(195, bounds.size.width * 0.36)), maxHeight: .infinity,
           alignment: .top
@@ -213,7 +232,7 @@ struct RepoView: View {
     }
     .onChange(of: search) { _, query in
       if let selection, !query.isEmpty,
-        !selection.drop(while: { $0 != ":" }).localizedCaseInsensitiveContains(query)
+        !String(selection.drop(while: { $0 != ":" })).matchesSearch(query)
       {
         self.selection = nil
       }
@@ -256,6 +275,9 @@ struct RepoView: View {
           warning(
             "Create your first commit in Git to enable comparisons and sharing. You can still read and edit new files here."
           )
+        }
+        if !repo.pushDestinations.isEmpty {
+          Text("Push to " + repo.pushDestinations.joined(separator: ", ")).scaledFont(.callout)
         }
         if repo.remote == nil {
           warning(
@@ -388,8 +410,11 @@ struct RepoView: View {
     if !files.isEmpty {
       Section {
         ForEach(files) { file in
-          row(file.path, file.labels, state: file.state.title, icon: file.state.icon)
-            .tag("file:" + file.path)
+          row(
+            file.path, file.labels, state: file.state.title, icon: file.state.icon,
+            id: "file:" + file.path
+          )
+          .id("file:" + file.path)
         }
       } header: {
         header(title + " · \(files.count)")
@@ -402,9 +427,10 @@ struct RepoView: View {
       .lineLimit(3).fixedSize(horizontal: false, vertical: true).help(title)
   }
 
-  func row(_ path: String, _ labels: [String], state: String, icon: String) -> some View {
-    HStack(alignment: .top, spacing: 8) {
-      Image(systemName: icon).foregroundStyle(Palette.accent)
+  func row(_ path: String, _ labels: [String], state: String, icon: String, id: String)
+    -> some View
+  {
+    WorkspaceChoice(selected: selection == id, icon: icon, action: { selection = id }) {
       VStack(alignment: .leading, spacing: 3) {
         Text((path as NSString).lastPathComponent).scaledFont(.headline).lineLimit(2).fixedSize(
           horizontal: false, vertical: true
@@ -415,12 +441,10 @@ struct RepoView: View {
           Text(parent).font(display.pathFont).lineLimit(1).truncationMode(.middle)
         }
         Text(state + " · " + labels.joined(separator: ", ")).scaledFont(.caption).foregroundStyle(
-          Palette.detail
+          selection == id ? Palette.ink : Palette.detail
         ).lineLimit(2).fixedSize(horizontal: false, vertical: true)
       }
-    }.padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading).contentShape(
-      Rectangle()
-    ).help(path)
+    }.help(path)
   }
 }
 
@@ -547,7 +571,10 @@ struct ChangeComparison: View {
         continue
       }
       var fragment = AttributedString(String(line.dropFirst()) + "\n")
-      if prefix != " " { fragment.foregroundColor = before ? Palette.destructive : Palette.added }
+      if prefix != " " {
+        fragment[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] =
+          before ? Palette.destructive : Palette.added
+      }
       output += fragment
     }
     return output.characters.isEmpty ? AttributedString("Empty") : output
@@ -568,13 +595,13 @@ struct DiffText: View {
       if line.hasPrefix("+++") || line.hasPrefix("---") || line.hasPrefix("diff ")
         || line.hasPrefix("index ")
       {
-        part.foregroundColor = Palette.detail
+        part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.detail
       } else if line.hasPrefix("+") {
-        part.foregroundColor = Palette.added
+        part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.added
       } else if line.hasPrefix("-") {
-        part.foregroundColor = Palette.destructive
+        part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.destructive
       } else if line.hasPrefix("@@") {
-        part.foregroundColor = Palette.accent
+        part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.accent
       }
       result += part
     }
@@ -603,6 +630,12 @@ struct RepoShareSheet: View {
       repo.remote.flatMap { TeamRepo.pullRequestURL(remote: $0, branch: branch) } != nil
     VStack(alignment: .leading, spacing: 12) {
       Text("Share with team").scaledFont(.title, weight: .bold)
+      if !repo.pushDestinations.isEmpty {
+        Text("Push to " + repo.pushDestinations.joined(separator: ", ")).scaledFont(.headline)
+      }
+      Text(
+        "Git hooks are disabled. Use your Git client if this repository relies on hooks or Git LFS uploads."
+      ).scaledFont(.callout).foregroundStyle(Palette.warningInk)
       Text(
         "Harnexit commits only the files you choose, on a new branch, and pushes it with your own Git sign-in. "
           + (host
@@ -742,7 +775,9 @@ struct FileEditorView: View {
   var body: some View {
     DocumentEditor(
       title: (item.path as NSString).lastPathComponent,
-      subtitle: item.path + " · " + format, note: note,
+      subtitle: item.path + " · " + (item.promptOnly ? "Instructions" : format),
+      note: item.promptOnly
+        ? "Only the instructions change. All configuration fields stay intact." : note,
       action: item.before == nil ? "Create file" : "Save", original: item.text,
       cancel: { model.fileEditor = nil }, save: { model.saveFile(item, text: $0) })
   }

@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import SkillInventory
 
-public struct Asset: Codable, Identifiable {
+public struct Asset: Codable, Identifiable, Sendable {
   public var id: UUID
   public var name: String
   public var revisions: [String]
@@ -12,7 +12,7 @@ public struct Asset: Codable, Identifiable {
   public var archived: Bool?
   public var current: String
 }
-public struct LibraryState: Codable {
+public struct LibraryState: Codable, Sendable {
   public var version = 1
   public var assets: [Asset] = []
   public var deployments: [String: String] = [:]
@@ -30,7 +30,7 @@ public struct LibraryState: Codable {
 
 /// A library entry the user removed. Its revisions stay in the vault until the
 /// entry is deleted permanently, so restoring it brings back the whole history.
-public struct TrashedSkill: Codable, Identifiable {
+public struct TrashedSkill: Codable, Identifiable, Sendable {
   public var asset: Asset
   public var removedAt: Date
   public var profiles: [String]
@@ -38,7 +38,7 @@ public struct TrashedSkill: Codable, Identifiable {
   public var ownedCopies: [String]
   public var id: UUID { asset.id }
 }
-public struct Plan {
+public struct Plan: Sendable {
   public let name: String
   public let harness: Harness
   public let digest: String
@@ -79,6 +79,10 @@ public final class Library {
     self.readOnly = readOnly
     home = try Directory(home: url)
     vault = try Self.vault(in: home, create: !readOnly)
+    // Protect the local library even when the user declines Git access.
+    if !readOnly, try vault.info(".gitignore") == nil {
+      try vault.writeNew(".gitignore", Data("*\n".utf8))
+    }
     objects = try vault.child("revisions", create: !readOnly)
     lock = openat(
       vault.fd, "lock",
@@ -88,15 +92,18 @@ public final class Library {
   }
   deinit { close(lock) }
 
-  /// The workspace's vault folder: .harnexit, or .harness-hub from earlier versions.
-  static func vault(in home: Directory, create: Bool) throws -> Directory {
-    let legacyVault = try home.info(".harness-hub") != nil
-    if legacyVault, try home.info(".harnexit") != nil {
+  static func vaultName(in home: Directory) throws -> String {
+    let names = try [".harnexit", ".harnex", ".harness-hub"].filter { try home.info($0) != nil }
+    guard names.count <= 1 else {
       throw HubError(
-        "This workspace contains both .harnexit and .harness-hub. Back up both libraries and move one outside the workspace before continuing."
-      )
+        "Multiple vaults found (" + names.joined(separator: ", ")
+          + "). Back up and move all but one outside this workspace.")
     }
-    return try home.child(legacyVault ? ".harness-hub" : ".harnexit", create: create)
+    return names.first ?? ".harnexit"
+  }
+
+  static func vault(in home: Directory, create: Bool) throws -> Directory {
+    try home.child(vaultName(in: home), create: create)
   }
 
   private func locked<T>(_ action: (inout LibraryState) throws -> T) throws -> T {

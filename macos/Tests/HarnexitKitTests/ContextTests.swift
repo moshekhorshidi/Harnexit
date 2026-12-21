@@ -298,3 +298,84 @@ extension ContextTests {
     #expect(try ContextShare.read(home: home, path: path) == "third")
   }
 }
+
+@Test func specialistTemplatesRoundTrip() throws {
+  #expect(Templates.agents.count == 8)
+  let targets = ContextShare.destinations(kind: .subagents, name: "review", userScope: false)
+  let md = try Templates.specialist(
+    name: "review", description: "Review changes", prompt: "Check tests", model: "sonnet",
+    limited: true, target: targets[0])
+  let copy = try Templates.duplicate(md, path: targets[0].path, name: "second")
+  let info = try Templates.inspect(copy, path: targets[0].path)
+  #expect(info.fields["name"] == "second")
+  #expect(info.access.contains("Grep"))
+  let codex = try Templates.specialist(
+    name: "review", description: "Review changes", prompt: "Check tests", model: "", limited: true,
+    target: targets[2])
+  let converted = try ContextShare.convert(
+    codex, kind: .subagents, from: targets[2].path, to: targets[0])
+  #expect(converted.0.contains("Check tests"))
+  #expect(throws: HubError.self) {
+    try Templates.specialist(
+      name: "review", description: " ", prompt: "Check", model: "", limited: false,
+      target: targets[0])
+  }
+}
+
+@Test func recommendationsProtectExistingWork() throws {
+  let home = try folder()
+  defer { try? FileManager.default.removeItem(at: home) }
+  let target = ContextShare.destinations(kind: .instructions, name: "name", userScope: false)[0]
+  try write(home, target.path, "Existing")
+  try write(home, ".harnex/marker", "")
+  let selected = [Templates.practices[0]]
+  let after = try Templates.append(selected, to: "Existing", target: target)
+  #expect(after.hasPrefix("Existing"))
+  #expect(throws: HubError.self) { try Templates.append(selected, to: after, target: target) }
+  let backup = try #require(
+    try ContextShare.save(home: home, path: target.path, before: "Existing", text: after))
+  #expect(backup.hasPrefix(".harnex/replaced/"))
+  #expect(
+    try String(contentsOf: home.appendingPathComponent(backup), encoding: .utf8) == "Existing")
+  #expect(throws: HubError.self) {
+    try ContextShare.save(home: home, path: target.path, before: "Existing", text: "Stale")
+  }
+}
+
+@Test func currentBranding() throws {
+  let root = fixture.deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent()
+  for path in [
+    "README.md", "SECURITY.md", "macos/Info.plist", "scripts/build-macos", "docs/architecture.md",
+    "docs/release-review.md",
+  ] {
+    let document = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    #expect(
+      document.range(of: #"\b(Harnex|Team repo|Harness Hub)\b"#, options: .regularExpression) == nil
+    )
+  }
+}
+
+@Test func legacyBranchAndAgentEditing() throws {
+  let status = TeamRepo.Status(
+    root: fixture, branch: "harnex/review", upstream: nil, defaultBranch: "main", remote: nil,
+    files: [])
+  #expect(status.onShareBranch)
+  let home = try folder()
+  defer { try? FileManager.default.removeItem(at: home) }
+  let target = ContextShare.destinations(kind: .subagents, name: "agent", userScope: false)[0]
+  let original = "---\nname: agent\ndescription: Review\ncustom: untouched\n---\nInspect code."
+  try ContextShare.save(home: home, path: target.path, before: nil, text: original)
+  let edited = try Templates.replacingPrompt(
+    in: original, path: target.path, with: "Inspect tests.")
+  try ContextShare.save(home: home, path: target.path, before: original, text: edited)
+  let copy = try Templates.duplicate(edited, path: target.path, name: "second")
+  #expect(copy.contains("custom: untouched"))
+  #expect(try ContextShare.read(home: home, path: target.path) == edited)
+  let codex = ContextShare.destinations(kind: .subagents, name: "agent", userScope: false)[2]
+  let toml = try ContextShare.convert(edited, kind: .subagents, from: target.path, to: codex).0
+  #expect(try Templates.inspect(toml, path: codex.path).body == "Inspect tests.")
+  let cursor = ContextShare.destinations(kind: .rules, name: "review", userScope: false)[1]
+  let rule = try Templates.append([Templates.practices[1]], to: nil, target: cursor)
+  #expect(rule.contains("alwaysApply: true"))
+}

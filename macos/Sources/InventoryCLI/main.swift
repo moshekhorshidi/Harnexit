@@ -25,7 +25,7 @@ if args.isEmpty || args == ["--help"] || args == ["-h"] {
   exit(0)
 }
 if args == ["--version"] || args == ["-V"] {
-  print("harnexit 0.3.0-alpha.1")
+  print("harnexit " + HarnexitVersion.current)
   exit(0)
 }
 #if canImport(HarnexitKit)

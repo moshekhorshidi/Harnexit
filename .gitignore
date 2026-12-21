@@ -4,3 +4,15 @@
 /macos/.build/
 /build/
 /macos/.swiftpm/
+
+# Local tooling and workspace data
+__pycache__/
+*.py[cod]
+/.harnexit/
+/.harnex/
+/.harness-hub/
+.env
+.env.local
+*.p12
+*.p8
+*.mobileprovision

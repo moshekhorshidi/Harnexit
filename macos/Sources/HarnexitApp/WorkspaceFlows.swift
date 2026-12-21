@@ -62,7 +62,7 @@ struct ProjectsView: View {
   var assets: [Asset] { model.library?.assets ?? [] }
   var profiles: [String: [UUID]] { model.library?.profiles ?? [:] }
   var keys: [String] {
-    profiles.keys.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }.sorted()
+    profiles.keys.filter { search.isEmpty || $0.matchesSearch(search) }.sorted()
   }
   func create() {
     model.fileProblem = nil
@@ -104,18 +104,20 @@ struct ProjectsView: View {
               Label("New project…", systemImage: "plus").frame(maxWidth: .infinity)
             }.buttonStyle(HarnexitButtonStyle(primary: true))
             TextField("Find a project", text: $search).workspaceField()
-            List(keys, id: \.self, selection: Binding(get: { current }, set: { selection = $0 })) {
-              key in
-              HStack {
-                Image(systemName: "folder")
-                VStack(alignment: .leading, spacing: 4) {
-                  Text(key).scaledFont(.headline)
-                  Text(plural(profiles[key]?.count ?? 0, "skill")).scaledFont(.caption)
-                }
-              }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).contentShape(
-                Rectangle()
-              ).tag(key)
-            }.listStyle(.plain).scrollContentBackground(.hidden)
+            WorkspaceChoices(
+              ids: keys, selection: Binding(get: { current }, set: { selection = $0 })
+            ) {
+              ForEach(keys, id: \.self) { key in
+                WorkspaceChoice(
+                  selected: current == key, icon: "folder", action: { selection = key }
+                ) {
+                  VStack(alignment: .leading, spacing: 4) {
+                    Text(key).scaledFont(.headline)
+                    Text(plural(profiles[key]?.count ?? 0, "skill")).scaledFont(.caption)
+                  }
+                }.id(key)
+              }
+            }
           }.padding(16).frame(
             minWidth: 185, idealWidth: 230, maxWidth: 265, maxHeight: .infinity, alignment: .top
           ).background(Palette.surface)
@@ -164,17 +166,17 @@ struct ProjectsView: View {
               }
             }
           } label: {
-            Label("Sync skills…", systemImage: "arrow.triangle.2.circlepath")
+            Label("Sync skills…", systemImage: "arrow.triangle.2.circlepath").dropdownLabel()
           }.fixedSize().disabled(members.isEmpty)
           Button("Edit skills…") {
             model.fileProblem = nil
             draft = ProjectDraft(name: key, expected: profiles[key])
           }
-          Menu {
-            Button("Delete project…", role: .destructive) { deleting = key }
+          Button(role: .destructive) {
+            deleting = key
           } label: {
-            Image(systemName: "ellipsis.circle")
-          }.fixedSize().accessibilityLabel("Project options")
+            Label("Delete project…", systemImage: "trash")
+          }
         }
         Text("Choose Sync skills to select a harness and review the changes before installing.")
           .scaledFont(.callout).foregroundStyle(Palette.detail)
@@ -221,11 +223,21 @@ struct MCPView: View {
   }
   @ViewState var editing = false
   @ViewState var loaded = false
+  @ViewState var initialServer: (path: String, name: String?)?
   @ViewState var savedServer: (path: String, name: String)?
+  @ViewState var serverQuery = ""
+  func matchingKeys(_ item: ServerFile) -> [String] {
+    item.entries.keys.filter { $0.matchesSearch(serverQuery) }.sorted()
+  }
   var configured: [ServerFile] { files.filter { !$0.entries.isEmpty || $0.manual } }
   var visible: [ServerFile] {
     configured.filter { item in
-      filter.map { item.readers.components(separatedBy: ", ").contains($0.rawValue) } ?? true
+      guard
+        item.entries.isEmpty
+          ? item.id.matchesSearch(serverQuery)
+          : item.entries.keys.contains(where: { $0.matchesSearch(serverQuery) })
+      else { return false }
+      return filter.map { item.readers.components(separatedBy: ", ").contains($0.rawValue) } ?? true
     }
   }
   var body: some View {
@@ -271,13 +283,18 @@ struct MCPView: View {
           files = list
           loaded = true
           if !editing {
-            if let savedServer, let item = list.first(where: { $0.id == savedServer.path }),
+            if let initialServer,
+              let item = configured.first(where: { $0.id == initialServer.path })
+            {
+              choose(item, initialServer.name)
+            } else if let savedServer, let item = list.first(where: { $0.id == savedServer.path }),
               item.entries[savedServer.name] != nil
             {
               choose(item, savedServer.name)
             } else {
               chooseFirst()
             }
+            initialServer = nil
             savedServer = nil
           }
         }
@@ -292,7 +309,7 @@ struct MCPView: View {
   }
   func chooseFirst() {
     let first = visible.first { !$0.entries.isEmpty } ?? visible.first
-    if let first { choose(first, first.entries.keys.sorted().first) } else { reset() }
+    if let first { choose(first, matchingKeys(first).first) } else { reset() }
   }
   func choose(_ item: ServerFile, _ key: String?) {
     selectedPath = item.id
@@ -319,15 +336,18 @@ struct MCPView: View {
         } label: {
           Label("Add server…", systemImage: "plus").frame(maxWidth: .infinity)
         }.buttonStyle(HarnexitButtonStyle(primary: true))
+        TextField("Find a server", text: $serverQuery).workspaceField()
+          .onChange(of: serverQuery) { _, _ in chooseFirst() }
         Picker("Filter by harness", selection: $filter) {
           Text("All harnesses").tag(MCPTarget?.none)
           ForEach(MCPTarget.allCases) { Text($0.rawValue).tag(Optional($0)) }
         }.workspacePicker().labelsHidden().onChange(of: filter) { _, _ in chooseFirst() }
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 6) {
+            if visible.isEmpty { Text("No matching servers").foregroundStyle(Palette.detail) }
             ForEach(visible) { item in
               if item.entries.isEmpty { entry(item, nil) }
-              ForEach(item.entries.keys.sorted(), id: \.self) { key in entry(item, key) }
+              ForEach(matchingKeys(item), id: \.self) { key in entry(item, key) }
             }
           }
         }
@@ -384,21 +404,16 @@ struct MCPView: View {
   }
   func entry(_ item: ServerFile, _ key: String?) -> some View {
     let active = selectedPath == item.id && selectedName == key
-    return Button {
-      choose(item, key)
-    } label: {
-      HStack(alignment: .top, spacing: 8) {
-        Image(
-          systemName: active ? "checkmark.circle.fill" : key == nil ? "doc.text" : "server.rack")
+    return WorkspaceChoice(
+      selected: active, icon: key == nil ? "doc.text" : "server.rack",
+      action: { choose(item, key) },
+      content: {
         VStack(alignment: .leading, spacing: 4) {
           Text(key ?? item.target.rawValue).scaledFont(.headline).lineLimit(2)
           Text(key == nil ? (item.manual ? "Review file" : "No servers") : item.readers).scaledFont(
             .caption)
         }
-      }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(
-        active ? Palette.change : Color.clear, in: RoundedRectangle(cornerRadius: 9)
-      ).contentShape(Rectangle())
-    }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+      })
   }
   func advanced(_ item: ServerFile) -> some View {
     DisclosureGroup("Advanced settings") {
@@ -413,29 +428,38 @@ struct MCPView: View {
           }
         }
         if selectedName != nil && !item.manual {
-          Button("Remove server…", role: .destructive) { removing = true }
+          Button(role: .destructive) {
+            removing = true
+          } label: {
+            Label("Remove server…", systemImage: "minus.circle")
+          }
         }
       }.padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
     }
   }
+  var address: String { endpoint.trimmingCharacters(in: .whitespacesAndNewlines) }
   var connection: some View {
     VStack(alignment: .leading, spacing: 10) {
-      if let report, report.endpoint == endpoint {
+      if let report, report.endpoint == address {
         ConnectionReportView(report: report.result)
       } else {
         Label("Connection not tested", systemImage: "circle.dashed").foregroundStyle(Palette.detail)
       }
       Button(testing ? "Testing…" : "Test connection") { test() }.buttonStyle(
         HarnexitButtonStyle(primary: !editing)
-      ).disabled(testing || MCPConfig.endpointComponents(endpoint) == nil)
+      ).disabled(testing || MCPConfig.endpointComponents(address) == nil)
       Text("Checks the address and lists available tools without sending credentials.").scaledFont(
         .caption
       ).foregroundStyle(Palette.detail)
     }
   }
   var editor: some View {
-    let config = try? MCPConfig(target: harness, name: name, endpoint: endpoint)
     let adding = selectedName == nil
+    let key = adding ? name.identifierWithHyphens : name
+    let duplicate =
+      adding
+      && file?.entries.keys.contains { $0.caseInsensitiveCompare(key) == .orderedSame } == true
+    let config = try? MCPConfig(target: harness, name: key, endpoint: address)
     return ScrollView {
       VStack(alignment: .leading, spacing: 18) {
         ActionRow {
@@ -463,12 +487,16 @@ struct MCPView: View {
           Text("Server name")
           TextField("For example, microsoft-learn", text: $name).workspaceField().disabled(!adding)
           if adding {
-            Text("Use letters, numbers, hyphens or underscores.").scaledFont(.caption)
+            Text(
+              key != name && !key.isEmpty
+                ? "Will save as " + key
+                : "Use up to 64 letters, digits, hyphens or underscores. Spaces become hyphens."
+            ).scaledFont(.caption)
               .foregroundStyle(Palette.detail)
           }
           Text("HTTPS address")
           TextField("https://example.org/mcp", text: $endpoint).workspaceField()
-          if !endpoint.isEmpty && MCPConfig.endpointComponents(endpoint) == nil {
+          if !endpoint.isEmpty && MCPConfig.endpointComponents(address) == nil {
             Text("Use HTTPS without credentials, a query or a fragment.").foregroundStyle(
               Palette.warningInk)
           }
@@ -484,10 +512,10 @@ struct MCPView: View {
           Text("3. Review and save").scaledFont(.headline)
           if let config {
             Text(
-              (adding ? "Add " : "Update ") + name + " in " + (file?.id ?? config.relativePath)
+              (adding ? "Add " : "Update ") + key + " in " + (file?.id ?? config.relativePath)
                 + ".")
-            Text(endpoint).foregroundStyle(Palette.detail)
-            if adding && file?.entries[name] != nil {
+            Text(address).foregroundStyle(Palette.detail)
+            if duplicate {
               Text(
                 "A server with this name already exists. Choose another name or edit the existing server."
               ).foregroundStyle(Palette.warningInk)
@@ -505,7 +533,13 @@ struct MCPView: View {
               }
             }
           } else {
-            Text("Enter a valid name and address to preview the change.").foregroundStyle(
+            Text(
+              key.isEmpty
+                ? "Enter a server name."
+                : MCPConfig.endpointComponents(address) == nil
+                  ? "Enter a valid HTTPS address."
+                  : "Use 1 to 64 English letters, digits, hyphens or underscores for the server name."
+            ).foregroundStyle(
               Palette.detail)
           }
         }.flowPanel()
@@ -518,12 +552,12 @@ struct MCPView: View {
           chooseFirst()
         }.keyboardShortcut(.cancelAction)
         Spacer()
-        Button(adding ? "Save server" : "Save address") { save(endpoint) }.buttonStyle(
+        Button(adding ? "Save server" : "Save address") { save(address) }.buttonStyle(
           HarnexitButtonStyle(primary: true)
         )
         .disabled(
           config == nil || file?.manual == true
-            || (adding ? file?.entries[name] != nil : file?.entries[name] == endpoint))
+            || (adding ? duplicate : file?.entries[name] == address))
       }.padding(16).background(Palette.workspace).overlay(alignment: .top) { Divider() }
     }
   }
@@ -537,7 +571,7 @@ struct MCPView: View {
   func save(_ value: String?) {
     guard let home = model.home else { return }
     let current = file
-    let key = name
+    let key = selectedName ?? name.identifierWithHyphens
     let target = harness
     let adding = selectedName == nil
     model.run {
@@ -557,6 +591,7 @@ struct MCPView: View {
         throw HubError("Refresh this workspace before editing.")
       }
     } done: { _ in
+      serverQuery = ""
       if value != nil { savedServer = (current?.id ?? target.configurationPath, key) }
       editing = false
       filter = nil
@@ -566,11 +601,11 @@ struct MCPView: View {
     }
   }
   func test() {
-    let address = endpoint
+    let address = self.address
     testing = true
     Task {
       let result = await MCPProbe().check(endpoint: address)
-      if endpoint == address { report = (address, result) }
+      if self.address == address { report = (address, result) }
       testing = false
     }
   }

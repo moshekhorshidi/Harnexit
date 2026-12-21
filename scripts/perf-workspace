@@ -1,0 +1,522 @@
+#!/usr/bin/env python3
+"""Create a synthetic Harnexit workspace for performance and scale tests.
+
+    scripts/perf-workspace PROFILE DESTINATION [options]
+
+PROFILE is small (100 files), medium (1,000), large (10,000), very-large (50,000),
+stress (100,000) or a file count. The same profile and seed always produce the same
+files, so timings from different runs compare like with like.
+
+About 55% of the files are skills (SKILL.md with scripts, references and assets),
+20% are context files (rules, commands, subagents, memory), a fixed set are
+instructions, settings and MCP configurations, and the rest is project noise
+(node_modules, src, vendor, .venv, build) that discovery must skip.
+
+Options:
+  --git           Commit the workspace, add a local bare origin and track origin/main.
+  --changed N     With --git: edit N agent files and add N/10 new ones afterwards.
+  --incoming N    With --git: push N agent file changes to origin that aren't pulled.
+  --corrupt       Add malformed settings, invalid UTF-8, a FIFO, link loops, an
+                  unreadable folder, deep nesting and odd file names.
+  --seed N        Change the generated content (default 2026).
+  --force         Replace DESTINATION if this script created it.
+  --version       Print the generator version.
+
+Expected counts are written to DESTINATION/.perf-manifest.json. Everything is
+synthetic: no names, paths or settings come from the machine running it.
+"""
+
+import argparse
+import json
+import os
+import random
+import shutil
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+VERSION = 1
+PROFILES = {
+    "small": 100,
+    "medium": 1_000,
+    "large": 10_000,
+    "very-large": 50_000,
+    "stress": 100_000,
+}
+MANIFEST = ".perf-manifest.json"
+
+# Skill roots and the share of skills each one gets. Cursor also gets nested
+# category folders, which only Cursor, OpenCode and Pi list.
+SKILL_ROOTS = [
+    (".claude/skills", 0.40),
+    (".agents/skills", 0.30),
+    (".cursor/skills", 0.15),
+    (".github/skills", 0.05),
+    (".gemini/config/skills", 0.05),
+    (".opencode/skills", 0.05),
+]
+# Context folders: (path, extension, may nest, share of the context budget, kind).
+CONTEXT = [
+    (".claude/rules", "md", True, 0.20, "rules"),
+    (".cursor/rules", "mdc", True, 0.15, "rules"),
+    (".claude/commands", "md", True, 0.10, "commands"),
+    (".opencode/commands", "md", True, 0.05, "commands"),
+    (".cursor/commands", "md", False, 0.05, "commands"),
+    (".claude/agents", "md", True, 0.10, "subagents"),
+    (".codex/agents", "toml", False, 0.05, "subagents"),
+    (".claude/agent-memory", "md", True, 0.10, "memory"),
+    (".codex/memories", "md", True, 0.05, "memory"),
+    (".claude/projects/*/memory", "md", False, 0.15, "memory"),
+]
+SERVERS = {"small": 10, "medium": 100, "large": 500, "very-large": 1_000, "stress": 1_000}
+# Folders hold at most this many files, well below every discovery listing limit,
+# so truncation only happens where a profile is meant to exceed a total budget.
+FOLDER_CAP = 250
+
+WORDS = (
+    "alert audit backlog batch build cache canary capacity checklist cluster commit "
+    "config consumer contract coverage dashboard database debug dependency deploy "
+    "design diff docs domain draft error event feature fixture flag gateway graph "
+    "handler health hotfix incident index ingest integration invoice issue job kafka "
+    "latency lint load log merge metric migration mobile monitor network oncall "
+    "outage owner parser patch payment pipeline platform policy postmortem preview "
+    "privacy profile prompt queue quota rate release replay report request retry "
+    "review rollback rollout runbook schema search secret security service session "
+    "shard signal sla snapshot spec storage stream style sync team template tenant "
+    "test theme ticket timeout token trace triage upgrade usage validation vendor "
+    "version webhook worker workflow"
+).split()
+
+
+class Generator:
+    def __init__(self, root: Path, total: int, profile: str, seed: int):
+        self.root = root
+        self.total = total
+        self.profile = profile
+        self.random = random.Random(f"{seed}:{total}")
+        self.files = 0
+        self.bytes = 0
+        self.made = set()
+        self.skills = {path: 0 for path, _ in SKILL_ROOTS}
+        self.context = {}
+        self.agent_files = []  # relative paths Git Sync treats as agent files
+        self.names = []
+
+    # Text -----------------------------------------------------------------
+
+    def words(self, count: int) -> str:
+        return " ".join(self.random.choice(WORDS) for _ in range(count))
+
+    def sentence(self) -> str:
+        text = self.words(self.random.randint(6, 16))
+        return text[0].upper() + text[1:] + "."
+
+    def paragraphs(self, size: int) -> str:
+        parts, length = [], 0
+        while length < size:
+            line = " ".join(self.sentence() for _ in range(self.random.randint(2, 5)))
+            parts.append(line)
+            length += len(line) + 2
+        return "\n\n".join(parts)
+
+    def name(self) -> str:
+        return f"{self.random.choice(WORDS)}-{self.random.choice(WORDS)}-{len(self.names)}"
+
+    # Files ----------------------------------------------------------------
+
+    def write(self, relative: str, content, executable=False, agent=False):
+        path = self.root / relative
+        folder = path.parent
+        if folder not in self.made:
+            folder.mkdir(parents=True, exist_ok=True)
+            self.made.add(folder)
+        data = content.encode() if isinstance(content, str) else content
+        replaced = path.exists()
+        path.write_bytes(data)
+        if executable:
+            path.chmod(0o755)
+        if not replaced:
+            self.files += 1
+        self.bytes += len(data)
+        if agent:
+            self.agent_files.append(relative)
+
+    def skill_document(self, name: str, size: int) -> str:
+        return (
+            f"---\nname: {name}\ndescription: {self.sentence()}\n---\n\n"
+            f"# {name.replace('-', ' ').title()}\n\n{self.paragraphs(size)}\n"
+        )
+
+    # Workspace --------------------------------------------------------------
+
+    def generate(self, corrupt: bool):
+        fixed = self.fixed_files()
+        remaining = max(self.total - fixed, 0)
+        skill_budget = int(remaining * 0.55)
+        context_budget = int(remaining * 0.20)
+        self.instructions()
+        self.settings()
+        self.skills_tree(skill_budget)
+        self.context_tree(context_budget)
+        self.noise(self.total - self.files - (12 if corrupt else 0))
+        if corrupt:
+            self.corruptions()
+
+    @staticmethod
+    def fixed_files() -> int:
+        return 6 + 5 + 3  # instructions, settings, MCP configurations
+
+    def instructions(self):
+        scale = {"small": 4_000, "medium": 16_000, "large": 64_000}.get(self.profile, 256_000)
+        for path, size in [
+            ("AGENTS.md", scale),
+            ("CLAUDE.md", 6_000),
+            (".claude/CLAUDE.md", 3_000),
+            ("GEMINI.md", 2_000),
+            (".github/copilot-instructions.md", 2_000),
+            (".codex/AGENTS.md", 2_000),
+        ]:
+            self.write(path, f"# Team instructions\n\n{self.paragraphs(size)}\n", agent=True)
+
+    def settings(self):
+        servers = SERVERS.get(self.profile, max(10, self.total // 50))
+        allow = [f"Bash(npm run {self.random.choice(WORDS)}:*)" for _ in range(servers * 2)]
+        hooks = [
+            {
+                "matcher": self.random.choice(["Edit", "Write", "Bash", "Read"]),
+                "hooks": [{"type": "command", "command": f"npm run {self.random.choice(WORDS)}"}],
+            }
+            for _ in range(max(3, servers // 20))
+        ]
+        claude = {
+            "permissions": {"allow": allow, "deny": ["Read(./.env)", "Read(./secrets/**)"]},
+            "hooks": {"PostToolUse": hooks},
+            "enabledPlugins": {f"plugin-{i}@market": True for i in range(max(2, servers // 20))},
+            "env": {"TEAM_API_TOKEN": "${TEAM_API_TOKEN}"},
+        }
+        self.write(".claude/settings.json", json.dumps(claude, indent=2), agent=True)
+        self.write(
+            ".claude/settings.local.json",
+            json.dumps({"permissions": {"allow": ["Bash(make dev)"]}}, indent=2),
+        )
+        self.write(
+            ".cursor/hooks.json",
+            json.dumps({"version": 1, "hooks": {"afterFileEdit": [{"command": "npm run lint"}]}}),
+            agent=True,
+        )
+        names = [f"server-{i}" for i in range(servers)]
+        toml = ['approval_policy = "on-request"', 'sandbox_mode = "workspace-write"', ""]
+        for name in names[: max(1, servers // 4)]:
+            toml += [f"[mcp_servers.{name}]", f'url = "https://{name}.example.com/mcp"', ""]
+        self.write(".codex/config.toml", "\n".join(toml), agent=True)
+        self.write(
+            "opencode.json",
+            json.dumps(
+                {
+                    "mcp": {"servers": {n: {"type": "remote", "url": f"https://{n}.example.com/mcp"}
+                                        for n in names[: max(1, servers // 4)]}},
+                    "permission": {"edit": "ask", "bash": "ask"},
+                },
+                indent=2,
+            ),
+            agent=True,
+        )
+
+        def entry(i, name):
+            if i % 10 < 7:
+                return {"type": "http", "url": f"https://{name}.example.com/mcp"}
+            return {"command": "npx", "args": ["-y", f"@example/{name}"]}
+
+        self.write(
+            ".mcp.json",
+            json.dumps({"mcpServers": {n: entry(i, n) for i, n in enumerate(names)}}, indent=2),
+            agent=True,
+        )
+        self.write(
+            ".cursor/mcp.json",
+            json.dumps(
+                {"mcpServers": {n: {"url": f"https://{n}.example.com/mcp"}
+                                for n in names[: max(1, servers // 2)]}},
+                indent=2,
+            ),
+            agent=True,
+        )
+        self.write(
+            ".agents/mcp_config.json",
+            json.dumps(
+                {"mcpServers": {n: {"serverUrl": f"https://{n}.example.com/mcp"}
+                                for n in names[: max(1, servers // 4)]}},
+                indent=2,
+            ),
+            agent=True,
+        )
+        self.servers = {
+            ".mcp.json": servers,
+            ".cursor/mcp.json": max(1, servers // 2),
+            ".agents/mcp_config.json": max(1, servers // 4),
+            ".codex/config.toml": max(1, servers // 4),
+            "opencode.json": max(1, servers // 4),
+        }
+
+    def skills_tree(self, budget: int):
+        roots = [path for path, _ in SKILL_ROOTS]
+        weights = [weight for _, weight in SKILL_ROOTS]
+        used = 0
+        large = self.profile in ("large", "very-large", "stress")
+        shared = []
+        while used < budget:
+            root = self.random.choices(roots, weights)[0]
+            # About 8% reuse a skill from another root, as shared skills do.
+            reused = bool(shared) and self.random.random() < 0.08
+            if reused:
+                name, document = self.random.choice(shared)
+            else:
+                name = self.name()
+                self.names.append(name)
+                size = self.random.choice([600, 1_200, 2_400, 4_800])
+                if large and self.random.random() < 0.01:
+                    size = 200_000
+                document = self.skill_document(name, size)
+            folder = f"{root}/{name}"
+            if root == ".cursor/skills" and self.random.random() < 0.2:
+                folder = f"{root}/category-{self.random.randint(1, 12)}/{name}"
+            if reused and (self.root / root / name).exists() or (self.root / folder).exists():
+                continue
+            if not reused:
+                shared.append((name, document))
+            self.write(f"{folder}/SKILL.md", document, agent=True)
+            self.skills[root] += 1
+            used += 1
+            extras = [
+                ("scripts/run.sh", 0.40, True),
+                ("scripts/helper.py", 0.20, True),
+                ("references/guide.md", 0.50, False),
+                ("references/api.md", 0.20, False),
+                ("assets/template.txt", 0.25, False),
+                ("assets/icon.png", 0.10, False),
+            ]
+            for relative, chance, executable in extras:
+                if used >= budget or self.random.random() >= chance:
+                    continue
+                if relative.endswith(".png"):
+                    content = PNG
+                elif relative.endswith((".sh", ".py")):
+                    content = f"#!/bin/sh\necho {self.random.choice(WORDS)}\n"
+                else:
+                    content = self.paragraphs(self.random.choice([400, 1_500, 3_000]))
+                self.write(f"{folder}/{relative}", content, executable, agent=True)
+                used += 1
+        if large:
+            name = "huge-reference-manual"
+            self.write(f".claude/skills/{name}/SKILL.md", self.skill_document(name, 3_000_000),
+                       agent=True)
+            self.skills[".claude/skills"] += 1
+
+    def context_tree(self, budget: int):
+        for path, extension, nests, share, kind in CONTEXT:
+            count = int(budget * share)
+            self.context[kind] = self.context.get(kind, 0) + count
+            for index in range(count):
+                folder = path
+                if "*" in path:
+                    folder = path.replace("*", f"project-{index // FOLDER_CAP}")
+                elif nests:
+                    folder = f"{path}/area-{index // FOLDER_CAP}"
+                elif index >= FOLDER_CAP:
+                    # Flat sources can't nest, so extra files go to sibling folders
+                    # that discovery doesn't read. They still count as files.
+                    folder = f"{path}-overflow/area-{index // FOLDER_CAP}"
+                    self.context[kind] -= 1
+                name = f"{self.random.choice(WORDS)}-{index}.{extension}"
+                if extension == "toml":
+                    body = (f'name = "{name[:-5]}"\ndescription = "{self.sentence()}"\n'
+                            f'developer_instructions = """\n{self.paragraphs(800)}\n"""\n')
+                elif extension == "mdc":
+                    body = (f"---\ndescription: {self.sentence()}\nglobs: src/**/*.ts\n"
+                            f"alwaysApply: false\n---\n\n{self.paragraphs(800)}\n")
+                else:
+                    body = (f"---\ndescription: {self.sentence()}\n---\n\n"
+                            f"{self.paragraphs(self.random.choice([300, 900, 2_000]))}\n")
+                self.write(f"{folder}/{name}", body, agent="-overflow" not in folder)
+
+    def noise(self, count: int):
+        """Project files that agent discovery must skip, including look-alikes."""
+        layouts = [
+            ("node_modules/pkg-{a}/lib", "index-{i}.js", "module.exports = {i};\n"),
+            ("src/module-{a}", "file-{i}.ts", "export const value{i} = {i};\n"),
+            ("vendor/lib-{a}", "file-{i}.go", "package lib\n"),
+            (".venv/lib/python3.12/site-packages/pkg_{a}", "mod_{i}.py", "VALUE = {i}\n"),
+            ("build/out-{a}", "object-{i}.o", None),
+        ]
+        for i in range(max(count, 0)):
+            folder, name, text = layouts[i % len(layouts)]
+            folder = folder.format(a=i // (FOLDER_CAP * len(layouts)))
+            content = text.format(i=i) if text else os.urandom(256)
+            if i % 997 == 0:
+                # Agent-looking files inside dependencies are outside every scan.
+                folder, name, content = f"node_modules/pkg-{i}/.claude/skills/x", "SKILL.md", "x"
+            self.write(f"{folder}/{name.format(i=i)}", content)
+
+    def corruptions(self):
+        self.write(".claude/settings.json", '{"permissions": {"allow": ["Bash(ls)",')
+        self.write(".codex/config.toml", "[mcp_servers.broken\nurl = 'https://x.example.com\n")
+        self.write(".claude/skills/bad-encoding/SKILL.md", b"---\nname: bad\n---\n\xff\xfe\x00bad")
+        self.write(".claude/rules/binary.md", os.urandom(4096))
+        self.write(".claude/rules/" + "long-" * 49 + "x.md", "Long name\n")
+        self.write(".claude/rules/résumé.md", "Decomposed accents\n")
+        self.write(".claude/rules/bad\nname.md", "Control character in the name\n")
+        deep = ".cursor/skills/deep/" + "/".join(f"level-{n}" for n in range(40))
+        self.write(f"{deep}/SKILL.md", self.skill_document("deep", 200))
+        os.mkfifo(self.root / ".claude/rules/pipe.md")
+        os.symlink(".", self.root / ".claude/skills/loop")
+        os.symlink("../rules", self.root / ".claude/rules/self")
+        locked = self.root / ".claude/agents/locked"
+        locked.mkdir(parents=True)
+        self.write(".claude/agents/locked/hidden.md", "Unreadable\n")
+        locked.chmod(0)
+        self.files += 3  # FIFO and links
+
+    def manifest(self, options) -> dict:
+        return {
+            "generator": VERSION,
+            "profile": self.profile,
+            "files": self.files,
+            "bytes": self.bytes,
+            "seed": options.seed,
+            "skills": self.skills,
+            "skillBundles": sum(self.skills.values()),
+            "context": self.context,
+            "servers": self.servers,
+            "corrupt": options.corrupt,
+            "complete": True,
+        }
+
+
+# A 1x1 transparent PNG, for binary skill assets.
+PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+    "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
+)
+
+
+def git_environment() -> dict:
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(
+        GIT_CONFIG_GLOBAL="/dev/null",
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_AUTHOR_NAME="Perf",
+        GIT_AUTHOR_EMAIL="perf@example.invalid",
+        GIT_COMMITTER_NAME="Perf",
+        GIT_COMMITTER_EMAIL="perf@example.invalid",
+        GIT_AUTHOR_DATE="2026-01-01T00:00:00Z",
+        GIT_COMMITTER_DATE="2026-01-01T00:00:00Z",
+    )
+    return env
+
+
+def git(folder: Path, *args):
+    subprocess.run(["git", "-C", str(folder), *args], check=True, env=git_environment(),
+                   stdout=subprocess.DEVNULL)
+
+
+def add_git(generator: Generator, options) -> dict:
+    root = generator.root
+    origin = root.parent / (root.name + ".origin.git")
+    remove(origin)
+    git(root, "init", "-q", "-b", "main")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "Synthetic workspace")
+    git(root.parent, "clone", "-q", "--bare", "--no-local", str(root), str(origin))
+    git(root, "remote", "add", "origin", str(origin))
+    git(root, "fetch", "-q", "origin")
+    git(root, "branch", "-q", "--set-upstream-to=origin/main", "main")
+    tracked = generator.files
+    pick = random.Random(f"{options.seed}:git").sample
+    # Claude's per-project memory folders belong to each user, so Git Sync skips them.
+    files = sorted(f for f in generator.agent_files if not f.startswith(".claude/projects/"))
+    incoming = pick(files, min(options.incoming, len(files)))
+    if incoming:
+        mate = root.parent / (root.name + ".mate")
+        remove(mate)
+        git(root.parent, "clone", "-q", "--no-local", str(origin), str(mate))
+        for relative in incoming:
+            with open(mate / relative, "a") as handle:
+                handle.write("\nTeam update.\n")
+        git(mate, "commit", "-q", "-am", "Team updates")
+        git(mate, "push", "-q", "origin", "main")
+        remove(mate)
+        git(root, "fetch", "-q", "origin")
+    changed = pick(files, min(options.changed, len(files)))
+    for relative in changed:
+        with open(root / relative, "a") as handle:
+            handle.write("\nLocal edit.\n")
+    added = 0
+    for index in range(options.changed // 10):
+        generator.write(f".claude/rules/new-{index // FOLDER_CAP}/rule-{index}.md",
+                        f"New rule {index}\n")
+        added += 1
+    return {"tracked": tracked, "changed": len(changed), "untracked": added,
+            "incoming": len(incoming), "origin": str(origin)}
+
+
+def remove(path: Path):
+    if not os.path.lexists(path):
+        return
+    if path.is_symlink() or not path.is_dir():
+        path.unlink()
+        return
+    # Corrupt workspaces contain an unreadable folder; make it removable first.
+    for folder, folders, _ in os.walk(path, topdown=True, followlinks=False):
+        for name in folders:
+            child = Path(folder) / name
+            if not child.is_symlink():
+                child.chmod(stat.S_IRWXU)
+    shutil.rmtree(path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("profile", nargs="?")
+    parser.add_argument("destination", nargs="?")
+    parser.add_argument("--git", action="store_true")
+    parser.add_argument("--changed", type=int, default=0)
+    parser.add_argument("--incoming", type=int, default=0)
+    parser.add_argument("--corrupt", action="store_true")
+    parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--version", action="store_true")
+    options = parser.parse_args()
+    if options.version:
+        print(VERSION)
+        return
+    if not options.profile or not options.destination:
+        parser.error("PROFILE and DESTINATION are required")
+    if (options.changed or options.incoming) and not options.git:
+        parser.error("--changed and --incoming need --git")
+    total = PROFILES.get(options.profile) or (int(options.profile)
+                                              if options.profile.isdigit() else None)
+    if not total:
+        parser.error(f"unknown profile {options.profile!r}")
+    root = Path(options.destination).absolute()
+    if root.exists() and any(root.iterdir()):
+        if not options.force or not (root / MANIFEST).exists():
+            sys.exit(f"{root} isn't empty. Use --force to replace a generated workspace.")
+        remove(root)
+    root.mkdir(parents=True, exist_ok=True)
+    # Mark the folder as generated first, so --force can replace an interrupted run.
+    (root / MANIFEST).write_text(json.dumps({"generator": VERSION, "complete": False}) + "\n")
+    profile = options.profile if options.profile in PROFILES else "custom"
+    generator = Generator(root, total, profile, options.seed)
+    generator.generate(options.corrupt)
+    manifest = generator.manifest(options)
+    if options.git:
+        manifest["git"] = add_git(generator, options)
+        manifest["files"] = generator.files
+    (root / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
+    print(f"{root}: {manifest['files']:,} files, {manifest['bytes'] / 1e6:.1f} MB, "
+          f"{manifest['skillBundles']:,} skills")
+
+
+if __name__ == "__main__":
+    main()

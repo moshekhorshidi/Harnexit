@@ -5,12 +5,13 @@ import Foundation
 public struct UpdateCheck {
   public static let repository = "moshekhorshidi/Harnexit"
   public static let releasesPage = URL(string: "https://github.com/\(repository)/releases")!
-  /// The documentation site. Until it is published, the address answers 404.
-  public static let documentation = URL(string: "https://moshekhorshidi.github.io/Harnexit/")!
+  public static let documentation =
+    Bundle.main.url(forResource: "Guide", withExtension: "html") ?? URL(
+      string: "https://github.com/\(repository)#readme")!
   public static let contributing = URL(
     string: "https://github.com/\(repository)/blob/main/CONTRIBUTING.md")!
 
-  public enum Status: Equatable {
+  public enum Status: Equatable, Sendable {
     case upToDate(latest: String)
     case available(version: String, page: URL)
     case noRelease
@@ -60,8 +61,9 @@ public struct UpdateCheck {
 
   /// "v1.2.3", "1.2" or "1.2.3-beta.1" become [1, 2, 3]. Prerelease labels are ignored.
   static func parse(_ text: String) -> [Int]? {
-    let core = text.drop { $0 == "v" || $0 == "V" }.split(separator: "-")[0]
-    let parts = core.split(separator: ".").map { Int($0) }
+    let version = text.first == "v" || text.first == "V" ? text.dropFirst() : text[...]
+    let core = version.prefix { $0 != "-" }
+    let parts = core.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
     guard (1...4).contains(parts.count), parts.allSatisfy({ $0 != nil }) else { return nil }
     return parts.map { $0! } + Array(repeating: 0, count: 3 - min(parts.count, 3))
   }

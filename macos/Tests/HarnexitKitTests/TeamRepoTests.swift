@@ -63,7 +63,7 @@ private struct Team {
   }
 }
 
-@Suite struct TeamRepoTests {
+@Suite(.serialized) struct TeamRepoTests {
   @Test func sharingCommitsOnlyTheChosenAgentFilesOnABranch() throws {
     let team = try Team()
     defer { try? FileManager.default.removeItem(at: team.base) }
@@ -326,33 +326,146 @@ private struct Team {
     #expect(ContextShare.editable(".cursorrules"))
     #expect(!ContextShare.editable(".claude/skills/x/assets/logo.png"))
   }
-}
 
-@Test func unbornRepositoryShowsDocument() throws {
-  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-  defer { try? FileManager.default.removeItem(at: root) }
-  let git = Git(root: root)
-  try git.run(["init", "-q"])
-  try Data("First instructions".utf8).write(to: root.appendingPathComponent("AGENTS.md"))
-  try git.run(["add", "AGENTS.md"])
-  #expect(try !TeamRepo.status(root).hasCommit)
-  #expect(try TeamRepo.diff(root, path: "AGENTS.md", incoming: false) == "First instructions")
-}
+  @Test func unbornRepositoryShowsDocument() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let git = Git(root: root)
+    try git.run(["init", "-q"])
+    try Data("First instructions".utf8).write(to: root.appendingPathComponent("AGENTS.md"))
+    try git.run(["add", "AGENTS.md"])
+    #expect(try !TeamRepo.status(root).hasCommit)
+    #expect(try TeamRepo.diff(root, path: "AGENTS.md", incoming: false) == "First instructions")
+  }
 
-@Test func inspectTestingClone() throws {
-  guard let location = ProcessInfo.processInfo.environment["HARNEXIT_TEST_CLONE"] else { return }
-  let root = URL(fileURLWithPath: location)
-  let status = try TeamRepo.status(root)
-  let rows = try discover(home: root)
-  #expect(!rows.isEmpty)
-  for item in status.files where item.state.shareable {
-    _ = try TeamRepo.diff(root, path: item.path, incoming: false)
+  @Test func inspectTestingClone() throws {
+    guard let location = ProcessInfo.processInfo.environment["HARNEXIT_TEST_CLONE"] else { return }
+    let root = URL(fileURLWithPath: location)
+    let status = try TeamRepo.status(root)
+    let rows = try discover(home: root)
+    #expect(!rows.isEmpty)
+    for item in status.files where item.state.shareable {
+      _ = try TeamRepo.diff(root, path: item.path, incoming: false)
+    }
+    for item in status.incoming {
+      _ = try TeamRepo.diff(root, path: item.path, incoming: true)
+    }
+    print(
+      "Clone review: \(status.files.count) files, \(status.incoming.count) incoming, \(status.shareable.count) local, \(ServerFile.discover(root).count) MCP configurations"
+    )
   }
-  for item in status.incoming {
-    _ = try TeamRepo.diff(root, path: item.path, incoming: true)
+
+  @Test func blocksLocalCommandsAndCredentialsBeforeSharing() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let git = Git(root: team.lead)
+    try team.write(team.lead, ".mcp.json", #"{"env":{"API_KEY":"fake-for-regression"}}"#)
+    #expect(throws: HubError.self) {
+      try TeamRepo.share(
+        team.lead, paths: [".mcp.json"], message: "Review", branch: "harnexit/blocked")
+    }
+    #expect(git.branch == "main")
+    #expect(try git.text(["diff", "--cached", "--name-only"]).isEmpty)
+    try ShareSafety.check(#"{"API_KEY":"${ENV_VAR}"}"#, location: "test")
+    try git.run(["config", "--local", "core.fsmonitor", "untrusted-monitor"])
+    #expect(throws: HubError.self) { try TeamRepo.status(team.lead) }
   }
-  print(
-    "Clone review: \(status.files.count) files, \(status.incoming.count) incoming, \(status.shareable.count) local, \(ServerFile.discover(root).count) MCP configurations"
-  )
+  @Test func rejectsMalformedReleaseTags() {
+    for tag in ["", "v", "V", "-alpha", "v1..2", "v-1"] { #expect(UpdateCheck.parse(tag) == nil) }
+  }
+
+  @Test func checksEarlierOutgoingCommitsAndRedactsSecrets() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let git = Git(root: team.lead)
+    for value in ["token = \"synthetic-example-value\"", "clean"] {
+      try team.write(team.lead, "AGENTS.md", value)
+      try git.run(["commit", "-am", "local fixture"])
+    }
+    do {
+      try TeamRepo.push(team.lead)
+      Issue.record("Unsafe history accepted")
+    } catch {
+      #expect(error.localizedDescription.contains("Sharing blocked"))
+      #expect(!error.localizedDescription.contains("synthetic-example-value"))
+    }
+    #expect(
+      try git.text(["rev-parse", "origin/main"])
+        == Git(root: team.origin).text(["rev-parse", "main"]))
+  }
+  @Test func commonRepositorySettingsAndHooksDoNotPreventBrowsing() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let git = Git(root: team.lead)
+    for (key, value) in [
+      ("core.fsmonitor", "false"), ("remote.origin.gh-resolved", "base"),
+      ("core.hooksPath", ".husky"),
+      ("lfs.repositoryformatversion", "0"), ("commit.gpgsign", "true"),
+      ("remote.origin.pushurl", "git@example.com:team/repo.git"),
+      ("submodule.helper.active", "true"), ("extensions.worktreeConfig", "true"),
+    ] {
+      try git.run(["config", "--local", key, value])
+    }
+    try team.write(team.lead, ".git/hooks/pre-push", "#!/bin/sh\nexit 1\n")
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o755],
+      ofItemAtPath: team.lead.appendingPathComponent(".git/hooks/pre-push").path)
+    #expect(try TeamRepo.status(team.lead).hasCommit)
+    try git.run(["config", "--worktree", "core.sshCommand", "private-command"])
+    do {
+      _ = try TeamRepo.status(team.lead)
+      Issue.record("Accepted a command setting")
+    } catch {
+      #expect(error.localizedDescription.contains("core.sshcommand"))
+      #expect(!error.localizedDescription.contains("private-command"))
+    }
+  }
+  @Test func localLibraryAndLFSPointersStayPrivate() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    _ = try Library(home: team.lead).state()
+    let git = Git(root: team.lead)
+    #expect(try git.text(["status", "--porcelain", "--untracked-files=all"]).isEmpty)
+    try team.write(
+      team.lead, "AGENTS.md",
+      "version https://git-lfs.github.com/spec/v1\noid sha256:test\nsize 100")
+    #expect(throws: HubError.self) { try ShareSafety.files(team.lead, paths: ["AGENTS.md"]) }
+    try ShareSafety.check("password = \"$PASSWORD\"", location: "settings")
+  }
+  @Test func proseAndLineNumbers() throws {
+    try ShareSafety.check(
+      "Use basic authentication…\nNever print the token: redact it…\nThe secret=rotation…",
+      location: "instructions")
+    for example in [
+      "password=abc", #"{"password":"a1"}"#, "Bearer abcdefghijk12345",
+      "ghp_" + String(repeating: "a", count: 30),
+      "sk-" + String(repeating: "b", count: 36),
+    ] {
+      do {
+        try ShareSafety.check("One\nTwo\n" + example, location: "AGENTS.md")
+        Issue.record("Missed a credential")
+      } catch {
+        #expect(error.localizedDescription.contains("AGENTS.md, line 3"))
+        #expect(!error.localizedDescription.contains(example))
+      }
+    }
+  }
+  @Test func batchesLargeHistoryAndInspectsLargeText() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let git = Git(root: team.lead)
+    let large = String(repeating: "normal guidance\n", count: 275000)
+    try team.write(team.lead, "AGENTS.md", large)
+    try Data([137, 80, 78, 71, 13, 10, 26, 10, 0, 1]).write(
+      to: team.lead.appendingPathComponent("test.png"))
+    try ShareSafety.files(team.lead, paths: ["AGENTS.md", "test.png"])
+    for i in 0..<270 { try team.write(team.lead, "files/\(i).md", "Sample \(i)") }
+    try git.run(["add", "-A"])
+    try git.run(["commit", "-qm", "many files"])
+    #expect(try git.run(["show", "HEAD:AGENTS.md"]).count == large.utf8.count)
+    try ShareSafety.outgoing(git, head: "HEAD")
+    try team.write(team.lead, "AGENTS.md", large + "token = \"synthetic-example-value\"")
+    #expect(throws: HubError.self) { try ShareSafety.files(team.lead, paths: ["AGENTS.md"]) }
+  }
 }

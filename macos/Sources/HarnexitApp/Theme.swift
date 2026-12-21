@@ -22,7 +22,6 @@ enum Palette {
   static let ink = adaptive(teal, 0xF1FBF8)
   static let detail = adaptive(0x476461, 0xBCD6D2)
   static let accent = adaptive(teal, mint)
-  static let selection = adaptive(mint, mint)
   static let onSelection = adaptive(teal, teal)
   static let change = adaptive(0xD9FAEE, 0x1B5B53)
   static let warning = adaptive(0xFDEDCF, 0x59431F)
@@ -32,6 +31,8 @@ enum Palette {
   static let destructive = adaptive(0xA52929, 0xFFB8AF)
   /// Added lines in a diff.
   static let added = adaptive(0x1F6B3A, 0x8CE6A6)
+  static let syntaxKey = adaptive(0x3448A1, 0xB8D8FF)
+  static let syntaxLiteral = adaptive(0x81356C, 0xFFC6E7)
   /// Laid over the system sidebar material, so the sidebar keeps its
   /// translucency and selection but takes the app's mint or teal.
   static let sidebarTint = adaptive(0xCFEBE1, 0x0D363B).opacity(0.6)
@@ -145,21 +146,91 @@ extension View {
 }
 
 private struct WorkspacePicker: ViewModifier {
-  @ViewState var hovering = false
-  @Environment(\.isFocused) var focused
   func body(content: Content) -> some View {
-    content.pickerStyle(.menu).buttonStyle(.borderless).tint(Palette.accent)
-      .padding(.horizontal, 8).padding(.vertical, 5)
-      .background(
-        hovering ? Palette.change : Palette.control, in: RoundedRectangle(cornerRadius: 7)
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: 7).strokeBorder(
-          hovering || focused ? Palette.accent : Palette.border)
-      )
-      .onHover { hovering = $0 }
+    content.pickerStyle(.menu).buttonStyle(.bordered).menuIndicator(.visible).tint(Palette.accent)
   }
 }
 extension View {
   func workspacePicker() -> some View { modifier(WorkspacePicker()) }
+
+  func dropdownLabel() -> some View {
+    HStack(spacing: 7) {
+      self
+      Image(systemName: "chevron.down").scaledFont(.caption, weight: .bold).accessibilityHidden(
+        true)
+    }
+  }
+}
+
+struct WorkspaceDisclosureStyle: DisclosureGroupStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Button {
+        configuration.isExpanded.toggle()
+      } label: {
+        HStack(spacing: 10) {
+          Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right")
+            .scaledFont(.body, weight: .bold).frame(width: 18).accessibilityHidden(true)
+          configuration.label
+          Spacer(minLength: 0)
+        }.frame(maxWidth: .infinity, minHeight: 24, alignment: .leading).contentShape(Rectangle())
+      }.buttonStyle(HarnexitButtonStyle())
+        .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+      if configuration.isExpanded { configuration.content }
+    }
+  }
+}
+
+/// One selection surface per content row. The navigation sidebar retains native List selection.
+struct WorkspaceChoice<Content: View>: View {
+  let selected: Bool
+  let icon: String
+  let action: () -> Void
+  @ViewBuilder let content: () -> Content
+  var body: some View {
+    Button(action: action) {
+      HStack(alignment: .top, spacing: 8) {
+        Image(systemName: selected ? "checkmark.circle.fill" : icon).frame(width: 18)
+          .accessibilityHidden(true)
+        content()
+      }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(Palette.ink)
+        .background(selected ? Palette.change : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+        .contentShape(Rectangle())
+    }.buttonStyle(.plain).textSelection(.disabled).accessibilityAddTraits(
+      selected ? .isSelected : [])
+  }
+}
+
+struct WorkspaceChoices<ID: Hashable, Content: View>: View {
+  let ids: [ID]
+  @Binding var selection: ID?
+  @ViewBuilder let content: () -> Content
+  @FocusState private var focused: Bool
+
+  static func next(_ ids: [ID], from selection: ID?, offset: Int) -> ID? {
+    guard !ids.isEmpty else { return nil }
+    guard let selection, let index = ids.firstIndex(of: selection) else {
+      return offset > 0 ? ids.first : ids.last
+    }
+    return ids[min(ids.count - 1, max(0, index + offset))]
+  }
+
+  var body: some View {
+    ScrollViewReader { proxy in
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 6) { content() }
+      }.textSelection(.disabled)
+        .focusable().focused($focused).focusEffectDisabled()
+        .onAppear { if let selection { proxy.scrollTo(selection) } }
+        .simultaneousGesture(TapGesture().onEnded { focused = true })
+        .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+          guard let next = Self.next(ids, from: selection, offset: press.key == .upArrow ? -1 : 1)
+          else { return .ignored }
+          selection = next
+          proxy.scrollTo(next)
+          return .handled
+        }
+    }
+  }
 }
