@@ -27,10 +27,13 @@ extension Directory {
     return (result, st.st_mode & 0o111 != 0)
   }
 
-  func writeNew(_ name: String, _ data: Data, executable: Bool = false) throws {
+  func writeNew(_ name: String, _ data: Data, executable: Bool = false, mode: mode_t? = nil)
+    throws
+  {
     try component(name)
     let descriptor = openat(
-      fd, name, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, executable ? 0o700 : 0o600)
+      fd, name, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
+      mode ?? (executable ? 0o700 : 0o600))
     try check(descriptor >= 0, "Create \(name)")
     defer { close(descriptor) }
     try data.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
@@ -99,6 +102,11 @@ struct BundleData {
     entries = files
   }
 
+  var importable: Self {
+    var copy = self
+    copy.entries.removeAll { $0.data != nil && $0.path.split(separator: "/").last == ".DS_Store" }
+    return copy
+  }
   var digest: String {
     var hash = SHA256()
     func append(_ data: Data) {

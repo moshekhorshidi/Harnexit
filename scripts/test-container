@@ -18,15 +18,15 @@ Antigravity CLI: names=3 entries=3
   .gemini/config/skills/planning
   .agents/skills/documentation
   .gemini/skills/research
-Antigravity IDE: names=1 entries=1
-  .gemini/config/skills/planning
 OpenCode: names=3 entries=3
   .config/opencode/skills/release
   .agents/skills/documentation
   .claude/skills/review
-Gemini CLI (legacy): names=2 entries=2
-  .gemini/skills/research
-  .agents/skills/documentation'
+Pi: names=1 entries=1
+  .agents/skills/documentation
+GitHub Copilot: names=2 entries=2
+  .agents/skills/documentation
+  .claude/skills/review'
 if [ "$actual" != "$expected" ]; then
     printf 'Unexpected inventory output:\n%s\n' "$actual" >&2
     exit 1

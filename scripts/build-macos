@@ -11,9 +11,8 @@ app="$stage/Harnexit.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 install -m 755 "$swift_bin/HarnexitDesktop" "$app/Contents/MacOS/Harnexit"
 install -m 755 "$swift_bin/harnexit" "$app/Contents/Helpers/harnexit"
-mkdir "$stage/AppIcon.iconset"
-swift macos/MakeIcon.swift "$stage/AppIcon.iconset"
-iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
+# Icon/AppIcon.svg is the source of the artwork; the .icns holds every size.
+cp macos/Icon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp LICENSE "$app/Contents/Resources/LICENSE"
 cp macos/.build/checkouts/Yams/LICENSE "$app/Contents/Resources/Yams-LICENSE"
 cp macos/PrivacyInfo.xcprivacy "$app/Contents/Resources/"
@@ -34,3 +33,6 @@ if ! mv "$app" "$out/Harnexit.app"; then
     exit 1
 fi
 printf 'Built %s/Harnexit.app\n' "$out"
+if [ -f "$out/.install-local" ] && [ "${HARNEXIT_SKIP_INSTALL:-0}" != 1 ] && [ -z "${CI:-}" ]; then
+    ./scripts/install-local
+fi

@@ -19,7 +19,8 @@ assert all(row["issues"] == [] for row in rows)
 surfaces = {row["harness"]: {skill["path"] for skill in row["skills"]} for row in rows}
 assert surfaces["Antigravity"] == {"planning", "documentation"}
 assert surfaces["Antigravity CLI"] == {"planning", "documentation", "research"}
-assert surfaces["Antigravity IDE"] == {"planning"}
+assert surfaces["Pi"] == {"documentation"}
+assert surfaces["GitHub Copilot"] == {"documentation", "review"}
 cursor = next(row for row in rows if row["harness"] == "Cursor")
 assert {item["path"] for item in cursor["skills"]} == {"design", "documentation", "review"}
 fields = run("discover", "--null", root).split(b"\0")
@@ -27,8 +28,37 @@ assert fields[:2] == [b"harness-hub-inventory", b"2"] and fields[-1] == b""
 assert fields.count(b"harness") == 6 and fields.count(b"skill") == 6
 assert subprocess.run([cli, "unknown"], capture_output=True).returncode == 2
 
+# Address validation happens before any network access.
+probe = subprocess.run([cli, "mcp", "test", "http://example.org/mcp"], capture_output=True)
+assert probe.returncode == 1 and b"Enter an HTTPS address" in probe.stdout
+assert b"mcp test <https-url>" in run("--help")
+assert b" app\n" in run("--help")
+
+# Context inventory: every kind except memory is in the fixture, and values stay out
+# of the listing. Only names, paths, counts and readers are printed.
+context = json.loads(run("context", "--json", root))
+assert context["issues"] == []
+kinds = {item["kind"] for item in context["items"]}
+assert kinds == {"instructions", "subagents", "hooks", "rules", "commands", "plugins",
+                 "permissions", "scripts", "assets", "references"}
+listing = run("context", root)
+assert b"Subagents: 1" in listing and b"npm run lint" not in listing
+assert b"context [--json]" in run("--help")
+
 config = tomllib.loads(run("mcp", "render", "codex", "docs", "https://example.org/mcp").decode())
 assert config == {"mcp_servers": {"docs": {"url": "https://example.org/mcp"}}}
+
+endpoint = "https://example.org/mcp"
+for target in ("claude", "copilot", "cursor", "pi", "antigravity", "antigravityCLI", "opencode"):
+    config = json.loads(run("mcp", "render", target, "docs", endpoint))
+    if target == "opencode":
+        assert config["mcp"]["servers"]["docs"] == {"type": "remote", "url": endpoint}
+    elif target.startswith("antigravity"):
+        assert config["mcpServers"]["docs"] == {"serverUrl": endpoint}
+    elif target in ("claude", "copilot"):
+        assert config["mcpServers"]["docs"] == {"type": "http", "url": endpoint}
+    else:
+        assert config["mcpServers"]["docs"] == {"url": endpoint}
 
 # A malformed skills directory yields a visible, machine-readable warning while
 # accessible roots and the original NUL protocol remain usable.

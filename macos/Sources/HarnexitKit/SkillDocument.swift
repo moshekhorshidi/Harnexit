@@ -7,6 +7,16 @@ private struct Header: Decodable {
   let description: String
 }
 
+public func skillSummary(_ text: String) -> String? {
+  let lines = text.prefix(16385).components(separatedBy: "\n")
+  guard
+    let end = lines.dropFirst().firstIndex(where: {
+      $0.trimmingCharacters(in: .whitespacesAndNewlines) == "---"
+    })
+  else { return nil }
+  return try? YAMLDecoder().decode(Header.self, from: lines[1..<end].joined(separator: "\n"))
+    .description
+}
 func validateDocument(_ data: Data?, name: String) throws {
   guard let data, let text = String(data: data, encoding: .utf8) else {
     throw HubError("SKILL.md must be UTF-8.")

@@ -1,0 +1,35 @@
+#!/bin/sh
+# Update this Mac's existing development copy. Never quit a running editor.
+set -eu
+cd "$(dirname "$0")/.."
+target=/Applications/Harnexit.app
+source=build/Harnexit.app
+test -d "$target" && test ! -L "$target" || { echo "Expected an existing Harnexit app in Applications." >&2; exit 1; }
+for app in "$target" "$source"; do
+    codesign --verify --deep --strict "$app"
+    info=$(codesign -dv "$app" 2>&1)
+    echo "$info" | grep -qx 'Identifier=io\.github\.moshekhorshidi\.harnesshub'
+    echo "$info" | grep -qx 'Signature=adhoc'
+done
+python3 scripts/check-cli "$source/Contents/Helpers/harnexit"
+stage=$(mktemp -d /Applications/.harnexit-update.XXXXXX)
+trap 'rm -rf "$stage"' EXIT
+ditto "$source" "$stage/Harnexit.app"
+codesign --verify --deep --strict "$stage/Harnexit.app"
+backup="$PWD/build/previous-Harnexit.zip"
+ditto -c -k --keepParent "$target" "$stage/previous.zip"
+mv -f "$stage/previous.zip" "$backup"
+python3 - "$stage/Harnexit.app" "$target" <<'PY'
+import ctypes, os, sys
+# Darwin RENAME_SWAP keeps the installed path valid throughout the exchange.
+libc = ctypes.CDLL(None, use_errno=True)
+if libc.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 2):
+    code = ctypes.get_errno()
+    raise OSError(code, os.strerror(code))
+PY
+codesign --verify --deep --strict "$target"
+if pgrep -x Harnexit >/dev/null; then
+    echo "Updated $target. Save your work and reopen Harnexit to load the update."
+else
+    open "$target"
+fi
