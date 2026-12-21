@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SkillInventory
 
@@ -26,57 +27,170 @@ public struct Git: Sendable {
     }
   }
 
-  private final class Buffer: @unchecked Sendable {
-    var data = Data()
+  // Anonymous files let Git write both streams without depending on other worker threads.
+  private static func scratch() throws -> FileHandle {
+    var path = Array(
+      (FileManager.default.temporaryDirectory.appendingPathComponent("harnexit-git.XXXXXX").path)
+        .utf8CString)
+    let fd = mkstemp(&path)
+    guard fd >= 0 else { throw HubError("Cannot allocate temporary Git output.") }
+    guard unlink(path) == 0 else {
+      close(fd)
+      throw HubError("Cannot secure temporary Git output.")
+    }
+    _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+    return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
   }
 
   /// Runs `git -C root <arguments>` and returns standard output.
   @discardableResult
   public func run(
-    _ arguments: [String], timeout: TimeInterval = 60, environment extra: [String: String] = [:]
+    _ arguments: [String], timeout: TimeInterval = 60, environment extra: [String: String] = [:],
+    input: Data? = nil
+  ) throws -> Data {
+    if TeamRepo.isRepository(root) {
+      try checkConfiguration()
+    }
+    return try execute(arguments, timeout: timeout, environment: extra, input: input)
+  }
+
+  // Inspect the repository configuration before every operation, including background refresh.
+  // No includes, no pager, no execution of repository hooks or file monitors.
+  private func checkConfiguration() throws {
+    let data = try execute(
+      ["config", "--show-scope", "--no-includes", "--null", "--list"], timeout: 10, environment: [:]
+    )
+    var fields = data.split(separator: 0).makeIterator()
+    while let scope = fields.next() {
+      guard let entry = fields.next() else { throw HubError("Cannot inspect Git configuration.") }
+      let source = String(decoding: scope, as: UTF8.self)
+      guard source == "local" || source == "worktree" else { continue }
+      let parts = entry.split(separator: 10, maxSplits: 1, omittingEmptySubsequences: false)
+      let key = String(decoding: parts[0], as: UTF8.self).lowercased()
+      let value = parts.count > 1 ? String(decoding: parts[1], as: UTF8.self) : ""
+      if Self.unsafe(key, value) {
+        // Subsections can contain an entire URL, including credentials.
+        let names = key.split(separator: ".")
+        let label = names.count > 2 ? String(names.first!) + ".*." + String(names.last!) : key
+        throw HubError(
+          "Git Sync stopped because of the " + source + " setting " + label
+            + ". Review it in a trusted Git client.")
+      }
+    }
+  }
+
+  static func unsafe(_ key: String, _ value: String) -> Bool {
+    if key == "core.fsmonitor" { return !["false", "off", "no", "0"].contains(value.lowercased()) }
+    let blocked = [
+      "core.sshcommand", "core.gitproxy", "core.askpass", "core.editor",
+      "core.pager", "core.alternaterefscommand", "core.worktree", "sequence.editor",
+      "interactive.difffilter", "diff.external", "gpg.program", "gpg.ssh.defaultkeycommand",
+      "ssh.variant", "credential.helper", "core.attributesfile", "core.excludesfile",
+      "push.pushoption",
+    ]
+    if blocked.contains(key)
+      || [
+        "include.", "includeif.", "credential.", "url.", "alias.", "pager.", "protocol.",
+        "difftool.", "mergetool.",
+      ].contains(where: key.hasPrefix)
+    {
+      return true
+    }
+    let suffix = String(key.split(separator: ".").last ?? "")
+    switch key.split(separator: ".").first {
+    case "filter": return ["process", "clean", "smudge"].contains(suffix)
+    case "remote":
+      if suffix == "url" || suffix == "pushurl" {
+        if value.hasPrefix("/") || value.hasPrefix("file://") { return false }
+        return (try? TeamRepo.validateCloneURL(value)) == nil
+      }
+      return ["uploadpack", "receivepack", "vcs", "proxy", "proxyauthmethod", "mirror"].contains(
+        suffix)
+    case "diff": return ["command", "textconv"].contains(suffix)
+    case "merge": return ["driver", "tool"].contains(suffix)
+    case "gpg": return suffix == "program" || suffix == "defaultkeycommand"
+    case "http":
+      return !["version", "postbuffer", "lowspeedlimit", "lowspeedtime"].contains(suffix)
+    case "submodule": return suffix == "update" && value.hasPrefix("!")
+    case "tar": return suffix == "command"
+    default: return false
+    }
+  }
+
+  private func execute(
+    _ arguments: [String], timeout: TimeInterval, environment extra: [String: String],
+    input: Data? = nil
   ) throws -> Data {
     let process = Process()
     process.executableURL = Self.executable
     // Literal pathspecs: a file name is never read as a pattern.
-    process.arguments = ["-C", root.path, "--literal-pathspecs"] + arguments
+    process.arguments =
+      [
+        "-C", root.path, "--no-pager", "--no-replace-objects", "--literal-pathspecs", "-c",
+        "core.fsmonitor=false", "-c",
+        "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never", "-c", "protocol.allow=never",
+        "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "-c",
+        "protocol.file.allow=user", "-c", "submodule.recurse=false", "-c",
+        "fetch.recurseSubmodules=false", "-c", "push.recurseSubmodules=no", "-c",
+        "maintenance.auto=false",
+        "-c", "gc.auto=0",
+      ] + arguments
+    // Past 4,096 arguments, starting a process raises an Objective-C exception that
+    // Swift can't catch and the app would quit. Long path lists go through input.
+    guard (process.arguments?.count ?? 0) < 4_096 else {
+      throw Failure(
+        command: arguments.first ?? "", output: "too many arguments for one Git command.")
+    }
     var environment = ProcessInfo.processInfo.environment
+    for key in environment.keys
+    where key.hasPrefix("GIT_")
+      && ![
+        "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL",
+        "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL",
+      ].contains(key)
+    { environment.removeValue(forKey: key) }
     environment["GIT_TERMINAL_PROMPT"] = "0"
     environment["GCM_INTERACTIVE"] = "never"
     environment["GIT_OPTIONAL_LOCKS"] = "0"
     environment.merge(extra) { $1 }
     process.environment = environment
-    process.standardInput = FileHandle.nullDevice
-    let output = Pipe()
-    let errors = Pipe()
+    let stdin = try input.map { data in
+      let file = try Self.scratch()
+      try file.write(contentsOf: data)
+      try file.seek(toOffset: 0)
+      return file
+    }
+    // Close every file here: deallocation would close them only once the Process goes.
+    defer { try? stdin?.close() }
+    process.standardInput = stdin ?? FileHandle.nullDevice
+    let output = try Self.scratch()
+    defer { try? output.close() }
+    let errors = try Self.scratch()
+    defer { try? errors.close() }
     process.standardOutput = output
     process.standardError = errors
-    let finished = DispatchSemaphore(value: 0)
-    process.terminationHandler = { _ in finished.signal() }
+    // Without a termination handler, Foundation keeps every finished Process in memory.
+    let exited = DispatchSemaphore(value: 0)
+    process.terminationHandler = { _ in exited.signal() }
     do { try process.run() } catch {
-      throw Failure(command: arguments.first ?? "", output: "active developer path")
+      throw Failure(command: arguments.first ?? "", output: error.localizedDescription)
     }
-    let out = Buffer()
-    let err = Buffer()
-    let reading = DispatchGroup()
-    DispatchQueue.global().async(group: reading) {
-      out.data = output.fileHandleForReading.readDataToEndOfFile()
-    }
-    DispatchQueue.global().async(group: reading) {
-      err.data = errors.fileHandleForReading.readDataToEndOfFile()
-    }
-    if finished.wait(timeout: .now() + timeout) == .timedOut {
+    if exited.wait(timeout: .now() + timeout) == .timedOut {
       process.terminate()
-      _ = finished.wait(timeout: .now() + 5)
+      if exited.wait(timeout: .now() + 0.5) == .timedOut {
+        kill(process.processIdentifier, SIGKILL)
+      }
+      throw Failure(
+        command: arguments.first ?? "", output: "timed out after \(Int(timeout)) seconds.")
+    }
+    if process.terminationStatus != 0 {
+      try errors.seek(toOffset: 0)
       throw Failure(
         command: arguments.first ?? "",
-        output: "it didn't finish within \(Int(timeout)) seconds and was stopped.")
+        output: String(decoding: try errors.read(upToCount: 65536) ?? Data(), as: UTF8.self))
     }
-    reading.wait()
-    guard process.terminationStatus == 0 else {
-      throw Failure(
-        command: arguments.first ?? "", output: String(decoding: err.data, as: UTF8.self))
-    }
-    return out.data
+    try output.seek(toOffset: 0)
+    return try output.readToEnd() ?? Data()
   }
 
   func text(_ arguments: [String], timeout: TimeInterval = 60) throws -> String {

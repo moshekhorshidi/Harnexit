@@ -1,0 +1,42 @@
+name: Performance
+# Manual only: a full run takes a while on hosted macOS runners. Timings on
+# shared runners vary between runs, so compare reports from the same machine type.
+on:
+  workflow_dispatch:
+    inputs:
+      profiles:
+        description: Workspace sizes (small, medium, large, very-large, stress)
+        default: small,medium,large
+        required: true
+      baseline:
+        description: Record results without failing on missed targets
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  performance:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run the performance suite
+        env:
+          PROFILES: ${{ inputs.profiles }}
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          set -- --profiles "$PROFILES"
+          if [ "$BASELINE" = "true" ]; then set -- "$@" --baseline; fi
+          python3 scripts/test-performance "$@"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: performance-report
+          path: |
+            build/performance/*/report.md
+            build/performance/*/results.jsonl
+            build/performance/*/machine.json
+            build/performance/*/test-output.log
+          if-no-files-found: warn

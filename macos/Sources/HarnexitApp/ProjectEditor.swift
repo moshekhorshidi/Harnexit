@@ -36,8 +36,8 @@ struct ProjectEditor: View {
     let key = creating ? name.trimmingCharacters(in: .whitespacesAndNewlines) : project.name
     let duplicate = creating && names.contains(key)
     let visible = assets.filter {
-      search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)
-        || $0.summary?.localizedCaseInsensitiveContains(search) == true
+      search.isEmpty || $0.name.matchesSearch(search)
+        || $0.summary?.matchesSearch(search) == true
     }
     .sorted { $0.name < $1.name }
     let save = {

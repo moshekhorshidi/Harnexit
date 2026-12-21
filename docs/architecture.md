@@ -2,7 +2,7 @@
 
 The desktop targets macOS and uses SwiftUI. A portable Swift library contains the user-scope read paths, destinations, and inventory logic. The Linux Docker CLI and macOS GUI use that same library directly. HarnexitKit performs macOS filesystem transactions. The CLI retains the earlier version 2 NUL protocol for native-root consumers; JSON includes physical paths and linked entries across readers.
 
-The vault keeps immutable content-addressed bundles and a versioned manifest with deployment baselines. New workspaces use `.harnexit`. Harnexit opens an existing `.harness-hub` vault in place, preserving revisions, pending transactions and backups. If both directories exist, Harnexit asks the user to resolve the ambiguity before opening either vault. The macOS bundle identifier stays stable across upgrades. New transactions stage outside the live skills tree. Recovery understands earlier journals stored inside that tree and the harness records written by version 0.2.0.
+The vault keeps immutable content-addressed bundles and a versioned manifest with deployment baselines. New workspaces use `.harnexit`. Harnexit opens an existing `.harnex` or `.harness-hub` vault in place, preserving revisions, pending transactions and backups. If multiple vault directories exist, Harnexit asks the user to resolve the ambiguity before opening either vault. The macOS bundle identifier stays stable across upgrades. New transactions stage outside the live skills tree. Recovery understands earlier journals stored inside that tree and the harness records written by version 0.2.0.
 
 The inventory describes known user directories. It counts distinct folder names and shows each physical occurrence. It does not determine a running agent's effective permissions, project overrides or version. For a write into a shared directory, the planner checks all supported readers; a second direct Claude Code or Codex copy requires acknowledgment of both paths and their overlapping readers. Ambiguous destinations and incomplete visibility checks block writes. A linked bundle is visible but cannot be written or imported through its link.
 
@@ -30,16 +30,16 @@ Locations come from each tool's documentation in December 2026: [Claude Code mem
 
 ## Team repositories
 
-Team repo runs the system `/usr/bin/git` from HarnexitKit (`Git.swift`, `TeamRepo.swift`). Arguments go straight to the process, never through a shell, with `--literal-pathspecs` so a file name is never a pattern. `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never` stop Git from asking for anything: it signs in with the user's SSH agent or credential helper, or fails with its own message. Every command has a timeout. Harnexit stores no tokens, and a clone address that contains a password is refused.
+Harnexit Git Sync runs the system `/usr/bin/git` from HarnexitKit (`Git.swift`, `TeamRepo.swift`). Arguments go straight to the process, never through a shell, with `--literal-pathspecs` so a file name is never a pattern. `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never` stop Git from asking for anything: it signs in with the user's SSH agent or credential helper, or fails with its own message. Every command has a timeout. Harnexit stores no tokens, and a clone address that contains a password is refused.
 
 Agent files are the locations in `ContextSource.all`, every skill root's `skills` folder, `.opencode/skills`, `.mcp.json` and `.cursor/mcp.json`. Status, diffs and incoming changes are limited to them. `CLAUDE.local.md`, `.claude/settings.local.json`, `.claude/agent-memory-local` and any `*.local.*` file are personal: shown, never staged.
 
-- **Connect** requires the repository's top folder and adds `/.harnexit/` to `.git/info/exclude`, which isn't committed, so Harnexit's library never shows up in `git status`.
+- **Connect** requires explicit trust for the current workspace and the repository's top folder and adds `/.harnexit/` to `.git/info/exclude`, which isn't committed, so Harnexit's library never shows up in `git status`.
 - **Clone** accepts `https://`, `ssh://` and `git@host:owner/repo` addresses only, runs `git clone --` with `GIT_ALLOW_PROTOCOL=https:ssh`, and refuses a destination that exists and isn't empty. Choosing the home folder as the parent clones into `~/Developer` instead.
-- **Check for updates** runs `git fetch --prune`, in the background when a repository opens. Incoming changes are `git diff HEAD...@{u}` on the agent files.
+- **Check for updates** runs `git fetch --prune`, in the background after approval. Incoming changes are `git diff HEAD...@{u}` on the agent files.
 - **Pull** runs `git pull --ff-only`. When local edits or a diverged branch would need a merge, Git refuses and nothing changes.
-- **Share with team** switches to a new branch, stages and commits only the chosen agent files (`git commit --only`), and pushes with `git push -u origin <branch>`. If the commit fails, Harnexit returns to the previous branch. The pull request page is built from the remote address for GitHub, GitLab and Bitbucket. Harnexit never force-pushes, rebases, resets work or merges.
+- **Share with team** switches to a new branch, stages and commits only the chosen agent files (`git commit --only`), checks outgoing objects for likely credentials and pushes the inspected commit by its object ID. If the commit fails, Harnexit returns to the previous branch. The pull request page is built from the remote address for GitHub, GitLab and Bitbucket. Harnexit never force-pushes, rebases, resets work or merges.
 
 Editing writes through the same create-or-swap path as Copy to, after a format check: JSON and JSONC must parse to an object, TOML gets a structural check with line numbers, and Markdown front matter must be valid YAML.
 
-The App Sandbox can't run `/usr/bin/git`, so Team repo needs a different design for a Mac App Store build.
+The App Sandbox can't run `/usr/bin/git`, so Harnexit Git Sync needs a different design for a Mac App Store build.

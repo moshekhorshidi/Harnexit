@@ -16,8 +16,8 @@ struct LibraryView: View {
   var visible: [Asset] {
     (model.library?.assets ?? []).filter {
       ($0.archived == true) == archived
-        && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)
-          || $0.summary?.localizedCaseInsensitiveContains(search) == true)
+        && (search.isEmpty || $0.name.matchesSearch(search)
+          || $0.summary?.matchesSearch(search) == true)
     }.sorted {
       let a = $0.modifiedAt ?? $0.savedAt?[$0.current] ?? .distantPast
       let b = $1.modifiedAt ?? $1.savedAt?[$1.current] ?? .distantPast
@@ -68,20 +68,23 @@ struct LibraryView: View {
                 Text("Name").tag(false)
                 Text("Last modified").tag(true)
               }.workspacePicker().labelsHidden()
-              List(items, selection: Binding(get: { current?.id }, set: { choice = $0 })) { asset in
-                HStack(alignment: .top, spacing: 8) {
-                  Image(systemName: archived ? "archivebox" : "doc.text")
-                  VStack(alignment: .leading, spacing: 4) {
-                    Text(asset.name).scaledFont(.headline).lineLimit(2)
-                    if let date = asset.modifiedAt ?? asset.savedAt?[asset.current] {
-                      Text(display.dateStyle.format(date)).scaledFont(.caption)
+              WorkspaceChoices(
+                ids: items.map(\.id), selection: Binding(get: { current?.id }, set: { choice = $0 })
+              ) {
+                ForEach(items) { asset in
+                  WorkspaceChoice(
+                    selected: current?.id == asset.id, icon: archived ? "archivebox" : "doc.text",
+                    action: { choice = asset.id }
+                  ) {
+                    VStack(alignment: .leading, spacing: 4) {
+                      Text(asset.name).scaledFont(.headline).lineLimit(2)
+                      if let date = asset.modifiedAt ?? asset.savedAt?[asset.current] {
+                        Text(display.dateStyle.format(date)).scaledFont(.caption)
+                      }
                     }
-                  }
-                }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
-                  .contentShape(
-                    Rectangle()
-                  ).tag(asset.id)
-              }.listStyle(.plain).scrollContentBackground(.hidden)
+                  }.id(asset.id)
+                }
+              }
             }.padding(16).frame(
               maxWidth: min(275, max(195, bounds.size.width * 0.34)), maxHeight: .infinity,
               alignment: .top
@@ -185,7 +188,7 @@ struct LibraryView: View {
               }
             }
           } label: {
-            Label("Sync to…", systemImage: "arrow.triangle.2.circlepath")
+            Label("Sync to…", systemImage: "arrow.triangle.2.circlepath").dropdownLabel()
           }.fixedSize()
           manage(asset).fixedSize()
         }
@@ -320,7 +323,7 @@ struct LibraryView: View {
         }
       }.help("Remove this skill from the library. You can restore it from Trash.")
     } label: {
-      Text("Manage").font(display.font(.body))
+      Label("Manage", systemImage: "slider.horizontal.3").font(display.font(.body)).dropdownLabel()
     }
   }
 

@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import SkillInventory
 
-public enum MCPTarget: String, CaseIterable, Identifiable {
+public enum MCPTarget: String, CaseIterable, Identifiable, Sendable {
   case claude = "Claude Code"
   case cursor = "Cursor"
   case codex = "Codex"
@@ -28,7 +28,7 @@ public enum MCPTarget: String, CaseIterable, Identifiable {
   }
 }
 
-public struct MCPConfig {
+public struct MCPConfig: Sendable {
   public let text: String
   public let relativePath: String
 
@@ -92,7 +92,7 @@ public struct MCPConfig {
   }
 }
 
-public struct ServerFile: Identifiable {
+public struct ServerFile: Identifiable, Sendable {
   public let target: MCPTarget
   public let id: String
   public let original: String

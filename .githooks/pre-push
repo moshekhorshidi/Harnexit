@@ -1,0 +1,19 @@
+#!/bin/sh
+# Scan the precise commit trees being sent, including untagged local commits.
+set -eu
+command -v gitleaks >/dev/null || {
+  echo "Push stopped. Install Gitleaks (brew install gitleaks) and retry." >&2
+  exit 1
+}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+while read -r local_ref oid remote_ref old_oid; do
+  case "$oid" in *[!0]*) ;; *) continue ;; esac
+  git rev-parse --verify "$oid^{commit}" >/dev/null
+  gitleaks git --redact --log-opts="$oid" .
+  git archive --format=tar "$oid" > "$tmp/files.tar"
+  mkdir "$tmp/tree"
+  tar -xf "$tmp/files.tar" -C "$tmp/tree"
+  gitleaks dir --redact "$tmp/tree"
+  rm -rf "$tmp/tree"
+done

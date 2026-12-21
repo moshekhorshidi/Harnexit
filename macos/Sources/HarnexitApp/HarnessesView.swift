@@ -34,7 +34,7 @@ struct SkillInventoryFilter {
     let groups = installations.compactMap { row -> Group? in
       guard harness == nil || harness == row.harness else { return nil }
       let skills = row.skills.filter { skill in
-        (term.isEmpty || skill.id.localizedCaseInsensitiveContains(term))
+        (term.isEmpty || skill.id.matchesSearch(term))
           && (!sharedOnly || (readers[skill.id]?.count ?? 0) > 1)
       }
       matches.formUnion(skills.filter { !$0.linked }.map(\.id))
@@ -52,6 +52,13 @@ struct HarnessesView: View {
   @Environment(\.display) private var display
   @ViewState private var filter = SkillInventoryFilter()
   @ViewState private var expansion = HarnessExpansion()
+
+  init(harness: Harness? = nil, path: String = "") {
+    _filter = ViewState(initialValue: SkillInventoryFilter(harness: harness, query: path))
+    var initial = HarnessExpansion()
+    initial.search(path)
+    _expansion = ViewState(initialValue: initial)
+  }
 
   var body: some View {
     let result = filter.apply(to: model.installations)

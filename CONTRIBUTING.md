@@ -1,7 +1,49 @@
-# Contributing
+# Contributing to Harnexit
 
-Build and test from a fresh checkout. Run `./scripts/test-container` for the Linux CLI, and `./scripts/test-macos` plus `./scripts/build-macos` for the desktop app. Run `python3 scripts/check-cli "build/Harnexit.app/Contents/Helpers/harnexit"` to exercise the packaged command.
+Start with a task you can reproduce in a disposable workspace. For an unexpected result, [report a bug](https://github.com/moshekhorshidi/Harnexit/issues/new?template=bug.md). For a new workflow, [describe the use case](https://github.com/moshekhorshidi/Harnexit/issues/new?template=feature.md) before investing in a large change.
 
-For an adapter change, cite the vendor's user-scope discovery documentation, add an isolated fixture, and test both existing and newly shared destinations. For storage changes, include a test for older vaults or pending journals. Use synthetic data in screenshots and tests.
+Report vulnerabilities privately using [SECURITY.md](SECURITY.md). Follow the [code of conduct](CODE_OF_CONDUCT.md) in issues, reviews and discussions.
 
-Submit a focused pull request with the commands you ran, their results, and any platform you could not verify. Report sensitive issues through the private route in SECURITY.md.
+## Set up a change
+
+1. Fork the repository and create a focused branch from the latest `main`.
+2. Follow the [source build instructions](README.md#try-it-from-source). Use synthetic files from `tests/fixtures/home` in a temporary directory for manual testing.
+3. Add a regression test that demonstrates the behavior. Keep unrelated formatting and generated files out of the patch.
+
+## Run the checks
+
+On macOS, use a Swift 6.1 or newer toolchain and Python 3.11 or newer. Run from the repository root.
+
+```sh
+xcrun swift-format lint --strict --recursive macos/Sources macos/Tests
+./scripts/test-macos
+HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos
+python3 scripts/check-cli build/Harnexit.app/Contents/Helpers/harnexit
+git diff --check
+```
+
+Run `./scripts/test-container` with Docker and Compose for the Linux CLI. For changes to scanning, search, rendering or Git performance, compare the same profiles before and after using [the performance guide](docs/performance.md).
+
+## What reviewers need
+
+| Change | Evidence to include |
+| --- | --- |
+| Agent discovery | Link the vendor documentation. Test personal and project roots, shared destinations and linked entries. |
+| Storage or sync | Test existing libraries, stale edits, interrupted writes and recovery. Explain what happens to permissions and backups. |
+| Interface | Show light and dark appearances with synthetic data. Check keyboard access, VoiceOver labels and larger text. |
+| Git or MCP | Use local test servers and disposable repositories. Include denied trust, timeouts and redacted failures. |
+
+## Open a pull request
+
+Explain the user-visible problem, the change and how to verify it. Record commands, outcomes and skipped checks. Update the guide or changelog when behavior changes. Remove personal paths, credentials and private configuration from logs, screenshots and fixtures. Wait for both Verify jobs before merging.
+
+## Check for secrets before pushing
+
+Install Gitleaks 8.30.1 or newer. On macOS, run `brew install gitleaks`. If your checkout uses the default hooks directory and has no existing pre-push hook, install the reviewed hook from the repository root.
+
+```sh
+hook="$(git rev-parse --git-path hooks/pre-push)"
+test ! -e "$hook" && install -m 755 .githooks/pre-push "$hook"
+```
+
+If you already use hooks, integrate the scan into your existing setup so both checks run. The hook scans the history and exported files of each outgoing commit tip. GitHub also runs **Secret scan** for pushes and pull requests. The remote check runs after upload. Keep the local check enabled and never commit real credentials, even temporarily. See [Security](SECURITY.md) for reporting and recovery.

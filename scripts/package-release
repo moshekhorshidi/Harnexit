@@ -31,7 +31,7 @@ if [ "$unsigned" = false ]; then
     xcrun stapler validate "$app"
     spctl --assess --type execute --verbose "$app"
 fi
-version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
+version=$(/usr/libexec/PlistBuddy -c 'Print HarnexitVersion' "$app/Contents/Info.plist")
 suffix=
 if [ "$unsigned" = true ]; then suffix="-local-adhoc"; fi
 archive="Harnexit-$version-$(uname -m)$suffix.zip"

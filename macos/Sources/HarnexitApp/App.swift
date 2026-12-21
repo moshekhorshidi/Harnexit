@@ -30,15 +30,18 @@ typealias ViewState<Value> = State<Value>
   }
 }
 
-enum SectionID: Hashable {
-  case home, harnesses, library, projects, mcp, repo, trash, team
+enum SectionID: Hashable, Sendable {
+  case home, search, harnesses, library, projects, mcp, repo, trash, team
   case context(ContextKind)
   /// Opens a web page; never selected.
   case link(AboutLink)
-  static let workspace: [SectionID] = [.harnesses, .library, .projects, .mcp, .repo, .trash]
+  static let workspace: [SectionID] = [
+    .harnesses, .library, .projects, .mcp, .repo, .search, .trash,
+  ]
   static let about: [SectionID] = AboutLink.allCases.map(SectionID.link) + [.team]
   var title: String {
     switch self {
+    case .search: return "Search"
     case .home: return "Home"
     case .harnesses: return "Harnesses"
     case .library: return "Skill library"
@@ -51,8 +54,24 @@ enum SectionID: Hashable {
     case .link(let link): return link.title
     }
   }
+  var workspacePrompt: String? {
+    switch self {
+    case .search:
+      return "Open a workspace to find agent files by name or path and choose where to open them."
+    case .home, .team, .repo, .link: return nil
+    case .harnesses: return "Open a workspace to see which skills each harness can use."
+    case .library:
+      return "Open a workspace to import skills, review versions and manage installed copies."
+    case .projects:
+      return "Open a workspace to create projects, group skills and sync them to a harness."
+    case .mcp: return "Open a workspace to inspect and configure MCP servers."
+    case .trash: return "Open a workspace to review and restore removed skills."
+    case .context(let kind): return kind.summary + " Open a workspace to view these files."
+    }
+  }
   var icon: String {
     switch self {
+    case .search: return "magnifyingglass"
     case .home: return "house"
     case .harnesses: return "square.stack.3d.up"
     case .library: return "books.vertical"
@@ -66,7 +85,7 @@ enum SectionID: Hashable {
     }
   }
 }
-func folder(title: String) -> URL? {
+@MainActor func folder(title: String) -> URL? {
   let picker = NSOpenPanel()
   picker.canChooseFiles = false
   picker.canChooseDirectories = true
@@ -79,28 +98,65 @@ struct Workspace: View {
   @EnvironmentObject var model: Model
   @Environment(\.display) var display
   @ViewState var section: SectionID? = .home
+  @ViewState private var fileTarget: ProjectFile.Target?
+  @ViewState private var searchFocus = 0
+  @ViewState private var fileQuery = ""
+  func openFile(_ target: ProjectFile.Target) {
+    if case .context = target { model.contextTool = nil }
+    fileTarget = target
+    section = target.tab
+  }
   @AppStorage(AppInfo.automaticUpdatesKey) var automaticUpdates = true
   var body: some View {
     NavigationSplitView {
       WorkspaceSidebar(section: $section)
     } detail: {
       VStack(alignment: .leading, spacing: 0) {
-        if section == .team {
-          TeamView()
-        } else if model.home == nil || section == nil || section == .home {
-          HomeView(section: $section, open: choose)
+        let destination = section ?? .home
+        if model.home == nil, let prompt = destination.workspacePrompt {
+          WorkspaceStart(destination: destination, prompt: prompt, open: choose)
         } else {
           Group {
-            switch section ?? .home {
-            case .home, .team, .link: EmptyView()
-            case .harnesses: HarnessesView()
+            switch destination {
+            case .home, .link: HomeView(section: $section, open: choose)
+            case .team: TeamView()
+            case .harnesses:
+              if case .harness(let harness, let path) = fileTarget {
+                HarnessesView(harness: harness, path: path)
+              } else {
+                HarnessesView()
+              }
             case .library:
-              LibraryView(importSkill: { section = .harnesses }, projects: { section = .projects })
+              if case .library(let id, let archived) = fileTarget {
+                LibraryView(
+                  choice: id, archived: archived, importSkill: { section = .harnesses },
+                  projects: { section = .projects })
+              } else {
+                LibraryView(
+                  importSkill: { section = .harnesses }, projects: { section = .projects })
+              }
             case .projects: ProjectsView { section = .harnesses }
-            case .mcp: MCPView()
-            case .repo: RepoView(openClone: openClone)
+            case .search:
+              WorkspaceSearch(query: $fileQuery, focusRequest: searchFocus, open: openFile)
+            case .mcp:
+              if case .server(let path, let key) = fileTarget {
+                MCPView(initialServer: (path, key))
+              } else {
+                MCPView()
+              }
+            case .repo:
+              if case .git(let id) = fileTarget {
+                RepoView(openClone: openClone, selection: id)
+              } else {
+                RepoView(openClone: openClone)
+              }
             case .trash: TrashView()
-            case .context(let kind): ContextView(kind: kind).id(kind)
+            case .context(let kind):
+              if case .context(let targetKind, let id) = fileTarget, kind == targetKind {
+                ContextView(kind: kind, selection: id).id(kind)
+              } else {
+                ContextView(kind: kind).id(kind)
+              }
             }
           }.id(model.home)
         }
@@ -124,14 +180,19 @@ struct Workspace: View {
       // Any text can be selected and copied with ⌘C.
       .textSelection(.enabled)
       .navigationTitle(
-        section == .team
-          ? "Team Harnexit" : model.home == nil ? "Harnexit" : (section ?? .home).title
+        model.home == nil && (section ?? .home) == .home ? "Harnexit" : (section ?? .home).title
       )
       // The open folder, shown under the title on every page.
       .navigationSubtitle(
         model.home.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? ""
       )
       .toolbar {
+        Button {
+          section = .search
+          searchFocus += 1
+        } label: {
+          Label("Search workspace", systemImage: SectionID.search.icon)
+        }.help("Search workspace files (⇧⌘F)").keyboardShortcut("f", modifiers: [.command, .shift])
         Menu {
           if !model.repos.isEmpty {
             Section("Team repositories") {
@@ -185,6 +246,27 @@ struct Workspace: View {
           }.keyboardShortcut("r")
         }
       }.disabled(model.busy)
+    }
+    .onChange(of: section) { _, tab in if tab != fileTarget?.tab { fileTarget = nil } }
+    .onChange(of: model.home) { _, _ in
+      fileTarget = nil
+      fileQuery = ""
+
+    }
+    .alert(
+      "Trust this Git repository?",
+      isPresented: Binding(
+        get: { model.trustRequest != nil }, set: { if !$0 { model.trustRequest = nil } }),
+      presenting: model.trustRequest
+    ) { request in
+      Button("Cancel", role: .cancel) {}
+      Button("Open without Git Sync") { model.openWithoutGit(request) }
+      Button("Trust and open") { model.trust(request) }
+    } message: { request in
+      Text(
+        request.url.path
+          + "\n\nOnly open repositories from a trusted source. Git Sync reads local Git settings, updates local exclusions and automatically fetches remote changes using your Git sign-in. Trust lasts until you change workspaces or quit. Opening without Git Sync leaves Git settings untouched. Keep the local library out of source control."
+      )
     }
     .sheet(item: $model.review) { review in ReviewView(review: review).textSelection(.enabled) }
     .sheet(item: $model.editor) { editor in
@@ -380,11 +462,21 @@ struct TrashView: View {
               Text(summary(item)).scaledFont(.caption).foregroundStyle(Palette.detail)
             }
             Spacer()
-            ActionRow {
-              Button("Restore") { model.restoreFromTrash(item.id) }
-                .help("Put this skill back in your library.")
-              Button("Delete permanently…") { deleting = item }
-            }
+            Menu {
+              Button {
+                model.restoreFromTrash(item.id)
+              } label: {
+                Label("Restore", systemImage: "arrow.uturn.backward")
+              }
+              .help("Put this skill back in your library.")
+              Button(role: .destructive) {
+                deleting = item
+              } label: {
+                Label("Delete permanently…", systemImage: "trash")
+              }
+            } label: {
+              Label("Manage", systemImage: "slider.horizontal.3").dropdownLabel()
+            }.accessibilityLabel("Manage " + item.asset.name)
           }.padding(.vertical, display.density.rowPadding).groupedRow()
         }.listStyle(.plain).scrollContentBackground(.hidden)
       }

@@ -4,7 +4,7 @@ The 0.3 candidate is distributed as source. The old v0.2.0 archive used an ad-ho
 
 ## Local and source builds
 
-Run `./scripts/test-macos`, `./scripts/test-container`, `./scripts/build-macos`, then `python3 scripts/check-cli "build/Harnexit.app/Contents/Helpers/harnexit"` (Python 3.11+). Record the version in the CLI, Info.plist and changelog. Prerelease suffixes belong in the CLI version and source tag. Set `HARNEXIT_BUILD_NUMBER` to an increasing integer for distribution.
+Run `./scripts/test-macos`, `./scripts/test-container`, `./scripts/build-macos`, then `python3 scripts/check-cli "build/Harnexit.app/Contents/Helpers/harnexit"` (Python 3.11+). Set the version in macos/Sources/SkillInventory/Version.swift and record the release in the changelog. The build derives the numeric bundle version and full prerelease label from the CLI. Set `HARNEXIT_BUILD_NUMBER` to an increasing integer for distribution.
 
 The source-tag workflow verifies the packaged CLI version against the tag. Repository maintainers should require both Verify jobs before merging. A local signature supports testing on the build Mac.
 

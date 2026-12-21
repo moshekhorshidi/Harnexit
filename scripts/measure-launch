@@ -1,0 +1,196 @@
+#!/bin/sh
+# Measures Harnexit's launch: time from launch to its first window, then idle CPU
+# and memory with the empty window open. Opens the app in the background a few
+# times and quits only the copies it opened. Automatic update checks are turned
+# off for these launches, so nothing goes over the network.
+#
+#   scripts/measure-launch [--app PATH] [--runs N] [--report results.jsonl]
+#
+# The first launch after a build is reported apart from the warm launches that
+# follow. A truly cold launch needs a restart or `sudo purge` first.
+set -eu
+cd "$(dirname "$0")/.."
+app=build/Harnexit.app
+runs=5
+report=""
+usage() {
+    cat <<'USAGE'
+Usage: scripts/measure-launch [--app PATH] [--runs N] [--report FILE]
+
+Launches the app in the background a few times and reports the time to its first
+window, then idle CPU and memory with the empty window open. Quits only the
+copies it opened.
+
+  --app PATH     App to launch (default build/Harnexit.app)
+  --runs N       Launches to time (default 5)
+  --report FILE  Also append the results to this JSON lines file
+USAGE
+}
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -h|--help) usage; exit 0 ;;
+        --app) app=$2; shift 2 ;;
+        --runs) runs=$2; shift 2 ;;
+        --report) report=$2; shift 2 ;;
+        *) echo "Unknown option $1" >&2; exit 2 ;;
+    esac
+done
+[ -d "$app" ] || { echo "No app at $app. Build it with scripts/build-macos." >&2; exit 1; }
+
+probe_dir=build/performance
+mkdir -p "$probe_dir"
+source="$probe_dir/launch-probe.swift"
+cat > "$source.new" <<'SWIFT'
+import AppKit
+import Darwin
+
+let arguments = CommandLine.arguments
+let app = URL(fileURLWithPath: arguments[1])
+let runs = Int(arguments[2]) ?? 5
+let report = arguments.count > 3 ? arguments[3] : ""
+
+func now() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e6 }
+
+func hasWindow(_ pid: pid_t) -> Bool {
+  let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+  let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+  return list.contains {
+    ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0
+  }
+}
+
+/// CPU seconds used by `pid`, from ps, which reports the same unit on every Mac.
+func cpuSeconds(_ pid: pid_t) -> Double {
+  let ps = Process()
+  ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+  ps.arguments = ["-o", "time=", "-p", String(pid)]
+  let pipe = Pipe()
+  ps.standardOutput = pipe
+  try? ps.run()
+  ps.waitUntilExit()
+  let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+  return text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":")
+    .reduce(0.0) { $0 * 60 + (Double($1) ?? 0) }
+}
+
+func footprintMB(_ pid: pid_t) -> Double {
+  var info = rusage_info_v4()
+  let result = withUnsafeMutablePointer(to: &info) {
+    $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+      proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
+    }
+  }
+  return result == 0 ? Double(info.ri_phys_footprint) / 1_048_576 : -1
+}
+
+func record(_ metric: String, _ values: [Double], unit: String, target: Double?, note: String) {
+  let sorted = values.sorted()
+  let median = sorted[sorted.count / 2]
+  let p95 = sorted[min(sorted.count - 1, Int((0.95 * Double(sorted.count)).rounded(.up)) - 1)]
+  let check = values.count > 1 ? p95 : median
+  var row: [String: Any] = [
+    "metric": metric, "area": "Launch", "unit": unit, "note": note,
+    "timestamp": ISO8601DateFormatter().string(from: Date()),
+  ]
+  if values.count > 1 {
+    row["median"] = (median * 100).rounded() / 100
+    row["p95"] = (p95 * 100).rounded() / 100
+    row["samples"] = values.count
+  } else {
+    row["value"] = (median * 100).rounded() / 100
+  }
+  if let target {
+    row["target"] = target
+    row["comparison"] = "<="
+    row["statistic"] = values.count > 1 ? "p95" : "value"
+    row["status"] = check <= target ? "pass" : "fail"
+  } else {
+    row["status"] = "info"
+  }
+  print("PERF | \(row["status"]!) | Launch | \(metric) | median=\(median) p95=\(p95) \(unit) | \(note)")
+  guard !report.isEmpty,
+    let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]),
+    let handle = FileHandle(forWritingAtPath: report)
+      ?? (FileManager.default.createFile(atPath: report, contents: nil)
+        ? FileHandle(forWritingAtPath: report) : nil)
+  else { return }
+  handle.seekToEndOfFile()
+  handle.write(data + Data("\n".utf8))
+  handle.closeFile()
+}
+
+func launch() -> (NSRunningApplication, Double)? {
+  let configuration = NSWorkspace.OpenConfiguration()
+  configuration.activates = false
+  configuration.createsNewApplicationInstance = true
+  configuration.addsToRecentItems = false
+  // Argument-domain settings apply to this launch only and are never saved.
+  configuration.arguments = ["-updates.automatic", "NO", "-ApplePersistenceIgnoreState", "YES"]
+  let done = DispatchSemaphore(value: 0)
+  nonisolated(unsafe) var opened: NSRunningApplication?
+  let start = now()
+  NSWorkspace.shared.openApplication(at: app, configuration: configuration) { running, error in
+    if let error { FileHandle.standardError.write(Data("Launch failed: \(error)\n".utf8)) }
+    opened = running
+    done.signal()
+  }
+  guard done.wait(timeout: .now() + 30) == .success, let opened else { return nil }
+  while !hasWindow(opened.processIdentifier) {
+    if now() - start > 30_000 || opened.isTerminated { return nil }
+    usleep(2_000)
+  }
+  return (opened, now() - start)
+}
+
+func quit(_ running: NSRunningApplication) {
+  running.terminate()
+  for _ in 0..<100 where !running.isTerminated { usleep(50_000) }
+  if !running.isTerminated { running.forceTerminate() }
+}
+
+var times: [Double] = []
+var idle: [Double] = []
+var memory: [Double] = []
+for round in 0..<runs {
+  guard let (running, ms) = launch() else {
+    FileHandle.standardError.write(Data("The app didn't show a window within 30 seconds.\n".utf8))
+    exit(1)
+  }
+  times.append(ms)
+  if round == 0 || round == runs - 1 {
+    // Let launch work settle, then measure ten idle seconds.
+    sleep(3)
+    let pid = running.processIdentifier
+    let before = cpuSeconds(pid)
+    sleep(10)
+    idle.append((cpuSeconds(pid) - before) / 10 * 100)
+    memory.append(footprintMB(pid))
+  }
+  quit(running)
+  sleep(1)
+}
+record(
+  "First launch after build", [times[0]], unit: "ms", target: 2_000,
+  note: "Launch to first window, empty workspace; file cache may already be warm")
+if times.count > 1 {
+  record(
+    "Warm launch", Array(times.dropFirst()), unit: "ms", target: 1_000,
+    note: "Launch to first window, empty workspace")
+}
+record(
+  "Idle CPU after launch", idle, unit: "%", target: 1,
+  note: "10 s with the empty window open, in the background")
+record(
+  "Memory after launch", memory, unit: "MB", target: 150,
+  note: "Physical footprint with the empty window open")
+SWIFT
+
+# Compile again only when the probe's source changed.
+binary="$probe_dir/launch-probe"
+if cmp -s "$source.new" "$source" && [ -x "$binary" ]; then
+    rm "$source.new"
+else
+    mv "$source.new" "$source"
+    swiftc -O -swift-version 5 "$source" -o "$binary"
+fi
+"$binary" "$(cd "$(dirname "$app")" && pwd)/$(basename "$app")" "$runs" "$report"

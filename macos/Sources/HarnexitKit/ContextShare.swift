@@ -8,7 +8,7 @@ import Yams
 /// into another's, after a review. Formats are converted field by field and
 /// every field that can't carry over is named in the review.
 public enum ContextShare {
-  public struct Target: Identifiable, Hashable {
+  public struct Target: Identifiable, Hashable, Sendable {
     public let path: String
     public let readers: [Harness]
     public var id: String { path }
@@ -17,8 +17,9 @@ public enum ContextShare {
     }
   }
 
-  public struct Plan: Identifiable {
+  public struct Plan: Identifiable, Sendable {
     public let id = UUID()
+    public let source: String
     public let item: ContextItem
     public let target: Target
     public let text: String
@@ -47,6 +48,7 @@ public enum ContextShare {
   public static func targets(for item: ContextItem, userScope: Bool) -> [Target] {
     guard sharable(item.kind), !item.linked, item.section == nil,
       item.path.hasSuffix(".md") || item.path.hasSuffix(".mdc")
+        || (item.kind == .subagents && item.path.hasSuffix(".toml"))
     else { return [] }
     let name = item.name.split(separator: "/").last.map(String.init) ?? item.name
     return destinations(kind: item.kind, name: name, userScope: userScope).filter {
@@ -106,11 +108,13 @@ public enum ContextShare {
   }
 
   public static func plan(home: URL, item: ContextItem, target: Target) throws -> Plan {
-    let source = try contextPreview(home: home, item: item)
+    guard !item.linked, item.section == nil, let source = try read(home: home, path: item.path)
+    else { throw HubError("The original file is unavailable.") }
     let (text, notes) = try convert(source, kind: item.kind, from: item.path, to: target)
     let root = try Directory(home: home)
     let before = try current(root, target.path)
-    return Plan(item: item, target: target, text: text, before: before, notes: notes)
+    return Plan(
+      source: source, item: item, target: target, text: text, before: before, notes: notes)
   }
 
   /// Writes the reviewed text. A replaced file is kept in the vault first, and
@@ -182,7 +186,7 @@ public enum ContextShare {
       try folder.writeNew(copy, Data(before.utf8))
       try folder.flush()
       kept =
-        (try root.info(".harness-hub") != nil ? ".harness-hub" : ".harnexit") + "/replaced/" + copy
+        (try Library.vaultName(in: root)) + "/replaced/" + copy
     }
     // Keep the mode of a replaced file. New files get the usual 644, so the
     // copy is readable like any other file in a repository.
@@ -219,7 +223,15 @@ public enum ContextShare {
   }
 
   private static func current(_ root: Directory, _ path: String) throws -> String? {
-    var parts = path.split(separator: "/").map(String.init)
+    guard let data = try fileData(root, path, limit: 4_194_304) else { return nil }
+    guard !data.contains(0), let text = String(data: data, encoding: .utf8) else {
+      throw HubError("\(path) isn't UTF-8 text.")
+    }
+    return text
+  }
+
+  static func fileData(_ root: Directory, _ path: String, limit: Int) throws -> Data? {
+    var parts = try checked(path).split(separator: "/").map(String.init)
     let name = parts.removeLast()
     var dir = root
     for part in parts {
@@ -233,11 +245,10 @@ public enum ContextShare {
     guard info.st_mode & S_IFMT == S_IFREG else {
       throw HubError("\(path) is a link or special file. Harnexit doesn't replace it.")
     }
-    let data = try dir.readFile(name, limit: 4_194_304).0
-    guard !data.contains(0), let text = String(data: data, encoding: .utf8) else {
-      throw HubError("\(path) isn't UTF-8 text.")
+    guard info.st_size <= limit else {
+      throw HubError("\(path) exceeds the \(limit / 1_048_576) MiB inspection limit.")
     }
-    return text
+    return try dir.readFile(name, limit: limit).0
   }
 
   // MARK: Conversion
@@ -298,6 +309,14 @@ public enum ContextShare {
       return (source, notes)
 
     case .subagents:
+      if from.hasSuffix(".toml") {
+        let info = try Templates.inspect(source, path: from)
+        guard !info.body.isEmpty else { throw HubError("Missing developer instructions.") }
+        let header = info.fields.filter { $0.key != "developer_instructions" }.map {
+          ($0.key, $0.value as Any)
+        }
+        return try convert(join(header, info.body), kind: kind, from: "agent.md", to: target)
+      }
       let (fields, body) = try split(source)
       let name =
         fields["name"] as? String
@@ -305,8 +324,11 @@ public enum ContextShare {
       guard let description = fields["description"] as? String, !description.isEmpty else {
         throw HubError("A subagent needs a description to be shared. Add one to its header first.")
       }
-      let limits = ["tools", "disallowedTools", "permissionMode", "readonly", "permissions"]
-        .filter { fields[$0] != nil }
+      let limits = [
+        "tools", "disallowedTools", "permissionMode", "readonly", "permissions", "permission",
+        "sandbox_mode",
+      ]
+      .filter { fields[$0] != nil }
       if !limits.isEmpty {
         notes.append(
           "The original limits what this agent may do (" + limits.joined(separator: ", ")

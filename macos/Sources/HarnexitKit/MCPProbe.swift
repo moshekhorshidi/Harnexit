@@ -1,4 +1,5 @@
 import Foundation
+import SkillInventory
 
 /// What a connection test found out about an MCP server.
 public struct MCPConnectionReport: Equatable, Sendable {
@@ -50,7 +51,7 @@ public struct MCPConnectionReport: Equatable, Sendable {
 /// Tests an MCP server over the Streamable HTTP transport: it sends
 /// `initialize`, lists tools when the server offers them, then ends the session.
 /// It sends no credentials and refuses redirects away from HTTPS.
-public struct MCPProbe {
+public struct MCPProbe: Sendable {
   public static let protocolVersion = "2025-06-18"
   static let byteLimit = 1_048_576
   let configuration: URLSessionConfiguration
@@ -80,6 +81,7 @@ public struct MCPProbe {
       }
       let first = await group.next() ?? nil
       group.cancelAll()
+      if Task.isCancelled { return Self.failure("The test was cancelled.") }
       return first
         ?? Self.failure("The server didn't finish answering within \(Int(limit)) seconds.")
     }
@@ -112,7 +114,7 @@ public struct MCPProbe {
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
         "params": [
           "protocolVersion": Self.protocolVersion, "capabilities": [String: Any](),
-          "clientInfo": ["name": "Harnexit", "version": "0.3.0"],
+          "clientInfo": ["name": "Harnexit", "version": HarnexitVersion.current],
         ],
       ]
       let (http, reply) = try await exchange(session, url, initialize, headers: [:], replyID: 1)
@@ -177,6 +179,8 @@ public struct MCPProbe {
       {
         report.tools = tools.compactMap { $0["name"] as? String }
         report.moreTools = page["nextCursor"] != nil
+      } else if (result["capabilities"] as? [String: Any])?["tools"] != nil {
+        report.message += " The tool list was unavailable, invalid or larger than 4 MiB."
       }
       if let id = headers["Mcp-Session-Id"] {
         // Ending the session is optional for the server, so the answer is ignored.
@@ -197,7 +201,7 @@ public struct MCPProbe {
   }
 
   /// Sends one JSON-RPC message. With `replyID`, reads a JSON or event-stream
-  /// answer of at most `byteLimit` bytes and returns the matching response.
+  /// bounded answer (1 MiB for initialization, 4 MiB for tools) and returns the matching response.
   private func exchange(
     _ session: URLSession, _ url: URL, _ message: [String: Any], headers: [String: String],
     replyID: Int?
@@ -218,7 +222,7 @@ public struct MCPProbe {
       var pending = ""
       for try await line in bytes.lines {
         read += line.utf8.count + 1
-        guard read <= Self.byteLimit else { break }
+        guard read <= (replyID == 2 ? 4 : 1) * Self.byteLimit else { break }
         if line.hasPrefix("data:") {
           pending += line.dropFirst(5).trimmingCharacters(in: .whitespaces)
           guard let parsed = Self.parse(Data(pending.utf8)) else { continue }
@@ -233,7 +237,7 @@ public struct MCPProbe {
     var data = Data()
     for try await byte in bytes {
       data.append(byte)
-      guard data.count <= Self.byteLimit else { return (http, nil) }
+      guard data.count <= (replyID == 2 ? 4 : 1) * Self.byteLimit else { return (http, nil) }
     }
     return (http, Self.parse(data).flatMap { Self.response($0, id: replyID) })
   }

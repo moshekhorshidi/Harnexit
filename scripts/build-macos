@@ -13,10 +13,15 @@ install -m 755 "$swift_bin/HarnexitDesktop" "$app/Contents/MacOS/Harnexit"
 install -m 755 "$swift_bin/harnexit" "$app/Contents/Helpers/harnexit"
 # Icon/AppIcon.svg is the source of the artwork; the .icns holds every size.
 cp macos/Icon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+cp docs/Guide.html "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/LICENSE"
 cp macos/.build/checkouts/Yams/LICENSE "$app/Contents/Resources/Yams-LICENSE"
 cp macos/PrivacyInfo.xcprivacy "$app/Contents/Resources/"
 cp macos/Info.plist "$app/Contents/Info.plist"
+version=$("$app/Contents/Helpers/harnexit" --version | awk '{print $2}')
+marketing=${version%%-*}
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $marketing" "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :HarnexitVersion string $version" "$app/Contents/Info.plist"
 build_number=${HARNEXIT_BUILD_NUMBER:-${HARNESS_BUILD_NUMBER:-}}
 if [ -z "$build_number" ]; then
     if [ -e .git ]; then build_number=$(git rev-list --count HEAD); else build_number=1; fi

@@ -1,10 +1,21 @@
 # Changelog
 
-## 0.3.0-alpha.1 (source candidate)
+## 0.3.1 (local release build)
 
+- MCP server names and new context filenames accept spaces and use hyphens between words. The MCP form previews the saved key and detects duplicates regardless of case.
+- Find servers directly in MCP. Workspace and tab searches tolerate differences in case, spaces, hyphens, periods and underscores. Workspace Search caches its index, cancels stale queries and loads results in batches.
+- The file editor highlights common Markdown and configuration syntax and shades unsaved line edits. Files over 256 KiB use plain editing.
+- New library folders ignore their own contents in Git even when Git Sync is off. Sharing detects short password assignments and blocks Git LFS pointers.
+- Raised skill discovery capacity, reduced Git review work, shortened the fetch deadline and increased the MCP tool list response limit to 4 MiB.
+
+
+- Added a repository trust prompt and **Open without Git Sync**. The workspace stays available if Git cannot connect. Git Sync names unsafe local or worktree settings and disables hooks and file monitors.
+- Added checks for likely credentials in selected files and outgoing history, with file and line diagnostics. Batched inspection supports larger histories, recognized image formats and text up to 32 MiB per object.
+- Replaced background Git pipe readers with private temporary streams to avoid stalls under load.
+- Added workspace search, guided specialist creation, editable templates and an offline guide.
 - Added Compact and Wide editors for library skills, context files, team files and projects. Editors keep drafts open on errors and ask before discarding changes.
 - Added library search and creation of instructions, rules, commands and subagents. Context saves now detect byte-level conflicts and retain separate backups for rapid edits.
-- Added **Team repo**, for agent context kept in a team's Git repository. Open a clone, or clone one from an https:// or SSH address into `~/Developer`, and switch between team repositories from the toolbar. It lists every agent file with its state (changed here, new, shared, personal), shows the agent files the team changed since your last pull, and shows each change as a diff. **Share with team…** commits only the files you choose, on a new `harnexit/` branch, pushes it with your own Git sign-in and opens the pull request page on GitHub, GitLab or Bitbucket. It warns when a change touches hooks, permissions, MCP servers or scripts. **Pull** only fast-forwards and stops without touching your edits.
+- Added **Harnexit Git Sync**, for agent context kept in a team's Git repository. Open a clone, or clone one from an https:// or SSH address into `~/Developer`, and switch between team repositories from the toolbar. It lists every agent file with its state (changed here, new, shared, personal), shows the agent files the team changed since your last pull, and shows each change as a diff. **Share with team…** commits only the files you choose, on a new `harnexit/` branch, pushes it with your own Git sign-in and opens the pull request page on GitHub, GitLab or Bitbucket. It warns when a change touches hooks, permissions, MCP servers or scripts. **Pull** only fast-forwards and stops without touching your edits.
 - Added **Edit** for context files: instructions, rules, subagents, commands, settings and MCP files. Harnexit checks JSON, JSONC, TOML and Markdown headers before saving, refuses to save if the file changed since you opened it, and keeps the previous version in the vault.
 - Added **Context**: instructions, subagents, hooks, rules, commands, plugins, memory, permissions, and skill scripts, assets and references for every supported tool, with readers, token estimates, previews and a tool filter. `harnexit context [--json] <folder>` prints the same inventory on macOS and Linux.
 - Added **Copy to…** for instructions, subagents, commands and rules. It converts the format for the destination tool, names the fields it can't carry over, and refuses to write if the destination changed after the review. Replaced files are kept in the vault.

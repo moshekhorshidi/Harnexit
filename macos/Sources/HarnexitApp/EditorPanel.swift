@@ -59,7 +59,6 @@ struct EditorPanel<Content: View>: View {
 
 struct DocumentEditor: View {
   @Environment(\.display) private var display
-  @FocusState private var focused: Bool
   @ViewState private var text: String
   let title: String
   let subtitle: String
@@ -87,16 +86,11 @@ struct DocumentEditor: View {
     EditorPanel(
       title: title, subtitle: subtitle, note: note, action: action,
       dirty: !text.utf8.elementsEqual(original.utf8), cancel: cancel,
-      save: { save(text) }
-    ) {
-      TextEditor(text: $text).font(display.editorFont)
-        .accessibilityLabel(title).focused($focused).autocorrectionDisabled()
-        .scrollContentBackground(.hidden).padding(8)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8))
-    }
-    .onAppear {
-      focused = true
-    }
+      save: { save(text) },
+      content: {
+        CodeEditor(text: $text, original: original, title: title).padding(8)
+          .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8))
+      })
   }
 }
 
