@@ -16,7 +16,7 @@ case ${1:-} in
         ;;
     *) printf 'Usage: %s [--unsigned]\n' "$0" >&2; exit 2 ;;
 esac
-./scripts/build-macos
+HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos
 stage=$(mktemp -d "$PWD/build/.distribution.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Harnexit.app"

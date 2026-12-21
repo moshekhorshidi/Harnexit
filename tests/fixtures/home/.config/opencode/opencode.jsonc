@@ -1,0 +1,4 @@
+{
+  // Comments and trailing commas are allowed in this file.
+  "permissions": [{ "action": "shell", "resource": "git push *", "effect": "ask" }],
+}

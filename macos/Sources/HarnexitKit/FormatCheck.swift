@@ -1,0 +1,246 @@
+import Foundation
+import SkillInventory
+
+extension ContextShare {
+  /// Refuses text its tool couldn't load: JSON and JSONC that don't parse,
+  /// TOML with an unclosed string or a line that isn't a table or a key, and
+  /// Markdown whose YAML header doesn't parse.
+  public static func validate(path: String, text: String) throws {
+    let name = String(path.split(separator: "/").last ?? "")
+    if name.hasSuffix(".json") || name.hasSuffix(".jsonc") {
+      // OpenCode reads comments in opencode.json as well as opencode.jsonc.
+      let comments = name.hasSuffix(".jsonc") || name.hasPrefix("opencode")
+      let clean = comments ? withoutJSONComments(text) : text
+      do {
+        let value = try JSONSerialization.jsonObject(with: Data(clean.utf8))
+        guard value is [String: Any] else {
+          throw HubError("\(name) must hold a JSON object, between { and }.")
+        }
+      } catch let error as HubError {
+        throw error
+      } catch {
+        let detail = (error as NSError).userInfo["NSDebugDescription"] as? String
+        throw HubError(
+          "\(name) isn't valid JSON" + (detail.map { ": " + $0 } ?? ".")
+            + (comments ? "" : " Comments aren't allowed in this file."))
+      }
+    } else if name.hasSuffix(".toml") {
+      var check = TOMLCheck(text)
+      try check.run(name)
+    } else if name.hasSuffix(".md") || name.hasSuffix(".mdc") {
+      _ = try split(text)
+    }
+  }
+}
+
+/// A structural TOML check with line numbers. It accepts what TOML allows
+/// and doesn't evaluate values beyond their shape.
+struct TOMLCheck {
+  private let text: [Character]
+  private var index = 0
+  private var line = 1
+
+  init(_ text: String) { self.text = Array(text) }
+
+  private var current: Character? { index < text.count ? text[index] : nil }
+  private func peek(_ offset: Int = 0) -> Character? {
+    index + offset < text.count ? text[index + offset] : nil
+  }
+  private mutating func advance() {
+    if current == "\n" { line += 1 }
+    index += 1
+  }
+  private func fail(_ name: String, _ message: String) -> HubError {
+    HubError("Line \(line) of \(name): \(message)")
+  }
+  private mutating func spaces() {
+    while current == " " || current == "\t" || current == "\r" { advance() }
+  }
+  /// Spaces, newlines and comments, as allowed inside arrays.
+  private mutating func gaps() {
+    while let character = current {
+      if character == "#" {
+        while current != nil && current != "\n" { advance() }
+      } else if character.isWhitespace {
+        advance()
+      } else {
+        return
+      }
+    }
+  }
+  private mutating func endOfLine(_ name: String) throws {
+    spaces()
+    if current == "#" { while current != nil && current != "\n" { advance() } }
+    guard current == nil || current == "\n" else {
+      throw fail(name, "unexpected text after the value.")
+    }
+  }
+
+  mutating func run(_ name: String) throws {
+    while current != nil {
+      spaces()
+      guard let character = current else { break }
+      if character == "\n" {
+        advance()
+        continue
+      }
+      if character == "#" {
+        try endOfLine(name)
+        continue
+      }
+      if character == "[" {
+        advance()
+        let array = current == "["
+        if array { advance() }
+        spaces()
+        try key(name)
+        spaces()
+        guard current == "]" else { throw fail(name, "close the table name with ].") }
+        advance()
+        if array {
+          guard current == "]" else { throw fail(name, "close the table name with ]].") }
+          advance()
+        }
+        try endOfLine(name)
+        continue
+      }
+      try key(name)
+      spaces()
+      guard current == "=" else { throw fail(name, "put = between the key and its value.") }
+      advance()
+      spaces()
+      try value(name)
+      try endOfLine(name)
+    }
+  }
+
+  /// A bare, quoted or dotted key.
+  private mutating func key(_ name: String) throws {
+    repeat {
+      spaces()
+      if current == "\"" || current == "'" {
+        try string(name, multiline: false)
+      } else {
+        let start = index
+        while let character = current,
+          character.isLetter || character.isNumber || character == "_" || character == "-"
+        {
+          advance()
+        }
+        guard index > start else { throw fail(name, "expected a key name.") }
+      }
+      spaces()
+      guard current == "." else { return }
+      advance()
+    } while true
+  }
+
+  private mutating func value(_ name: String) throws {
+    guard let character = current else { throw fail(name, "a value is missing.") }
+    switch character {
+    case "\"", "'":
+      try string(name, multiline: peek(1) == character && peek(2) == character)
+    case "[":
+      let opening = line
+      advance()
+      gaps()
+      while current != "]" {
+        guard current != nil else {
+          line = opening
+          throw fail(name, "this list is never closed with ].")
+        }
+        try value(name)
+        gaps()
+        if current == nil {
+          line = opening
+          throw fail(name, "this list is never closed with ].")
+        }
+        if current == "," {
+          advance()
+          gaps()
+        } else if current != "]" {
+          throw fail(name, "separate list items with commas.")
+        }
+      }
+      advance()
+    case "{":
+      advance()
+      spaces()
+      while current != "}" {
+        guard current != nil, current != "\n" else {
+          throw fail(name, "close the inline table with } on the same line.")
+        }
+        try key(name)
+        spaces()
+        guard current == "=" else { throw fail(name, "put = between the key and its value.") }
+        advance()
+        spaces()
+        try value(name)
+        spaces()
+        if current == "," {
+          advance()
+          spaces()
+        } else if current != "}" {
+          throw fail(name, "separate inline table entries with commas.")
+        }
+      }
+      advance()
+    default:
+      // Numbers, booleans, dates and times.
+      let start = index
+      while let next = current,
+        next.isLetter || next.isNumber || "+-_.:".contains(next)
+          || (next == " " && peek(1)?.isNumber == true && text[start..<index].contains("-"))
+      {
+        advance()
+      }
+      let token = String(text[start..<index])
+      guard !token.isEmpty else { throw fail(name, "a value is missing or isn't quoted.") }
+      let words = ["true", "false", "inf", "+inf", "-inf", "nan", "+nan", "-nan"]
+      guard
+        words.contains(token) || token.first.map({ $0.isNumber || $0 == "+" || $0 == "-" }) == true
+      else {
+        throw fail(name, "\(token) needs quotes, like \"\(token)\".")
+      }
+    }
+  }
+
+  private mutating func string(_ name: String, multiline: Bool) throws {
+    guard let quote = current else { return }
+    let opening = line
+    if multiline {
+      advance()
+      advance()
+      advance()
+      while current != nil {
+        if quote == "\"" && current == "\\" {
+          advance()
+          advance()
+          continue
+        }
+        if current == quote && peek(1) == quote && peek(2) == quote {
+          advance()
+          advance()
+          advance()
+          // Up to two more quotes may belong to the string.
+          while current == quote { advance() }
+          return
+        }
+        advance()
+      }
+      line = opening
+      throw fail(name, "this multi-line string is never closed.")
+    }
+    advance()
+    while let character = current, character != "\n" {
+      if quote == "\"" && character == "\\" {
+        advance()
+        advance()
+        continue
+      }
+      advance()
+      if character == quote { return }
+    }
+    throw fail(name, "close the string with \(quote) on the same line.")
+  }
+}

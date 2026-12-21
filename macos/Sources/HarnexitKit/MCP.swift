@@ -2,48 +2,73 @@ import Darwin
 import Foundation
 import SkillInventory
 
-/// Harnesses whose project MCP configuration Harnexit can write.
-///
-/// Antigravity and OpenCode are left out until their formats settle: Antigravity
-/// stores MCP servers in its own profiles rather than Gemini CLI's settings.json,
-/// and OpenCode V2 moved servers under `mcp.servers`.
 public enum MCPTarget: String, CaseIterable, Identifiable {
   case claude = "Claude Code"
   case cursor = "Cursor"
   case codex = "Codex"
+  case pi = "Pi"
+  case opencode = "OpenCode"
+  case copilot = "GitHub Copilot"
+  case antigravity = "Antigravity"
+  case antigravityCLI = "Antigravity CLI"
+  public var readers: String {
+    Self.allCases.filter { $0.configurationPath == configurationPath }.map(\.rawValue).joined(
+      separator: ", ")
+  }
   public var id: Self { self }
+  public var configurationPath: String {
+    switch self {
+    case .antigravity, .antigravityCLI: return ".agents/mcp_config.json"
+    case .pi: return ".pi/mcp.json"
+    case .opencode: return "opencode.json"
+    case .claude, .copilot: return ".mcp.json"
+    case .cursor: return ".cursor/mcp.json"
+    case .codex: return ".codex/config.toml"
+    }
+  }
 }
 
 public struct MCPConfig {
   public let text: String
   public let relativePath: String
+
+  /// An HTTPS endpoint without credentials, query or fragment, or nil.
+  public static func endpointComponents(_ endpoint: String) -> URLComponents? {
+    guard let url = URLComponents(string: endpoint), url.scheme == "https",
+      !(url.host ?? "").isEmpty, url.user == nil, url.password == nil, url.query == nil,
+      url.fragment == nil, !endpoint.contains(where: { $0.isWhitespace || $0.isNewline })
+    else { return nil }
+    return url
+  }
+
   public init(target: MCPTarget, name: String, endpoint: String) throws {
     guard !name.isEmpty, name.count <= 64,
       name.utf8.allSatisfy({
         (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45
           || $0 == 95
       }),
-      let url = URLComponents(string: endpoint), url.scheme == "https", !(url.host ?? "").isEmpty,
-      url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
-      !endpoint.contains(where: { $0.isWhitespace || $0.isNewline })
+      let url = Self.endpointComponents(endpoint)
     else {
       throw HubError(
         "Enter a server name using letters, digits, hyphens or underscores and a credential-free HTTPS endpoint."
       )
     }
+    relativePath = target.configurationPath
     switch target {
     case .codex:
-      relativePath = ".codex/config.toml"
       guard let normalized = url.url?.absoluteString, !normalized.contains("\\"),
         !normalized.contains("\"")
       else { throw HubError("Invalid endpoint.") }
       text = "[mcp_servers.\(name)]\nurl = \"\(normalized)\"\n"
-    case .claude, .cursor:
-      relativePath = target == .claude ? ".mcp.json" : ".cursor/mcp.json"
+    default:
       var server = ["url": endpoint]
-      if target == .claude { server["type"] = "http" }
+      if target == .opencode { server["type"] = "remote" }
+      if target == .claude || target == .copilot { server["type"] = "http" }
+      if target == .antigravity || target == .antigravityCLI { server = ["serverUrl": endpoint] }
+      let object: [String: Any] =
+        target == .opencode ? ["mcp": ["servers": [name: server]]] : ["mcpServers": [name: server]]
       let json = try JSONSerialization.data(
-        withJSONObject: ["mcpServers": [name: server]],
+        withJSONObject: object,
         options: [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes])
       text = String(decoding: json, as: UTF8.self) + "\n"
     }
@@ -64,5 +89,166 @@ public struct MCPConfig {
       return
     }
     try parent.flush()
+  }
+}
+
+public struct ServerFile: Identifiable {
+  public let target: MCPTarget
+  public let id: String
+  public let original: String
+  public var entries: [String: String] = [:]
+  public var manual = false
+  public var readers: String {
+    id == ".github/mcp.json" ? MCPTarget.copilot.rawValue : target.readers
+  }
+  public static func discover(_ home: URL) -> [Self] {
+    var paths = Dictionary(
+      MCPTarget.allCases.map { ($0.configurationPath, $0) }, uniquingKeysWith: { a, _ in a })
+    paths["opencode.jsonc"] = .opencode
+    paths[".github/mcp.json"] = .copilot
+    return paths.keys.sorted().compactMap { path in
+      guard let text = try? ContextShare.read(home: home, path: path) else { return nil }
+      return Self(target: paths[path]!, path: path, text: text)
+    }
+  }
+  typealias Object = [String: Any]
+  var keys: [String] { target == .opencode ? ["mcp", "servers"] : ["mcpServers"] }
+  var endpointKey: String {
+    target == .antigravity || target == .antigravityCLI ? "serverUrl" : "url"
+  }
+  static func object(_ text: String) throws -> Object {
+    guard let obj = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? Object else {
+      throw HubError("Expected a configuration object.")
+    }
+    return obj
+  }
+  public init(target: MCPTarget, path: String, text: String) {
+    self.target = target
+    id = path
+    original = text
+    do {
+      try ContextShare.validate(path: path, text: text)
+      if target == .codex {
+        var current: String?
+        for line in text.components(separatedBy: "\n") {
+          let row = line.trimmingCharacters(in: .whitespaces)
+          if row.hasPrefix("[") {
+            current = nil
+            if row.hasPrefix("[mcp_servers."), row.hasSuffix("]") {
+              let name = String(row.dropFirst(13).dropLast())
+              current = name
+              entries[name] = ""
+            }
+          } else if let current, row.hasPrefix("url"), let eq = row.firstIndex(of: "="),
+            row[..<eq].trimmingCharacters(in: .whitespaces) == "url",
+            let url = try? JSONDecoder().decode(
+              String.self, from: Data(row[row.index(after: eq)...].utf8)),
+            MCPConfig.endpointComponents(url) != nil
+          {
+            entries[current] = url
+          }
+        }
+        return
+      }
+      let cleaned = target == .opencode ? withoutJSONComments(text) : text
+      if target == .opencode && (try? Self.object(text)) == nil { manual = true }
+      var object = try Self.object(cleaned)
+      for key in keys {
+        guard let child = object[key] else {
+          if key == "servers" && !object.isEmpty { manual = true }
+          return
+        }
+        guard let map = child as? Object else {
+          manual = true
+          return
+        }
+        object = map
+      }
+      for (name, value) in object {
+        let server = value as? Object
+        let url = server?[endpointKey] as? String ?? ""
+        entries[name] =
+          MCPConfig.endpointComponents(url) != nil && server?["command"] == nil ? url : ""
+      }
+    } catch { manual = true }
+  }
+  public func changing(_ name: String, to endpoint: String?) throws -> String {
+    let fallback = HubError("Use the file editor to preserve this configuration.")
+    guard !manual else { throw fallback }
+    let config = try MCPConfig(
+      target: target, name: name, endpoint: endpoint ?? "https://example.org")
+    if target == .codex {
+      guard !original.contains("\"\"\""), !original.contains("'''"), !original.contains("\\") else {
+        throw fallback
+      }
+      let header = "[mcp_servers." + name + "]"
+      var lines = original.components(separatedBy: "\n")
+      let matches = lines.indices.filter {
+        lines[$0].trimmingCharacters(in: .whitespaces) == header
+      }
+      if matches.isEmpty, endpoint != nil, !original.contains("mcp_servers." + name),
+        !original.contains("mcp_servers =")
+      {
+        return original + "\n" + config.text
+      }
+      guard matches.count == 1, let start = matches.first,
+        !original.contains("mcp_servers." + name + ".")
+      else { throw fallback }
+      let end =
+        lines.indices.dropFirst(start + 1).first {
+          lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("[")
+        } ?? lines.count
+      let fields = (start + 1..<end).filter {
+        !lines[$0].trimmingCharacters(in: .whitespaces).isEmpty
+          && !lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("#")
+      }
+      guard fields.count == 1, let index = fields.first, entries[name] != "",
+        !lines[index].contains("#")
+      else { throw fallback }
+      if endpoint != nil {
+        lines[index] = String(config.text.split(separator: "\n")[1])
+      } else {
+        lines.remove(at: index)
+        lines.remove(at: start)
+      }
+      return lines.joined(separator: "\n")
+    }
+    // Only rewrite strict JSON with unique keys. Leave JSONC comments in the editor.
+    var root = try Self.object(original)
+    let keyPattern = try NSRegularExpression(pattern: #""(?:[^"\\]|\\.)*"\s*:"#)
+    func count(_ value: Any) -> Int {
+      if let map = value as? Object { return map.count + map.values.map(count).reduce(0, +) }
+      if let array = value as? [Any] { return array.map(count).reduce(0, +) }
+      return 0
+    }
+    guard
+      keyPattern.numberOfMatches(in: original, range: NSRange(original.startIndex..., in: original))
+        == count(root)
+    else { throw fallback }
+    func update(_ map: inout Object, _ path: ArraySlice<String>, _ sample: Object) throws {
+      if let key = path.first {
+        var child = map[key] as? Object ?? [:]
+        guard let template = sample[key] as? Object else { throw fallback }
+        try update(&child, path.dropFirst(), template)
+        map[key] = child
+      } else if let endpoint {
+        if var entry = map[name] as? Object {
+          guard entries[name] != "", entry["command"] == nil else { throw fallback }
+          entry[endpointKey] = endpoint
+          map[name] = entry
+        } else if map[name] == nil {
+          map[name] = sample[name]
+        } else {
+          throw fallback
+        }
+      } else {
+        map.removeValue(forKey: name)
+      }
+    }
+    try update(&root, keys[...], Self.object(config.text))
+    return String(
+      decoding: try JSONSerialization.data(
+        withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
+      as: UTF8.self) + "\n"
   }
 }

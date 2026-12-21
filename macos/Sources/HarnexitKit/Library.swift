@@ -7,6 +7,9 @@ public struct Asset: Codable, Identifiable {
   public var name: String
   public var revisions: [String]
   public var savedAt: [String: Date]?
+  public var summary: String?
+  public var modifiedAt: Date?
+  public var archived: Bool?
   public var current: String
 }
 public struct LibraryState: Codable {
@@ -15,6 +18,25 @@ public struct LibraryState: Codable {
   public var deployments: [String: String] = [:]
   public var ownedCopies: Set<String>?
   public var profiles: [String: [UUID]] = [:]
+  public var trash: [TrashedSkill]?
+
+  /// Revisions that pruning `item` would delete: all except its current revision
+  /// and any revision that is installed in a harness.
+  public func prunableRevisions(of item: Asset) -> [String] {
+    let needed = Set(deployments.values).union([item.current])
+    return item.revisions.filter { !needed.contains($0) }
+  }
+}
+
+/// A library entry the user removed. Its revisions stay in the vault until the
+/// entry is deleted permanently, so restoring it brings back the whole history.
+public struct TrashedSkill: Codable, Identifiable {
+  public var asset: Asset
+  public var removedAt: Date
+  public var profiles: [String]
+  public var deployments: [String: String]
+  public var ownedCopies: [String]
+  public var id: UUID { asset.id }
 }
 public struct Plan {
   public let name: String
@@ -30,6 +52,7 @@ public struct Plan {
   public let textChanges: [String: String]
   public let bytes: Int
   public let deploying: Bool
+  public var summary: String? = nil
 }
 
 private struct Transaction: Codable {
@@ -55,13 +78,7 @@ public final class Library {
   private init(home url: URL, readOnly: Bool) throws {
     self.readOnly = readOnly
     home = try Directory(home: url)
-    let legacyVault = try home.info(".harness-hub") != nil
-    if legacyVault, try home.info(".harnexit") != nil {
-      throw HubError(
-        "This workspace contains both .harnexit and .harness-hub. Back up both libraries and move one outside the workspace before continuing."
-      )
-    }
-    vault = try home.child(legacyVault ? ".harness-hub" : ".harnexit", create: !readOnly)
+    vault = try Self.vault(in: home, create: !readOnly)
     objects = try vault.child("revisions", create: !readOnly)
     lock = openat(
       vault.fd, "lock",
@@ -70,6 +87,17 @@ public final class Library {
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
   }
   deinit { close(lock) }
+
+  /// The workspace's vault folder: .harnexit, or .harness-hub from earlier versions.
+  static func vault(in home: Directory, create: Bool) throws -> Directory {
+    let legacyVault = try home.info(".harness-hub") != nil
+    if legacyVault, try home.info(".harnexit") != nil {
+      throw HubError(
+        "This workspace contains both .harnexit and .harness-hub. Back up both libraries and move one outside the workspace before continuing."
+      )
+    }
+    return try home.child(legacyVault ? ".harness-hub" : ".harnexit", create: create)
+  }
 
   private func locked<T>(_ action: (inout LibraryState) throws -> T) throws -> T {
     guard inProcess.try() else { throw HubError("Library is busy.") }
@@ -134,7 +162,8 @@ public final class Library {
 
   private func destination(_ name: String, _ harness: Harness) throws -> Destination {
     let rows = try discover(home: home)
-    let readers = rows.filter { $0.harness.readRoots.contains(harness.writeRoot) }
+    let writeRoot: SkillRoot = harness == .cursor ? .shared : harness.roots(in: home)[0]
+    let readers = rows.filter { $0.roots.contains(writeRoot) }
     if let issue = readers.flatMap(\.issues).first {
       throw HubError("Cannot verify skill visibility at " + issue.path + ". " + issue.message)
     }
@@ -147,14 +176,14 @@ public final class Library {
     }
     if let existing = visible.first,
       existing.linked || existing.path != name
-        || (existing.root != harness.writeRoot && !(harness == .cursor && existing.root == .cursor))
+        || (existing.root != writeRoot && !(harness == .cursor && existing.root == .cursor))
     {
       return Destination(
         root: existing.root,
         notice: "Already visible through " + existing.id
           + ". Manage the original location to change its contents.")
     }
-    let root = visible.first?.root ?? harness.writeRoot
+    let root = visible.first?.root ?? writeRoot
     if root != .shared, try baseDirectory(home, root) == nil {
       throw HubError("The selected harness directory is absent.")
     }
@@ -164,12 +193,13 @@ public final class Library {
     guard harness == .codex || harness == .claude, others.count == 1,
       let other = others.first, other.root == counterpart, other.path == name, !other.linked
     else { throw HubError("Overlapping skill names. Review the existing copies at " + paths) }
-    let affected = readers.filter { $0.harness.readRoots.contains(other.root) }
+    let affected = readers.filter { $0.roots.contains(other.root) }
       .map { $0.harness.rawValue }.joined(separator: ", ")
     return Destination(
       root: root,
-      warning: "Both " + other.id + " and " + root.rawValue
-        + "/skills/" + name + " will be visible to " + affected + ".")
+      warning:
+        "Some tools will see two copies of this skill. \(harness.rawValue) uses \(root.rawValue)/skills/\(name). The copy at \(other.id) stays unchanged. \(affected) can read both locations. Later edits may make the versions differ."
+    )
   }
   private func snapshot(_ dir: Directory?, _ name: String) throws -> BundleData? {
     guard let dir, try dir.info(name) != nil else { return nil }
@@ -213,8 +243,8 @@ public final class Library {
             bytes: 0, deploying: true)
         }
       } else {
-        physical = source ?? harness.readRoots[0]
-        guard harness.readRoots.contains(physical) else {
+        physical = source ?? harness.roots(in: home)[0]
+        guard harness.roots(in: home).contains(physical) else {
           throw HubError("Unsupported source directory.")
         }
       }
@@ -231,7 +261,7 @@ public final class Library {
         }
       } else {
         guard let target else { throw HubError("The selected skill is missing.") }
-        bundle = target
+        bundle = target.importable
       }
       try validateDocument(bundle.entries.first { $0.path == "SKILL.md" }?.data, name: name)
       let previousBundle = deploy ? target : try known.map { try revision($0.current) }
@@ -250,8 +280,15 @@ public final class Library {
         }
       }
       var textChanges = [String: String]()
-      for path in Set(oldEntries.keys).union(newEntries.keys).sorted() where textChanges.count < 12
-      {
+      for path in ["SKILL.md"]
+        + Set(oldEntries.keys).union(newEntries.keys).subtracting(["SKILL.md"]).sorted()
+      where textChanges.count < 12 {
+        if oldEntries[path] == nil, let data = newEntries[path]?.data, !data.contains(0) {
+          textChanges[path] =
+            String(decoding: data.prefix(24576), as: UTF8.self)
+            + (data.count > 24576 ? "… (truncated)" : "")
+          continue
+        }
         textChanges[path] = textPreview(
           before: oldEntries[path]?.data, after: newEntries[path]?.data)
       }
@@ -259,9 +296,13 @@ public final class Library {
         name: name, harness: harness, digest: bundle.digest,
         previous: deploy ? target?.digest : known?.current,
         root: physical, path: name, notice: nil, overlapWarning: warning,
-        files: bundle.entries.map(\.path),
-        changes: changes, textChanges: textChanges,
-        bytes: bundle.entries.reduce(0) { $0 + ($1.data?.count ?? 0) }, deploying: deploy)
+        files: bundle.entries.filter { $0.data != nil }.map(\.path),
+        changes: changes + bundle.entries.filter(\.executable).map { "Executable   " + $0.path },
+        textChanges: textChanges,
+        bytes: bundle.entries.reduce(0) { $0 + ($1.data?.count ?? 0) }, deploying: deploy,
+        summary: bundle.entries.first { $0.path == "SKILL.md" }?.data.flatMap {
+          skillSummary(String(decoding: $0, as: UTF8.self))
+        })
     }
   }
 
@@ -284,12 +325,15 @@ public final class Library {
       let known = try asset(state, plan.name)
       let id = key(plan.root, plan.name)
       if !plan.deploying {
-        guard let target, target.digest == plan.digest, known?.current == plan.previous else {
+        guard let source = target, case let target = source.importable,
+          target.digest == plan.digest,
+          known?.current == plan.previous
+        else {
           throw HubError("Import preview is stale. Review again.")
         }
         try remember(target)
-        update(&state, name: plan.name, digest: plan.digest)
-        state.deployments[id] = plan.digest
+        update(&state, name: plan.name, bundle: target)
+        state.deployments[id] = source.digest
         try save(state)
         return
       }
@@ -383,20 +427,45 @@ public final class Library {
     try vault.flush()
     if staged != nil { try removeStage(staging, txn.stage) }
   }
-  private func update(_ state: inout LibraryState, name: String, digest: String) {
+  private func update(_ state: inout LibraryState, name: String, bundle: BundleData) {
+    let digest = bundle.digest
+    let summary = bundle.entries.first { $0.path == "SKILL.md" }?.data.flatMap {
+      skillSummary(String(decoding: $0, as: UTF8.self))
+    }
     if let i = state.assets.firstIndex(where: { $0.name == name }) {
       if !state.assets[i].revisions.contains(digest) { state.assets[i].revisions.append(digest) }
       var dates = state.assets[i].savedAt ?? [:]
       if dates[digest] == nil { dates[digest] = Date() }
       state.assets[i].savedAt = dates
+      state.assets[i].summary = summary
+      if state.assets[i].current != digest { state.assets[i].modifiedAt = Date() }
       state.assets[i].current = digest
     } else {
       state.assets.append(
         Asset(
-          id: UUID(), name: name, revisions: [digest], savedAt: [digest: Date()], current: digest))
+          id: UUID(), name: name, revisions: [digest], savedAt: [digest: Date()], summary: summary,
+          modifiedAt: Date(), current: digest))
     }
   }
 
+  public func archive(_ item: Asset, archived: Bool) throws {
+    try locked { state in
+      guard let index = state.assets.firstIndex(where: { $0.id == item.id }) else {
+        throw HubError("Skill no longer available.")
+      }
+      state.assets[index].archived = archived
+      try save(state)
+    }
+  }
+  public func previewDocument(_ item: Asset, digest: String) throws -> String {
+    try locked { state in
+      guard state.assets.contains(where: { $0.id == item.id && $0.revisions.contains(digest) }),
+        let data = try revision(digest).entries.first(where: { $0.path == "SKILL.md" })?.data,
+        let text = String(data: data, encoding: .utf8)
+      else { throw HubError("Revision unavailable.") }
+      return text
+    }
+  }
   public func document(name: String) throws -> (String, String) {
     try locked { state in
       guard let known = try asset(state, name),
@@ -424,7 +493,7 @@ public final class Library {
         throw HubError("Bundle exceeds size limit.")
       }
       try remember(bundle)
-      update(&state, name: name, digest: bundle.digest)
+      update(&state, name: name, bundle: bundle)
       try save(state)
     }
   }
@@ -433,8 +502,7 @@ public final class Library {
       guard let existing = try asset(state, name), existing.current == baseline,
         existing.revisions.contains(digest)
       else { throw HubError("Refresh before restoring this revision.") }
-      _ = try revision(digest)
-      update(&state, name: name, digest: digest)
+      update(&state, name: name, bundle: try revision(digest))
       try save(state)
     }
   }
@@ -450,7 +518,10 @@ public final class Library {
       guard let parent = try baseDirectory(home, root) else {
         throw HubError("Missing installation.")
       }
-      guard let harness = Harness.allCases.first(where: { $0.readRoots[0] == root }) else {
+      guard
+        let harness = (Harness.allCases + [.gemini, .antigravityIDE]).first(where: { $0.owns(root) }
+        )
+      else {
         throw HubError("Unknown managed root.")
       }
       let txn = Transaction(
@@ -466,24 +537,90 @@ public final class Library {
     }
   }
 
-  public func forget(_ item: Asset) throws {
+  /// Moves a library entry to Trash with its profile memberships and installation
+  /// records. Installed copies stay on disk and no revision is deleted.
+  public func moveToTrash(_ item: Asset) throws {
     try locked { state in
       guard let current = state.assets.first(where: { $0.id == item.id }),
         current.current == item.current,
         current.revisions == item.revisions
       else { throw HubError("Refresh before removing this library entry.") }
+      var entry = TrashedSkill(
+        asset: current, removedAt: Date(), profiles: [], deployments: [:], ownedCopies: [])
       state.assets.removeAll { $0.id == item.id }
-      for key in Array(state.profiles.keys) {
-        state.profiles[key]?.removeAll { $0 == item.id }
-        if state.profiles[key]?.isEmpty == true { state.profiles.removeValue(forKey: key) }
+      for profile in state.profiles.keys.sorted()
+      where state.profiles[profile]?.contains(item.id) == true {
+        entry.profiles.append(profile)
+        state.profiles[profile]?.removeAll { $0 == item.id }
+        if state.profiles[profile]?.isEmpty == true { state.profiles.removeValue(forKey: profile) }
       }
       for root in SkillRoot.allCases {
-        let key = self.key(root, item.name)
-        state.ownedCopies?.remove(key)
-        state.deployments.removeValue(forKey: key)
+        let id = key(root, current.name)
+        if let digest = state.deployments.removeValue(forKey: id) { entry.deployments[id] = digest }
+        if state.ownedCopies?.remove(id) != nil { entry.ownedCopies.append(id) }
+      }
+      state.trash = (state.trash ?? []) + [entry]
+      try save(state)
+    }
+  }
+
+  /// Puts a trashed entry back with its history, profiles and installation records.
+  public func restoreFromTrash(_ id: UUID) throws {
+    try locked { state in
+      guard let entry = state.trash?.first(where: { $0.id == id }) else {
+        throw HubError("This skill is no longer in Trash. Refresh and try again.")
+      }
+      let folded = { (name: String) in
+        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+      }
+      if let clash = state.assets.first(where: {
+        $0.id == id || folded($0.name) == folded(entry.asset.name)
+      }) {
+        throw HubError(
+          "Your library already has a skill named " + clash.name
+            + ". Move that one to Trash first, then restore this one.")
+      }
+      _ = try revision(entry.asset.current)
+      state.trash?.removeAll { $0.id == id }
+      if state.trash?.isEmpty == true { state.trash = nil }
+      state.assets.append(entry.asset)
+      for profile in entry.profiles {
+        var members = state.profiles[profile] ?? []
+        if !members.contains(id) { members.append(id) }
+        state.profiles[profile] = members
+      }
+      for (record, digest) in entry.deployments where state.deployments[record] == nil {
+        state.deployments[record] = digest
+        if entry.ownedCopies.contains(record) {
+          state.ownedCopies = (state.ownedCopies ?? []).union([record])
+        }
       }
       try save(state)
-      try collect(&state)
+    }
+  }
+
+  /// Deletes one trashed entry and the revisions nothing else uses. Cannot be undone.
+  public func deleteFromTrash(_ id: UUID) throws {
+    try locked { state in
+      guard state.trash?.contains(where: { $0.id == id }) == true else {
+        throw HubError("This skill is no longer in Trash. Refresh and try again.")
+      }
+      state.trash?.removeAll { $0.id == id }
+      if state.trash?.isEmpty == true { state.trash = nil }
+      try save(state)
+      collect(state)
+    }
+  }
+
+  /// Deletes every trashed entry the user reviewed. Cannot be undone.
+  public func emptyTrash(expected: [UUID]) throws {
+    try locked { state in
+      guard (state.trash ?? []).map(\.id) == expected else {
+        throw HubError("Trash changed. Review it again.")
+      }
+      state.trash = nil
+      try save(state)
+      collect(state)
     }
   }
 
@@ -502,28 +639,53 @@ public final class Library {
         state.assets[i].current == item.current,
         state.assets[i].revisions == item.revisions
       else { throw HubError("History changed. Review again.") }
-      let needed = Set(state.deployments.values).union([item.current])
-      state.assets[i].revisions.removeAll { !needed.contains($0) }
-      state.assets[i].savedAt = state.assets[i].savedAt?.filter { needed.contains($0.key) }
+      let removed = Set(state.prunableRevisions(of: state.assets[i]))
+      state.assets[i].revisions.removeAll { removed.contains($0) }
+      state.assets[i].savedAt = state.assets[i].savedAt?.filter { !removed.contains($0.key) }
       try save(state)
-      try collect(&state)
+      collect(state)
     }
   }
-  private func collect(_ state: inout LibraryState) throws {
-    let retained = Set(state.assets.flatMap(\.revisions)).union(state.deployments.values)
-    for digest in try objects.names(limit: 65_536) where !retained.contains(digest) {
-      guard digest.count == 64, digest.allSatisfy({ "0123456789abcdef".contains($0) }) else {
+  /// Deletes revisions that no library entry, Trash entry or installed copy uses.
+  /// Best effort: the new state is already saved, so a damaged or unreadable
+  /// leftover is skipped rather than reported as a failed user operation.
+  private func collect(_ state: LibraryState) {
+    var retained = Set(state.assets.flatMap(\.revisions)).union(state.deployments.values)
+    for entry in state.trash ?? [] {
+      retained.formUnion(entry.asset.revisions)
+      retained.formUnion(entry.deployments.values)
+    }
+    guard let names = try? objects.names(limit: 65_536) else { return }
+    for name in names where !retained.contains(name) {
+      // The lock is held, so a hidden stage here was left by an interrupted run.
+      if name.hasPrefix(".hub-") || name.hasPrefix(".gc-") {
+        try? removeTree(objects, name)
         continue
       }
-      _ = try revision(digest)
+      guard name.count == 64, name.allSatisfy({ "0123456789abcdef".contains($0) }) else {
+        continue
+      }
       // A crash while clearing this hidden directory cannot corrupt a revision.
       let stage = ".gc-" + UUID().uuidString
-      try check(
-        renameatx_np(objects.fd, digest, objects.fd, stage, UInt32(RENAME_EXCL)) == 0,
-        "Retire unused revision")
-      try objects.flush()
-      try removeStage(objects, stage)
+      guard renameatx_np(objects.fd, name, objects.fd, stage, UInt32(RENAME_EXCL)) == 0 else {
+        continue
+      }
+      try? objects.flush()
+      try? removeTree(objects, stage)
     }
+  }
+  /// Deletes a hidden vault directory, partial or damaged, without following links.
+  private func removeTree(_ parent: Directory, _ name: String, depth: Int = 0) throws {
+    guard depth < 16 else { throw HubError("Leftover directory is nested too deeply.") }
+    let dir = try parent.child(name)
+    for entry in try dir.names(limit: 4096) {
+      if try dir.info(entry).map({ $0.st_mode & S_IFMT }) == S_IFDIR {
+        try removeTree(dir, entry, depth: depth + 1)
+      } else {
+        try check(unlinkat(dir.fd, entry, 0) == 0, "Clear leftover entry")
+      }
+    }
+    try check(unlinkat(parent.fd, name, AT_REMOVEDIR) == 0, "Clear leftover directory")
   }
   public func saveProfile(_ name: String, assets: [UUID], expected: [UUID]? = nil) throws {
     try component(name)
@@ -583,6 +745,8 @@ extension Library {
       var archived = state
       archived.deployments = [:]
       archived.ownedCopies = []
+      // Backups hold the library and profiles. Trash is local and not exported.
+      archived.trash = nil
       try backup.atomic("library.json", encoder.encode(archived))
       try revisions.flush()
       try backup.flush()
@@ -609,6 +773,7 @@ extension Library {
       }
       archived.deployments = [:]
       archived.ownedCopies = []
+      archived.trash = state.trash
       try save(archived)
     }
   }

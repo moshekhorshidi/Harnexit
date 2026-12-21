@@ -9,23 +9,60 @@ typealias ViewState<Value> = State<Value>
   @StateObject var model = Model()
   var body: some Scene {
     Window("Harnexit", id: "workspace") {
-      Workspace().environmentObject(model).frame(minWidth: 780, minHeight: 510)
-    }.defaultSize(width: 1060, height: 700)
+      // Tall enough to show all of Home without scrolling at the default text size.
+      Workspace().environmentObject(model).frame(minWidth: 820, minHeight: 660)
+        .displaySettings()
+    }.defaultSize(width: 1120, height: 780)
+      .commands {
+        TextSizeCommands()
+        CommandGroup(after: .appInfo) {
+          Button("Check for Updates…") { model.checkForUpdates() }
+        }
+        CommandGroup(replacing: .help) {
+          Link("Harnexit Documentation", destination: UpdateCheck.documentation)
+          Link("Release Notes", destination: UpdateCheck.releasesPage)
+          Link("Contribute to Harnexit", destination: UpdateCheck.contributing)
+        }
+      }
+    Settings {
+      SettingsView().displaySettings().environmentObject(model)
+    }
   }
 }
 
-enum SectionID: String, CaseIterable, Identifiable {
-  case harnesses = "Harnesses"
-  case library = "Skill library"
-  case profiles = "Profiles"
-  case mcp = "MCP configuration"
-  var id: Self { self }
+enum SectionID: Hashable {
+  case home, harnesses, library, projects, mcp, repo, trash, team
+  case context(ContextKind)
+  /// Opens a web page; never selected.
+  case link(AboutLink)
+  static let workspace: [SectionID] = [.harnesses, .library, .projects, .mcp, .repo, .trash]
+  static let about: [SectionID] = AboutLink.allCases.map(SectionID.link) + [.team]
+  var title: String {
+    switch self {
+    case .home: return "Home"
+    case .harnesses: return "Harnesses"
+    case .library: return "Skill library"
+    case .projects: return "Projects"
+    case .mcp: return "MCP servers"
+    case .repo: return "Harnexit Git Sync"
+    case .trash: return "Trash"
+    case .team: return "Team Harnexit"
+    case .context(let kind): return kind.title
+    case .link(let link): return link.title
+    }
+  }
   var icon: String {
     switch self {
+    case .home: return "house"
     case .harnesses: return "square.stack.3d.up"
     case .library: return "books.vertical"
-    case .profiles: return "rectangle.3.group"
+    case .projects: return "folder"
     case .mcp: return "point.3.connected.trianglepath.dotted"
+    case .repo: return "arrow.triangle.pull"
+    case .trash: return "trash"
+    case .team: return "person.2"
+    case .context(let kind): return kind.icon
+    case .link(let link): return link.icon
     }
   }
 }
@@ -40,47 +77,32 @@ func folder(title: String) -> URL? {
 
 struct Workspace: View {
   @EnvironmentObject var model: Model
-  @ViewState var section: SectionID? = .harnesses
-  @ViewState var search = ""
+  @Environment(\.display) var display
+  @ViewState var section: SectionID? = .home
+  @AppStorage(AppInfo.automaticUpdatesKey) var automaticUpdates = true
   var body: some View {
     NavigationSplitView {
-      List(SectionID.allCases, selection: $section) { item in
-        Label(item.rawValue, systemImage: item.icon).tag(item)
-      }
-      .navigationSplitViewColumnWidth(min: 160, ideal: 198)
-      .safeAreaInset(edge: .bottom) {
-        if let home = model.home {
-          VStack(alignment: .leading, spacing: 5) {
-            Label("Workspace", systemImage: "folder").font(.caption.bold())
-            Text(home.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-          }.frame(maxWidth: .infinity, alignment: .leading).padding()
-        }
-      }
+      WorkspaceSidebar(section: $section)
     } detail: {
       VStack(alignment: .leading, spacing: 0) {
-        if model.home == nil {
-          VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: "square.stack.3d.up.fill").font(.system(size: 50)).foregroundStyle(
-              .teal)
-            Text("Open your agent workspace").font(.largeTitle.bold())
-            Text(
-              "Find skills for Claude Code, Cursor, and Codex. Harnexit keeps reviewed copies and revision history in the workspace you open."
-            )
-            .foregroundStyle(.secondary).textSelection(.enabled)
-            HStack {
-              Button("Use my home folder") {
-                model.open(FileManager.default.homeDirectoryForCurrentUser)
-              }.buttonStyle(.borderedProminent)
-              Button("Choose folder…") { choose() }
-            }
-          }.padding(40).frame(maxWidth: 620, maxHeight: .infinity, alignment: .leading)
+        if section == .team {
+          TeamView()
+        } else if model.home == nil || section == nil || section == .home {
+          HomeView(section: $section, open: choose)
         } else {
-          switch section ?? .harnesses {
-          case .harnesses: inventory
-          case .library: LibraryView()
-          case .profiles: ProfileView()
-          case .mcp: MCPView()
-          }
+          Group {
+            switch section ?? .home {
+            case .home, .team, .link: EmptyView()
+            case .harnesses: HarnessesView()
+            case .library:
+              LibraryView(importSkill: { section = .harnesses }, projects: { section = .projects })
+            case .projects: ProjectsView { section = .harnesses }
+            case .mcp: MCPView()
+            case .repo: RepoView(openClone: openClone)
+            case .trash: TrashView()
+            case .context(let kind): ContextView(kind: kind).id(kind)
+            }
+          }.id(model.home)
         }
         if !model.message.isEmpty || model.busy {
           Divider()
@@ -90,12 +112,49 @@ struct Workspace: View {
               Text("Working…")
             } else {
               Text(model.message).textSelection(.enabled)
+              if let item = model.undoTrash {
+                Button("Undo") { model.restoreFromTrash(item) }
+                Button("Show Trash") { section = .trash }
+              }
             }
-          }.font(.callout).padding(10)
+          }.scaledFont(.callout).padding(10)
         }
       }
-      .navigationTitle(model.home == nil ? "Harnexit" : (section ?? .harnesses).rawValue)
+      .scaledControls().workspaceSurface()
+      // Any text can be selected and copied with ⌘C.
+      .textSelection(.enabled)
+      .navigationTitle(
+        section == .team
+          ? "Team Harnexit" : model.home == nil ? "Harnexit" : (section ?? .home).title
+      )
+      // The open folder, shown under the title on every page.
+      .navigationSubtitle(
+        model.home.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? ""
+      )
       .toolbar {
+        Menu {
+          if !model.repos.isEmpty {
+            Section("Team repositories") {
+              ForEach(model.repos, id: \.self) { path in
+                Button {
+                  model.open(URL(fileURLWithPath: path))
+                  section = .repo
+                } label: {
+                  Text((path as NSString).lastPathComponent)
+                  Text((path as NSString).abbreviatingWithTildeInPath)
+                }
+              }
+            }
+          }
+          Button("Open a clone…") { openClone() }
+          Button("Clone from URL…") { model.cloning = true }
+          if let path = model.home?.standardizedFileURL.path, model.repos.contains(path) {
+            Divider()
+            Button("Remove This Repository from the List") { model.forget(path) }
+          }
+        } label: {
+          Label("Team repositories", systemImage: SectionID.repo.icon)
+        }.help("Switch between team repositories, or open or clone one.")
         if let home = model.home {
           Menu {
             Button("Export library backup…") {
@@ -107,7 +166,7 @@ struct Workspace: View {
             Button("Restore library backup…") {
               guard let src = folder(title: "Restore this backup") else { return }
               model.run({ try Library(home: home).restoreBackup(from: src) }) {
-                model.message = "Library and profiles restored."
+                model.message = "Library and projects restored."
                 model.refresh()
               }
             }.disabled(model.library?.assets.isEmpty == false)
@@ -127,8 +186,24 @@ struct Workspace: View {
         }
       }.disabled(model.busy)
     }
-    .sheet(item: $model.review) { review in ReviewView(review: review) }
-    .sheet(item: $model.editor) { editor in EditorView(item: editor) }
+    .sheet(item: $model.review) { review in ReviewView(review: review).textSelection(.enabled) }
+    .sheet(item: $model.editor) { editor in
+      DocumentEditor(
+        title: editor.name, subtitle: "SKILL.md",
+        note: "Sync separately to update installed copies.",
+        action: "Save revision", original: editor.text, cancel: { model.editor = nil },
+        save: { model.save(editor, text: $0) })
+    }
+    .sheet(item: $model.sharePlan) { plan in
+      ShareReviewView(plan: plan).textSelection(.enabled)
+    }
+    .sheet(item: $model.fileEditor) { item in FileEditorView(item: item) }
+    .sheet(isPresented: $model.sharingWithTeam) {
+      if let repo = model.repo { RepoShareSheet(repo: repo).textSelection(.enabled) }
+    }
+    .sheet(isPresented: $model.cloning) { CloneSheet() }
+    .onChange(of: model.cloning) { _, open in if open { section = .repo } }
+    .task { if automaticUpdates && AppInfo.isInstalledApp { model.checkForUpdates() } }
     .alert(
       "Harnexit",
       isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })
@@ -139,106 +214,99 @@ struct Workspace: View {
     }
   }
   func choose() { if let url = folder(title: "Open workspace") { model.open(url) } }
-  var inventory: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      TextField("Find a skill", text: $search).textFieldStyle(.roundedBorder).padding([
-        .horizontal, .top,
-      ])
-      List {
-        ForEach(model.installations) { item in
-          Section {
-            ForEach(item.issues, id: \.self) { issue in
-              Label(
-                "Partial inventory at " + issue.path + ". " + issue.message,
-                systemImage: "exclamationmark.triangle"
-              )
-              .textSelection(.enabled)
-            }
-            if !item.present && item.issues.isEmpty {
-              Text("Skills folder absent").foregroundStyle(.secondary)
-            } else if item.skills.isEmpty && item.issues.isEmpty {
-              Text("No installed skills").foregroundStyle(.secondary)
-            }
-            ForEach(
-              item.skills.filter {
-                search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)
-              }
-            ) { skill in
-              HStack {
-                Image(systemName: "doc.text").foregroundStyle(.secondary)
-                VStack(alignment: .leading) {
-                  Text(skill.name)
-                  Text(skill.id).font(.caption).foregroundStyle(.secondary)
-                }.textSelection(.enabled)
-                Spacer()
-                if skill.linked {
-                  Text("Linked · unmanaged").font(.caption)
-                } else if skill.path.contains("/") {
-                  Text("Nested · inventory only").font(.caption)
-                } else {
-                  Button("Review import") {
-                    model.plan([skill.name], item.harness, false, source: skill.root)
-                  }
-                }
-              }
-            }
-          } header: {
-            HStack {
-              Text(item.harness.rawValue)
-              Spacer()
-              Text("Names: \(item.uniqueCount) · Entries: \(item.skills.count)")
-            }
-          }
-        }
-      }
-    }
+  func openClone() {
+    guard let url = folder(title: "Open clone") else { return }
+    model.openClone(url)
+    section = .repo
   }
 }
 
 struct ReviewView: View {
   @EnvironmentObject var model: Model
+  @Environment(\.display) var display
   let review: Review
   @ViewState private var confirmOverlap = false
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(review.plans.first?.deploying == true ? "Review sync" : "Review import").font(
-        .title.bold())
+      Text(
+        !review.issues.isEmpty || review.plans.first?.deploying == true
+          ? "Review sync" : "Import skill"
+      )
+      .scaledFont(.title, weight: .bold)
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {
+          ForEach(review.issues, id: \.self) { problem in
+            Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(
+              Palette.warningInk)
+          }
           ForEach(review.plans, id: \.name) { plan in
-            Text(plan.name).font(.headline)
+            Text(plan.name).scaledFont(.headline)
+            if let summary = plan.summary { Text(summary).foregroundStyle(Palette.detail) }
             let path = [model.home?.path ?? "", plan.root.rawValue, "skills", plan.name].joined(
               separator: "/")
             if plan.deploying && plan.notice == nil {
               Text(
                 "Visible to "
-                  + Harness.allCases.filter { $0.readRoots.contains(plan.root) }.map(\.rawValue)
+                  + model.installations.filter { $0.roots.contains(plan.root) }.map(
+                    \.harness.rawValue
+                  )
                   .joined(separator: ", ")
-              ).font(.caption)
+              ).scaledFont(.caption)
             }
-            Text(plan.deploying ? "Library → \(path)" : "\(path) → Library").font(.callout)
+            if plan.deploying {
+              Text(path).font(display.pathFont)
+            } else {
+              LabeledContent("Source", value: plan.harness.rawValue)
+              LabeledContent("Destination", value: "Skill Library")
+            }
             if let warning = plan.overlapWarning {
+              Text("Duplicate copy requires confirmation").scaledFont(.headline)
               Label(warning, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(Palette.warningInk)
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Palette.warning, in: RoundedRectangle(cornerRadius: 8))
             }
             if let notice = plan.notice {
-              Text(notice)
+              Text("Already available · " + notice)
             } else {
               Text(
                 plan.previous == nil
-                  ? "Create new copy"
+                  ? plan.deploying ? "New installation" : "New skill"
                   : plan.previous == plan.digest
-                    ? "Identical content" : "Replace reviewed revision \(plan.previous!.prefix(10))"
+                    ? "Already up to date" : "Update existing copy \(plan.previous!.prefix(10))"
               )
             }
-            Text(
-              "\(plan.files.count) entries · \(ByteCountFormatter.string(fromByteCount: Int64(plan.bytes), countStyle: .file))"
-            ).foregroundStyle(.secondary)
-            ForEach(plan.changes, id: \.self) {
-              Text($0).font(.system(.caption, design: .monospaced))
-            }
-            ForEach(plan.textChanges.keys.sorted(), id: \.self) { path in
-              DisclosureGroup(path) {
-                Text(plan.textChanges[path] ?? "").font(.system(.caption, design: .monospaced))
+            if plan.notice == nil {
+              LabeledContent("Contents", value: plural(plan.files.count, "file"))
+              ForEach(plan.changes.filter { !$0.hasPrefix("Add") }, id: \.self) { change in
+                Label(change, systemImage: "exclamationmark.triangle").foregroundStyle(
+                  Palette.warningInk)
+              }
+              DocumentDisclosure(text: plan.textChanges["SKILL.md"])
+              let other = plan.files.filter { $0 != "SKILL.md" }
+              if !other.isEmpty {
+                let counts = Dictionary(grouping: other) { path in
+                  switch path.split(separator: "/").first {
+                  case "scripts": return "script"
+                  case "references": return "reference"
+                  case "templates": return "template"
+                  case "assets": return "asset"
+                  default: return "other file"
+                  }
+                }
+                Text(
+                  counts.keys.sorted().map { plural(counts[$0]?.count ?? 0, $0) }.joined(
+                    separator: " · ")
+                ).scaledFont(.caption)
+                DisclosureGroup("Supporting files (\(other.count))") {
+                  ForEach(other, id: \.self) { file in
+                    if let text = plan.textChanges[file] {
+                      DisclosureGroup(file) { Text(text).codePreview() }
+                    } else {
+                      Text(file)
+                    }
+                  }
+                }
               }
             }
             Divider()
@@ -247,237 +315,136 @@ struct ReviewView: View {
       }
       let needsConfirmation = review.plans.contains { $0.overlapWarning != nil }
       if needsConfirmation {
-        Toggle("Allow the overlapping skill copies listed above", isOn: $confirmOverlap)
+        Toggle("I understand that these copies can change independently", isOn: $confirmOverlap)
       }
       HStack {
         Spacer()
         Button("Cancel") { model.review = nil }.keyboardShortcut(.cancelAction)
-        Button("Apply reviewed changes") {
+        Button {
           model.apply(review.plans, confirmOverlap: confirmOverlap)
-        }.buttonStyle(
-          .borderedProminent
-        ).disabled(needsConfirmation && !confirmOverlap)
+        } label: {
+          Text(
+            needsConfirmation
+              ? "Create additional copy"
+              : review.plans.first?.deploying == true ? "Sync" : "Import skill"
+          ).scaledFont(.body)
+        }.buttonStyle(HarnexitButtonStyle(primary: true))
+          .disabled(
+            !review.issues.isEmpty || review.plans.isEmpty || (needsConfirmation && !confirmOverlap)
+          )
       }
-    }.padding(24).frame(width: 600, height: 480)
+    }.padding(24).workspaceSheet()
   }
 }
 
-struct EditorView: View {
-  @EnvironmentObject var model: Model
-  @ViewState var item: Editor
-  var body: some View {
-    VStack(alignment: .leading) {
-      Text(item.name).font(.title2.bold())
-      Text("SKILL.md").font(.caption).foregroundStyle(.secondary)
-      TextEditor(text: $item.text).font(.system(.body, design: .monospaced))
-      HStack {
-        Spacer()
-        Button("Cancel") { model.editor = nil }
-        Button("Save revision") { model.save(item) }.buttonStyle(.borderedProminent)
-      }
-    }.padding(20).frame(width: 650, height: 500).disabled(model.busy)
-  }
-}
-
+/// A confirmation for a library change. `undoable` decides whether the
+/// confirm button is styled as destructive.
 struct LibraryOperation: Identifiable {
   let id = UUID()
   let title: String
   let detail: String
+  let confirm: String
+  let undoable: Bool
+  var offerBackup = false
   let action: () -> Void
 }
-struct LibraryView: View {
+
+struct TrashView: View {
   @EnvironmentObject var model: Model
-  @ViewState var selected: Asset?
-  @ViewState var revision = ""
-  @ViewState var operation: LibraryOperation?
+  @Environment(\.display) var display
+  @ViewState var deleting: TrashedSkill?
+  @ViewState var emptying = false
   var body: some View {
-    let assets = (model.library?.assets ?? []).sorted { $0.name < $1.name }
-    if assets.isEmpty {
+    let items = (model.library?.trash ?? []).sorted { $0.removedAt > $1.removedAt }
+    if items.isEmpty {
       ContentUnavailableView(
-        "Your library is empty", systemImage: "books.vertical",
-        description: Text("Choose Review import next to a skill in Harnesses."))
+        "Trash is empty", systemImage: "trash",
+        description: Text(
+          "Skills you move to Trash from the library appear here. Restore one to get back its history, projects and installation records."
+        )
+      )
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
-      List(assets) { asset in
-        VStack(alignment: .leading, spacing: 9) {
-          Text(asset.name).font(.headline).textSelection(.enabled)
-          Text("\(asset.revisions.count) saved revisions · \(asset.current.prefix(10))").font(
-            .caption
-          ).foregroundStyle(.secondary)
+      VStack(alignment: .leading, spacing: 0) {
+        HStack(alignment: .top) {
+          Text(
+            "Restore puts a skill back in your library with its history and projects. Installed files were never touched. Delete permanently frees the space its revisions use."
+          ).scaledFont(.callout).foregroundStyle(Palette.detail)
+          Spacer()
+          Button("Empty Trash…", role: .destructive) { emptying = true }
+        }.padding()
+        List(items) { item in
           HStack {
-            Button("Edit SKILL.md") { model.edit(asset.name) }
-            Menu("Sync to…") {
-              ForEach(Harness.allCases) { h in
-                Button(h.rawValue) { model.plan([asset.name], h, true) }
-              }
+            VStack(alignment: .leading, spacing: 4) {
+              Text(item.asset.name).scaledFont(.headline).textSelection(.enabled)
+              Text(summary(item)).scaledFont(.caption).foregroundStyle(Palette.detail)
             }
-            Menu("History") {
-              ForEach(asset.revisions.reversed(), id: \.self) { digest in
-                Button(
-                  (asset.savedAt?[digest]?.formatted() ?? "Earlier revision") + " · "
-                    + String(digest.prefix(10)) + (digest == asset.current ? " (current)" : "")
-                ) {
-                  selected = asset
-                  revision = digest
-                }.disabled(digest == asset.current)
-              }
+            Spacer()
+            ActionRow {
+              Button("Restore") { model.restoreFromTrash(item.id) }
+                .help("Put this skill back in your library.")
+              Button("Delete permanently…") { deleting = item }
             }
-            Menu("Manage") {
-              ForEach(SkillRoot.allCases, id: \.self) { root in
-                let key = root.rawValue + "/" + asset.name
-                if model.library?.ownedCopies?.contains(key) == true,
-                  let digest = model.library?.deployments[key]
-                {
-                  Button("Uninstall from " + root.rawValue) {
-                    operation = LibraryOperation(
-                      title: "Remove installed copy?",
-                      detail: root.rawValue + "/skills/" + asset.name
-                    ) {
-                      model.changeLibrary {
-                        try $0.removeCopy(name: asset.name, root: root, expected: digest)
-                      }
-                    }
-                  }
-                }
-              }
-              Button("Prune old revisions…") {
-                operation = LibraryOperation(
-                  title: "Prune old revisions?",
-                  detail:
-                    "Export a backup to keep the complete history. The current revision and deployment baselines are retained."
-                ) {
-                  model.changeLibrary { try $0.prune(asset) }
-                }
-              }
-              Button("Remove from library…") {
-                operation = LibraryOperation(
-                  title: "Remove " + asset.name + " from library?",
-                  detail:
-                    "This discards unreferenced history and profile memberships. Installed files stay on disk. Export a backup to preserve history."
-                ) {
-                  model.changeLibrary { try $0.forget(asset) }
-                }
-              }
-            }
-          }.fixedSize()
-        }.padding(.vertical, 6)
-      }.alert(item: $operation) { op in
-        Alert(
-          title: Text(op.title), message: Text(op.detail),
-          primaryButton: .destructive(Text("Confirm"), action: op.action),
-          secondaryButton: .cancel())
-      }.confirmationDialog(
-        "Restore this library revision?",
-        isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }),
-        presenting: selected
-      ) { asset in
-        Button("Restore revision") { model.restore(asset, revision) }
-      } message: { _ in
-        Text("Installed copies can be updated afterwards with Sync to.")
+          }.padding(.vertical, display.density.rowPadding).groupedRow()
+        }.listStyle(.plain).scrollContentBackground(.hidden)
+      }
+      .confirmationDialog(
+        "Delete " + (deleting?.asset.name ?? "") + " permanently?",
+        isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+        presenting: deleting
+      ) { item in
+        Button("Delete permanently", role: .destructive) { model.deleteFromTrash(item) }
+        Button("Cancel", role: .cancel) {}
+      } message: { item in
+        Text(
+          "Deletes its \(item.asset.revisions.count) saved revision\(item.asset.revisions.count == 1 ? "" : "s") from this workspace. Installed copies stay on disk. This can't be undone."
+        )
+      }
+      .confirmationDialog(
+        "Empty Trash?", isPresented: $emptying
+      ) {
+        Button(
+          "Delete \(items.count) skill\(items.count == 1 ? "" : "s") permanently",
+          role: .destructive
+        ) {
+          model.emptyTrash(expected: model.library?.trash?.map(\.id) ?? [])
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text(
+          "Permanently deletes " + items.map(\.asset.name).joined(separator: ", ")
+            + " and their saved revisions. Installed copies stay on disk. This can't be undone.")
       }
     }
   }
-}
-
-struct ProfileView: View {
-  @EnvironmentObject var model: Model
-  @ViewState var name = ""
-  @ViewState var selected = Set<UUID>()
-  @ViewState var target = Harness.cursor
-  @ViewState var editing: [UUID]?
-  @ViewState var deleting: String?
-  var body: some View {
-    let assets = model.library?.assets ?? []
-    let profiles = model.library?.profiles ?? [:]
-    Form {
-      Section(editing == nil ? "Create a skill profile" : "Edit profile") {
-        TextField("Profile name", text: $name).disabled(editing != nil)
-        ForEach(assets) { asset in
-          Toggle(
-            asset.name,
-            isOn: Binding(
-              get: { selected.contains(asset.id) },
-              set: { on in
-                if on { selected.insert(asset.id) } else { selected.remove(asset.id) }
-              }))
-        }
-        Button("Save profile") {
-          model.profile(name, selected, expected: editing)
-          editing = nil
-          name = ""
-          selected = []
-        }.disabled(selected.isEmpty || name.isEmpty || (editing == nil && profiles[name] != nil))
-      }
-      Section("Saved profiles") {
-        Picker("Sync destination", selection: $target) {
-          ForEach(Harness.allCases) { Text($0.rawValue).tag($0) }
-        }
-        ForEach(profiles.keys.sorted(), id: \.self) { key in
-          HStack {
-            Text(key)
-            Spacer()
-            Button("Edit") {
-              name = key
-              editing = profiles[key]
-              selected = Set(profiles[key] ?? [])
-            }
-            Button("Delete…") { deleting = key }
-            Button("Review sync") {
-              model.plan(
-                assets.filter { profiles[key]?.contains($0.id) == true }.map(\.name), target, true)
-            }
-          }
-        }
-      }
-    }.formStyle(.grouped)
-      .confirmationDialog(
-        "Delete this profile?",
-        isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-        presenting: deleting
-      ) { key in
-        Button("Delete " + key, role: .destructive) {
-          let expected = profiles[key] ?? []
-          model.changeLibrary { try $0.deleteProfile(key, expected: expected) }
-        }
-      }
+  func summary(_ item: TrashedSkill) -> String {
+    var parts = [
+      "Removed " + display.dateStyle.format(item.removedAt),
+      "\(item.asset.revisions.count) saved revision\(item.asset.revisions.count == 1 ? "" : "s")",
+    ]
+    if !item.profiles.isEmpty { parts.append("Projects: " + item.profiles.joined(separator: ", ")) }
+    return parts.joined(separator: " · ")
   }
 }
 
-struct MCPView: View {
-  @EnvironmentObject var model: Model
-  @ViewState var harness = MCPTarget.claude
-  @ViewState var name = ""
-  @ViewState var endpoint = ""
+struct ConnectionReportView: View {
+  let report: MCPConnectionReport
   var body: some View {
-    let config = try? MCPConfig(target: harness, name: name, endpoint: endpoint)
-    Form {
-      Section("Project HTTP server") {
-        Picker("Harness", selection: $harness) {
-          ForEach(MCPTarget.allCases) { Text($0.rawValue).tag($0) }
-        }
-        TextField("Server name", text: $name)
-        TextField("HTTPS endpoint", text: $endpoint)
+    let (icon, color): (String, Color) =
+      switch report.outcome {
+      case .connected: ("checkmark.circle.fill", .green)
+      case .signInRequired, .olderTransport: ("exclamationmark.triangle.fill", .orange)
+      case .failed: ("xmark.octagon.fill", .red)
       }
-      if let config {
-        Section(config.relativePath) {
-          Text(config.text).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-          HStack {
-            Button("Copy configuration") {
-              NSPasteboard.general.clearContents()
-              NSPasteboard.general.setString(config.text, forType: .string)
-              model.message = "Configuration copied."
-            }
-            Button("Create in project…") {
-              guard let project = folder(title: "Create configuration") else { return }
-              model.run({ try config.create(in: project) }) {
-                model.message = "Created \(config.relativePath) in \(project.lastPathComponent)."
-              }
-            }
-          }
-        }
-      } else {
-        Text("Enter a server name and HTTPS endpoint to preview the configuration.")
-          .foregroundStyle(.secondary)
+    VStack(alignment: .leading, spacing: 4) {
+      Label {
+        Text(report.title).scaledFont(.body, weight: .semibold)
+      } icon: {
+        Image(systemName: icon).foregroundStyle(color)
       }
-    }.formStyle(.grouped)
+      ForEach(report.lines.dropFirst(), id: \.self) { line in
+        Text(line).scaledFont(.callout).foregroundStyle(Palette.detail)
+      }
+    }.textSelection(.enabled)
   }
 }

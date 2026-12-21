@@ -1,0 +1,335 @@
+import HarnexitKit
+import SwiftUI
+
+struct LibraryView: View {
+  @EnvironmentObject var model: Model
+  @Environment(\.display) var display
+  @ViewState var search = ""
+  @ViewState var choice: UUID?
+  @ViewState var archived = false
+  @ViewState var recent = false
+  @ViewState var selected: Asset?
+  @ViewState var revision = ""
+  @ViewState var operation: LibraryOperation?
+  var importSkill: () -> Void
+  var projects: () -> Void
+  var visible: [Asset] {
+    (model.library?.assets ?? []).filter {
+      ($0.archived == true) == archived
+        && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)
+          || $0.summary?.localizedCaseInsensitiveContains(search) == true)
+    }.sorted {
+      let a = $0.modifiedAt ?? $0.savedAt?[$0.current] ?? .distantPast
+      let b = $1.modifiedAt ?? $1.savedAt?[$1.current] ?? .distantPast
+      return recent && a != b
+        ? a > b : $0.name.localizedStandardCompare($1.name) == .orderedAscending
+    }
+  }
+  var body: some View {
+    let items = visible
+    let current = items.first { $0.id == choice } ?? items.first
+    Group {
+      if model.library?.assets.isEmpty != false {
+        FirstSteps(
+          icon: "books.vertical", title: "Build your skill library",
+          detail: "Keep a version history of your skills and reuse them across harnesses.",
+          steps: [
+            (
+              "square.and.arrow.down", "Choose a skill",
+              "In Harnesses, expand an app and select Review import."
+            ),
+            (
+              "doc.text.magnifyingglass", "Review the files",
+              "Check the instructions and supporting files before saving a copy."
+            ),
+            (
+              "arrow.triangle.2.circlepath", "Reuse your skills",
+              "Sync one skill to a harness or group several in a project."
+            ),
+          ]
+        ) {
+          Button("Browse harnesses", action: importSkill).buttonStyle(
+            HarnexitButtonStyle(primary: true))
+        }
+      } else {
+        GeometryReader { bounds in
+          HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+              Button(action: importSkill) {
+                Label("Import skill…", systemImage: "plus").frame(maxWidth: .infinity)
+              }.buttonStyle(HarnexitButtonStyle(primary: true)).help(
+                "Choose Review import in Harnesses.")
+              Picker("Skills", selection: $archived) {
+                Text("Active").tag(false)
+                Text("Archived").tag(true)
+              }.pickerStyle(.segmented).labelsHidden()
+              TextField("Find a skill", text: $search).workspaceField()
+              Picker("Sort by", selection: $recent) {
+                Text("Name").tag(false)
+                Text("Last modified").tag(true)
+              }.workspacePicker().labelsHidden()
+              List(items, selection: Binding(get: { current?.id }, set: { choice = $0 })) { asset in
+                HStack(alignment: .top, spacing: 8) {
+                  Image(systemName: archived ? "archivebox" : "doc.text")
+                  VStack(alignment: .leading, spacing: 4) {
+                    Text(asset.name).scaledFont(.headline).lineLimit(2)
+                    if let date = asset.modifiedAt ?? asset.savedAt?[asset.current] {
+                      Text(display.dateStyle.format(date)).scaledFont(.caption)
+                    }
+                  }
+                }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+                  .contentShape(
+                    Rectangle()
+                  ).tag(asset.id)
+              }.listStyle(.plain).scrollContentBackground(.hidden)
+            }.padding(16).frame(
+              maxWidth: min(275, max(195, bounds.size.width * 0.34)), maxHeight: .infinity,
+              alignment: .top
+            ).background(Palette.surface)
+            Divider()
+            if let current {
+              details(current).id(current.id)
+            } else {
+              VStack(spacing: 12) {
+                Image(systemName: search.isEmpty ? "archivebox" : "magnifyingglass").scaledFont(
+                  .largeTitle)
+                Text(
+                  search.isEmpty
+                    ? (archived ? "No archived skills" : "All skills are archived")
+                    : "No matching skills"
+                ).scaledFont(.title2, weight: .bold)
+                if !search.isEmpty {
+                  Button("Clear search") { search = "" }
+                } else {
+                  Button(archived ? "Show active skills" : "Show archived skills") {
+                    archived.toggle()
+                  }
+                }
+              }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+          }
+        }
+      }
+    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      .confirmationDialog(
+        operation?.title ?? "",
+        isPresented: Binding(get: { operation != nil }, set: { if !$0 { operation = nil } }),
+        presenting: operation
+      ) { op in
+        Button(op.confirm, role: op.undoable ? nil : .destructive, action: op.action)
+        if op.offerBackup {
+          Button("Export a backup first…") { exportBackup() }
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: { op in
+        Text(op.detail)
+      }
+      .sheet(item: $selected) { asset in
+        VStack(alignment: .leading, spacing: 14) {
+          Text(asset.name + " history").scaledFont(.title2, weight: .bold)
+          Picker("Version", selection: $revision) {
+            ForEach(asset.revisions.reversed(), id: \.self) { digest in
+              Text(
+                (asset.savedAt?[digest].map(display.dateStyle.format) ?? "Saved version") + " · "
+                  + String(digest.prefix(10)) + (digest == asset.current ? " (current)" : "")
+              ).tag(digest)
+            }
+          }.workspacePicker()
+          ScrollView { RevisionDocument(asset: asset, digest: revision).id(revision) }
+          Text(
+            "Restoring changes the library version. Installed copies stay unchanged until you sync."
+          ).scaledFont(.callout).foregroundStyle(Palette.detail)
+          HStack {
+            Spacer()
+            Button("Close") { selected = nil }.keyboardShortcut(.cancelAction)
+            Button("Restore version") {
+              selected = nil
+              model.restore(asset, revision)
+            }.buttonStyle(HarnexitButtonStyle(primary: true)).disabled(revision == asset.current)
+          }
+        }.padding(20).workspaceSheet()
+      }
+  }
+
+  func details(_ asset: Asset) -> some View {
+    let groups = (model.library?.profiles ?? [:]).filter { $0.value.contains(asset.id) }.keys
+      .sorted()
+    let paths = Dictionary(
+      grouping: model.installations.flatMap { row in
+        row.skills.filter { $0.name == asset.name }.map { ($0.id, row.harness.rawValue) }
+      }, by: { $0.0 })
+    return ScrollView {
+      VStack(alignment: .leading, spacing: 18) {
+        Text(asset.name).scaledFont(.largeTitle, weight: .bold).textSelection(.enabled)
+        if let summary = asset.summary {
+          Text(summary).foregroundStyle(Palette.detail).textSelection(.enabled)
+        }
+        if archived {
+          Label(
+            "Archived. Your revisions, projects and installed copies are preserved.",
+            systemImage: "archivebox"
+          ).scaledFont(.callout).foregroundStyle(Palette.detail)
+          Button("Return to Active") {
+            model.changeLibrary(done: "Skill returned to Active.") {
+              try $0.archive(asset, archived: false)
+            }
+          }.buttonStyle(HarnexitButtonStyle(primary: true))
+        }
+        ActionRow {
+          Button("Edit skill…") { model.edit(asset.name) }.buttonStyle(
+            HarnexitButtonStyle(primary: !archived))
+          Menu {
+            Section("Choose a destination") {
+              ForEach(Harness.allCases) { h in
+                Button(h.rawValue) { model.plan([asset.name], h, true) }
+              }
+            }
+          } label: {
+            Label("Sync to…", systemImage: "arrow.triangle.2.circlepath")
+          }.fixedSize()
+          manage(asset).fixedSize()
+        }
+        VStack(alignment: .leading, spacing: 12) {
+          Label("Current version", systemImage: "clock.arrow.circlepath").scaledFont(.headline)
+          if let date = asset.savedAt?[asset.current] {
+            Text("Saved " + display.dateStyle.format(date)).scaledFont(.callout).foregroundStyle(
+              Palette.detail)
+          }
+          ActionRow {
+            Button("History (\(asset.revisions.count))") {
+              revision = asset.current
+              selected = asset
+            }
+            Text(String(asset.current.prefix(10))).font(display.pathFont).foregroundStyle(
+              Palette.detail
+            ).textSelection(.enabled)
+          }
+          Divider()
+          DisclosureGroup("View SKILL.md") { RevisionDocument(asset: asset, digest: asset.current) }
+        }.flowPanel()
+        VStack(alignment: .leading, spacing: 12) {
+          Label("Installed copies", systemImage: "desktopcomputer").scaledFont(.headline)
+          if paths.isEmpty {
+            Text("No copies found here. Choose Sync to… to install this skill.").foregroundStyle(
+              Palette.detail)
+          } else {
+            Text("Saving a library edit leaves installed copies unchanged until you sync.")
+              .scaledFont(.callout).foregroundStyle(Palette.detail)
+            ForEach(paths.keys.sorted(), id: \.self) { path in
+              Divider()
+              Text((paths[path] ?? []).map { $0.1 }.joined(separator: ", ")).scaledFont(
+                .body, weight: .medium)
+              Text(path).font(display.pathFont).foregroundStyle(Palette.detail).textSelection(
+                .enabled)
+            }
+          }
+        }.flowPanel()
+        VStack(alignment: .leading, spacing: 10) {
+          Label("Projects", systemImage: "folder").scaledFont(.headline)
+          Text(
+            groups.isEmpty ? "This skill isn’t in a project yet." : groups.joined(separator: ", ")
+          ).foregroundStyle(Palette.detail)
+          Button("Open Projects", action: projects)
+        }.flowPanel()
+      }.padding(24).frame(maxWidth: 860, alignment: .leading).frame(
+        maxWidth: .infinity, alignment: .leading)
+    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  func manage(_ asset: Asset) -> some View {
+    let state = model.library
+    let prunable = state?.prunableRevisions(of: asset) ?? []
+    let projects = (state?.profiles ?? [:]).filter { $0.value.contains(asset.id) }.keys.sorted()
+    let installed = SkillRoot.allCases.filter {
+      state?.deployments[$0.rawValue + "/" + asset.name] != nil
+    }
+    return Menu {
+      if !archived {
+        Button("Archive skill") {
+          model.changeLibrary(done: "Skill archived. Find it in Archived.") {
+            try $0.archive(asset, archived: true)
+          }
+        }
+        Divider()
+      }
+      ForEach(installed, id: \.self) { root in
+        let key = root.rawValue + "/" + asset.name
+        if state?.ownedCopies?.contains(key) == true, let digest = state?.deployments[key] {
+          Button("Uninstall from " + root.rawValue + "…") {
+            operation = LibraryOperation(
+              title: "Uninstall " + asset.name + " from " + root.rawValue + "?",
+              detail: "Deletes the folder " + root.rawValue + "/skills/" + asset.name
+                + ". Harnexit only does this if nobody edited the copy since Harnexit installed it."
+                + " The skill stays in your library, so Sync to can install it again.",
+              confirm: "Uninstall", undoable: false
+            ) {
+              model.changeLibrary(
+                done: "Uninstalled " + asset.name + " from " + root.rawValue + "."
+              ) {
+                try $0.removeCopy(name: asset.name, root: root, expected: digest)
+              }
+            }
+          }.help("Delete the copy Harnexit installed in this folder.")
+        }
+      }
+      Button(prunable.isEmpty ? "Prune old revisions (nothing to prune)" : "Prune old revisions…") {
+        let dates = prunable.compactMap { asset.savedAt?[$0] }.sorted()
+        let range =
+          dates.isEmpty
+          ? ""
+          : " Saved between " + display.dateStyle.format(dates.first!) + " and "
+            + display.dateStyle.format(dates.last!) + "."
+        let kept = asset.revisions.count - prunable.count
+        operation = LibraryOperation(
+          title: "Delete \(prunable.count) old revision\(prunable.count == 1 ? "" : "s") of "
+            + asset.name + "?",
+          detail: "Permanently deletes older saved versions of this skill." + range
+            + " Keeps \(kept): the current revision and any revision installed in a harness."
+            + " This can't be undone. To keep the full history, export a backup first.",
+          confirm: "Delete \(prunable.count) revision\(prunable.count == 1 ? "" : "s")",
+          undoable: false, offerBackup: true
+        ) {
+          model.changeLibrary(
+            done: "Deleted \(prunable.count) old revision\(prunable.count == 1 ? "" : "s") of "
+              + asset.name + "."
+          ) { try $0.prune(asset) }
+        }
+      }
+      .disabled(prunable.isEmpty)
+      .help("Delete older saved versions. Keeps the current and installed revisions.")
+      Divider()
+      Button("Move to Trash…") {
+        var detail = "Removes " + asset.name + " from your library and from "
+        detail +=
+          projects.isEmpty
+          ? "no projects." : "the projects " + projects.joined(separator: ", ") + "."
+        if !installed.isEmpty {
+          detail +=
+            " Installed copies stay on disk at "
+            + installed.map { $0.rawValue + "/skills/" + asset.name }.joined(separator: ", ")
+            + "."
+        }
+        detail +=
+          " Its \(asset.revisions.count) saved revision\(asset.revisions.count == 1 ? "" : "s")"
+          + " are kept. Restore it from Trash in the sidebar to undo."
+        operation = LibraryOperation(
+          title: "Move " + asset.name + " to Trash?", detail: detail, confirm: "Move to Trash",
+          undoable: true
+        ) {
+          model.moveToTrash(asset)
+        }
+      }.help("Remove this skill from the library. You can restore it from Trash.")
+    } label: {
+      Text("Manage").font(display.font(.body))
+    }
+  }
+
+  func exportBackup() {
+    guard let home = model.home, let dest = folder(title: "Export backup here") else { return }
+    model.run {
+      try Library(home: home).backup(to: dest)
+    } done: {
+      model.message = "Exported " + $0 + ". You can prune now."
+    }
+  }
+}

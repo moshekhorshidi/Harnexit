@@ -42,9 +42,39 @@ import Testing
     #expect(fm.fileExists(atPath: path(".harness-hub/library.json").path))
   }
 
+  @Test func archiveKeepsRevisions() throws {
+    try Data([1]).write(to: path(".claude/skills/review/references/.DS_Store"))
+    let preview = try importPlan()
+    #expect(!preview.files.contains(where: { $0.hasSuffix(".DS_Store") }))
+    try lib.apply(preview)
+    try lib.edit(name: name, baseline: preview.digest, text: revised)
+    let item = try lib.state().assets[0]
+    try lib.saveProfile("QA", assets: [item.id])
+    try lib.archive(item, archived: true)
+    let reopened = try Library(home: home)
+    #expect(try reopened.state().assets[0].archived == true)
+    #expect(try reopened.previewDocument(item, digest: preview.digest) == first)
+    try reopened.restore(name: name, baseline: item.current, to: preview.digest)
+    #expect(try reopened.document(name: name).1 == first)
+    #expect(try reopened.state().profiles["QA"] == [item.id])
+    #expect(fm.fileExists(atPath: path(".claude/skills/review/SKILL.md").path))
+  }
+  @Test func mergeServers() throws {
+    let original =
+      #"{"keep":1,"mcpServers":{"one":{"url":"https://example.org","headers":{"token":"private"}},"two":{"command":"local"}}}"#
+    let file = ServerFile(target: .claude, path: ".mcp.json", text: original)
+    let updated = try file.changing("one", to: "https://example.org/new")
+    #expect(updated.contains("private") && updated.contains("keep") && updated.contains("local"))
+    let removed = try ServerFile(target: .claude, path: file.id, text: updated).changing(
+      "one", to: nil)
+    #expect(!removed.contains("private") && removed.contains("local"))
+    #expect(throws: (any Error).self) {
+      try ServerFile(target: .claude, path: file.id, text: "{").changing("one", to: nil)
+    }
+  }
   @Test func testFullWorkflow() throws {
     let plan = try importPlan()
-    #expect(Set(plan.files) == ["SKILL.md", "references", "references/guide.bin"])
+    #expect(Set(plan.files) == ["SKILL.md", "references/guide.bin"])
     #expect(try lib.state().assets.isEmpty)
     try lib.apply(plan)
     try detachOriginal()
@@ -214,7 +244,7 @@ import Testing
   }
   @Test func invalidManifestAndTextReview() throws {
     let plan = try importPlan()
-    #expect(plan.textChanges["SKILL.md"]?.contains("+ First revision") == true)
+    #expect(plan.textChanges["SKILL.md"] == first)
     try lib.apply(plan)
     #expect(throws: (any Error).self) {
       try lib.edit(name: name, baseline: plan.digest, text: "No metadata")
@@ -269,9 +299,95 @@ import Testing
     #expect(try lib.document(name: name).1 == revised)
     try lib.saveProfile("Demo", assets: [current.id])
     try lib.deleteProfile("Demo", expected: [current.id])
-    try lib.forget(lib.state().assets[0])
+    try lib.moveToTrash(lib.state().assets[0])
     #expect(try lib.state().assets.isEmpty)
+    try lib.deleteFromTrash(current.id)
+    #expect(try lib.state().trash == nil)
+    #expect(try revisionFolders().isEmpty)
     #expect(fm.fileExists(atPath: path("saved-original/SKILL.md").path))
+  }
+
+  func revisionFolders() throws -> [String] {
+    try fm.contentsOfDirectory(atPath: path(".harnexit/revisions").path)
+  }
+
+  @Test func trashRestoresHistoryProfilesAndInstallRecords() throws {
+    try lib.apply(importPlan())
+    try detachOriginal()
+    try lib.apply(syncPlan())
+    let original = try lib.state().assets[0]
+    try lib.edit(name: name, baseline: original.current, text: revised)
+    let item = try lib.state().assets[0]
+    try lib.saveProfile("Solo", assets: [item.id])
+    let before = try lib.state()
+    let installed = ".agents/" + name
+    #expect(before.ownedCopies?.contains(installed) == true)
+
+    try lib.moveToTrash(item)
+    var state = try lib.state()
+    #expect(state.assets.isEmpty)
+    #expect(state.profiles.isEmpty)
+    #expect(state.deployments.isEmpty)
+    #expect(state.trash?.map(\.id) == [item.id])
+    #expect(state.trash?.first?.profiles == ["Solo"])
+    #expect(fm.fileExists(atPath: path(".agents/skills/review/SKILL.md").path))
+    #expect(try revisionFolders().count == 2)
+
+    try lib.restoreFromTrash(item.id)
+    state = try lib.state()
+    #expect(state.trash == nil)
+    #expect(state.assets.first?.revisions == item.revisions)
+    #expect(state.profiles["Solo"] == [item.id])
+    #expect(state.deployments == before.deployments)
+    #expect(state.ownedCopies == before.ownedCopies)
+    #expect(try lib.document(name: name).1 == revised)
+    try lib.removeCopy(name: name, root: .shared, expected: original.current)
+    #expect(throws: (any Error).self) { try lib.restoreFromTrash(item.id) }
+  }
+
+  @Test func trashRestoreRefusesNameClashAndSurvivesBackupRestore() throws {
+    try lib.apply(importPlan())
+    let original = try lib.state().assets[0]
+    try lib.moveToTrash(original)
+    try Data(revised.utf8).write(to: path(".claude/skills/review/SKILL.md"))
+    try lib.apply(importPlan())
+    #expect(throws: (any Error).self) { try lib.restoreFromTrash(original.id) }
+    #expect(try lib.state().trash?.count == 1)
+
+    let exported = try lib.backup(to: home)
+    let backup = try Data(contentsOf: path(exported + "/library.json"))
+    #expect(try JSONDecoder().decode(LibraryState.self, from: backup).trash == nil)
+
+    let replacement = try lib.state().assets[0]
+    try lib.moveToTrash(replacement)
+    #expect(throws: (any Error).self) { try lib.emptyTrash(expected: [original.id]) }
+    try lib.restoreFromTrash(original.id)
+    #expect(try lib.document(name: name).1 == first)
+    try lib.emptyTrash(expected: [replacement.id])
+    #expect(try lib.state().trash == nil)
+    #expect(try revisionFolders().count == 1)
+  }
+
+  @Test func pruneListsWhatItDeletesAndSkipsDamagedLeftovers() throws {
+    try lib.apply(importPlan())
+    let original = try lib.state().assets[0]
+    try lib.edit(name: name, baseline: original.current, text: revised)
+    try lib.edit(name: name, baseline: lib.state().assets[0].current, text: revised + "\nThird")
+    let item = try lib.state().assets[0]
+    let state = try lib.state()
+    // The imported revision is still the baseline of .claude/skills/review.
+    #expect(state.prunableRevisions(of: item) == [item.revisions[1]])
+
+    let damaged = path(".harnexit/revisions/" + item.revisions[1] + "/SKILL.md")
+    try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: damaged.path)
+    try Data("tampered".utf8).write(to: damaged)
+    try fm.createDirectory(
+      at: path(".harnexit/revisions/.gc-" + UUID().uuidString + "/nested"),
+      withIntermediateDirectories: true)
+    try lib.prune(item)
+    #expect(try lib.state().assets[0].revisions == [item.revisions[0], item.revisions[2]])
+    #expect(try Set(revisionFolders()) == [item.revisions[0], item.revisions[2]])
+    #expect(try lib.state().prunableRevisions(of: lib.state().assets[0]).isEmpty)
   }
   @Test func nestedAdapterAndLegacyRecord() throws {
     let bytes = Data(#"{"id":"opencode","name":"OpenCode","base":".config/opencode"}"#.utf8)
@@ -285,6 +401,10 @@ import Testing
   @Test func testMCPConfigurationIsExclusiveAndOffline() throws {
     for harness in MCPTarget.allCases {
       let config = try MCPConfig(target: harness, name: "docs", endpoint: "https://example.org/mcp")
+      if fm.fileExists(atPath: path(config.relativePath).path) {
+        #expect(try String(contentsOf: path(config.relativePath)) == config.text)
+        continue
+      }
       try config.create(in: home)
       #expect(try String(contentsOf: path(config.relativePath)) == config.text)
       #expect(throws: (any Error).self) { try config.create(in: home) }
@@ -296,4 +416,52 @@ import Testing
       try MCPConfig(target: .codex, name: "docs", endpoint: "https://example.org/?token=value")
     }
   }
+}
+
+extension WorkspaceTests {
+  @Test func repositoryAndHomeSkillRoots() throws {
+    for (harness, personal, _) in [
+      (Harness.pi, SkillRoot.piHome, SkillRoot.pi), (.copilot, .copilotHome, .copilot),
+      (.opencode, .opencode, .opencodeProject),
+    ] {
+      try fm.createDirectory(
+        at: path(personal.rawValue + "/skills"), withIntermediateDirectories: true)
+      let personalRows = try discover(home: home)
+      #expect(personalRows.first { $0.harness == harness }?.roots.first == personal)
+    }
+    try fm.createDirectory(at: path(".git"), withIntermediateDirectories: true)
+    try lib.apply(importPlan())
+    try detachOriginal()
+    for (harness, project) in [
+      (Harness.pi, SkillRoot.pi), (.copilot, .copilot), (.opencode, .opencodeProject),
+    ] {
+      try fm.createDirectory(at: path(project.rawValue), withIntermediateDirectories: true)
+      let plan = try lib.preview(name: name, harness: harness, deploy: true)
+      #expect(plan.root == project)
+      try lib.apply(plan)
+      let rows = try discover(home: home)
+      #expect(rows.first { $0.harness == harness }?.skills.first?.root == project)
+      #expect(try lib.preview(name: name, harness: harness, deploy: false).digest == plan.digest)
+    }
+  }
+}
+
+@Test func serverFormatRoundTrip() throws {
+  for target in MCPTarget.allCases {
+    let config = try MCPConfig(target: target, name: "docs", endpoint: "https://example.org/one")
+    let file = ServerFile(target: target, path: target.configurationPath, text: config.text)
+    #expect(file.entries["docs"] == "https://example.org/one")
+    let added = try file.changing("extra", to: "https://example.org/two")
+    let modified = try ServerFile(target: target, path: file.id, text: added).changing(
+      "docs", to: "https://example.org/changed")
+    let removed = try ServerFile(target: target, path: file.id, text: modified).changing(
+      "extra", to: nil)
+    #expect(
+      ServerFile(target: target, path: file.id, text: removed).entries == [
+        "docs": "https://example.org/changed"
+      ])
+  }
+  let jsonc = "{// preserve\n\"mcp\":{\"servers\":{}}}"
+  let file = ServerFile(target: .opencode, path: "opencode.jsonc", text: jsonc)
+  #expect(throws: (any Error).self) { try file.changing("docs", to: "https://example.org") }
 }

@@ -25,11 +25,15 @@ package func component(_ name: String) throws {
 
 package final class Directory {
   package let fd: Int32
+  package private(set) var isUserHome = false
   init(fd: Int32) { self.fd = fd }
   package convenience init(home: URL) throws {
     let descriptor = open(home.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
     try check(descriptor >= 0, "Open selected folder")
     self.init(fd: descriptor)
+    isUserHome =
+      home.standardizedFileURL.path
+      == FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
   }
   deinit { close(fd) }
 
@@ -97,6 +101,27 @@ package final class Directory {
       result.append(name)
     }
     return (result.sorted(), inspected, false)
+  }
+
+  /// Reads at most `limit` bytes of a regular file without following a link.
+  package func head(_ name: String, limit: Int) throws -> (data: Data, size: Int) {
+    try component(name)
+    let descriptor = openat(fd, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+    try check(descriptor >= 0, "Read \(name)")
+    defer { close(descriptor) }
+    var st = stat()
+    try check(fstat(descriptor, &st) == 0, "Inspect \(name)")
+    guard st.st_mode & 0o170000 == 0o100000 else { throw HubError("\(name) isn't a regular file.") }
+    var result = Data()
+    var buffer = [UInt8](repeating: 0, count: 65536)
+    while result.count < limit {
+      let count = read(descriptor, &buffer, min(buffer.count, limit - result.count))
+      if count < 0 && errno == EINTR { continue }
+      try check(count >= 0, "Read \(name)")
+      if count == 0 { break }
+      result.append(contentsOf: buffer.prefix(count))
+    }
+    return (result, Int(st.st_size))
   }
 
   package func flush() throws { try check(fsync(fd) == 0, "Flush directory") }

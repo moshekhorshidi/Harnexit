@@ -6,9 +6,20 @@ import SkillInventory
 #endif
 
 let args = Array(CommandLine.arguments.dropFirst())
-let usage =
-  "Usage: " + URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent
-  + " discover [--json|--null] <inventory-root>"
+let tool = URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent
+var usage = """
+  Usage: \(tool) discover [--json|--null] <inventory-root>
+         \(tool) context [--json] <home-or-project>
+  """
+#if canImport(HarnexitKit)
+  usage += """
+
+           \(tool) app
+           \(tool) sync --dry-run <harness-id> <skill> <workspace>
+           \(tool) mcp render <claude|cursor|codex|pi|copilot|opencode|antigravity|antigravityCLI> <server-name> <https-url>
+           \(tool) mcp test <https-url>
+    """
+#endif
 if args.isEmpty || args == ["--help"] || args == ["-h"] {
   print(usage)
   exit(0)
@@ -18,6 +29,33 @@ if args == ["--version"] || args == ["-V"] {
   exit(0)
 }
 #if canImport(HarnexitKit)
+  // Opens the Harnexit window. The CLI ships inside Harnexit.app/Contents/Helpers,
+  // so a linked `harnexit` opens the app it belongs to. A standalone build opens
+  // the installed app by bundle identifier.
+  if args == ["app"] {
+    let bundle = Bundle.main.executableURL?.resolvingSymlinksInPath()
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let opener = Process()
+    opener.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+    opener.arguments =
+      bundle?.pathExtension == "app"
+      ? [bundle!.path] : ["-b", "io.github.moshekhorshidi.harnesshub"]
+    // terminationStatus is only valid after a successful launch.
+    let launched = (try? opener.run()) != nil
+    if launched { opener.waitUntilExit() }
+    guard launched, opener.terminationStatus == 0 else {
+      FileHandle.standardError.write(
+        Data("Harnexit.app wasn't found. Install it in /Applications, then try again.\n".utf8))
+      exit(1)
+    }
+    exit(0)
+  }
+  // Exit 0 when the server accepted an MCP session, 1 otherwise.
+  if args.count == 3, Array(args.prefix(2)) == ["mcp", "test"] {
+    let report = MCPProbe().checkAndWait(endpoint: args[2])
+    for line in report.lines { print(line) }
+    exit(report.outcome == .connected ? 0 : 1)
+  }
   do {
     if args.count == 5, Array(args.prefix(2)) == ["mcp", "render"],
       let target = MCPTarget.allCases.first(where: { String(describing: $0) == args[2] })
@@ -40,6 +78,33 @@ if args == ["--version"] || args == ["-V"] {
     exit(1)
   }
 #endif
+if args.first == "context", args.count == 2 || (args.count == 3 && args[1] == "--json") {
+  do {
+    let found = try discoverContext(home: URL(fileURLWithPath: args.last!))
+    if args.count == 3 {
+      let encoder = JSONEncoder()
+      encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+      print(String(decoding: try encoder.encode(found), as: UTF8.self))
+    } else {
+      for issue in found.issues {
+        FileHandle.standardError.write(
+          Data(("Partial inventory at " + issue.path + ". " + issue.message + "\n").utf8))
+      }
+      for kind in ContextKind.allCases {
+        let items = found.items.filter { $0.kind == kind }
+        print("\(kind.title): \(items.count)")
+        for item in items {
+          let readers = item.readers.map(\.rawValue).joined(separator: ", ")
+          print("  \(item.name)  \(item.path)" + (readers.isEmpty ? "" : "  [\(readers)]"))
+        }
+      }
+    }
+    exit(0)
+  } catch {
+    FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+    exit(1)
+  }
+}
 guard args.first == "discover",
   args.count == 2 || (args.count == 3 && ["--json", "--null"].contains(args[1]))
 else {
@@ -47,7 +112,10 @@ else {
   exit(2)
 }
 do {
-  let rows = try discover(home: URL(fileURLWithPath: args.last!))
+  let folder = URL(fileURLWithPath: args.last!)
+  let rows =
+    try args.count == 3 && args[1] == "--null"
+    ? legacyInventory(home: folder) : discover(home: folder)
   if !args.contains("--json") {
     var reported = Set<InventoryIssue>()
     for issue in rows.flatMap(\.issues) where reported.insert(issue).inserted {
@@ -64,7 +132,7 @@ do {
     field("harness-hub-inventory")
     field("2")
     // Version 2 consumers expect the six original adapter records.
-    for row in rows where row.harness != .antigravityCLI && row.harness != .antigravityIDE {
+    for row in rows {
       let native = row.harness.readRoots[0]
       for part in [
         "harness", row.harness.stableID, row.harness.rawValue, native.rawValue,
