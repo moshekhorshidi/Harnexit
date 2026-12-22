@@ -28,6 +28,26 @@ struct LibraryView: View {
   var body: some View {
     let items = visible
     let current = items.first { $0.id == choice } ?? items.first
+    libraryContent(items, current: current).frame(maxWidth: .infinity, maxHeight: .infinity)
+      .confirmationDialog(
+        operation?.title ?? "",
+        isPresented: Binding(get: { operation != nil }, set: { if !$0 { operation = nil } }),
+        presenting: operation
+      ) { op in
+        Button(op.confirm, role: op.undoable ? nil : .destructive, action: op.action)
+        if op.offerBackup {
+          Button("Export a backup first…") { exportBackup() }
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: { op in
+        Text(op.detail)
+      }
+      .sheet(item: $selected) { asset in
+        history(asset)
+      }
+  }
+
+  private func libraryContent(_ items: [Asset], current: Asset?) -> some View {
     Group {
       if model.library?.assets.isEmpty != false {
         FirstSteps(
@@ -54,38 +74,7 @@ struct LibraryView: View {
       } else {
         GeometryReader { bounds in
           HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
-              Button(action: importSkill) {
-                Label("Import skill…", systemImage: "plus").frame(maxWidth: .infinity)
-              }.buttonStyle(HarnexitButtonStyle(primary: true)).help(
-                "Choose Review import in Harnesses.")
-              Picker("Skills", selection: $archived) {
-                Text("Active").tag(false)
-                Text("Archived").tag(true)
-              }.pickerStyle(.segmented).labelsHidden()
-              TextField("Find a skill", text: $search).workspaceField()
-              Picker("Sort by", selection: $recent) {
-                Text("Name").tag(false)
-                Text("Last modified").tag(true)
-              }.workspacePicker().labelsHidden()
-              WorkspaceChoices(
-                ids: items.map(\.id), selection: Binding(get: { current?.id }, set: { choice = $0 })
-              ) {
-                ForEach(items) { asset in
-                  WorkspaceChoice(
-                    selected: current?.id == asset.id, icon: archived ? "archivebox" : "doc.text",
-                    action: { choice = asset.id }
-                  ) {
-                    VStack(alignment: .leading, spacing: 4) {
-                      Text(asset.name).scaledFont(.headline).lineLimit(2)
-                      if let date = asset.modifiedAt ?? asset.savedAt?[asset.current] {
-                        Text(display.dateStyle.format(date)).scaledFont(.caption)
-                      }
-                    }
-                  }.id(asset.id)
-                }
-              }
-            }.padding(16).frame(
+            skillList(items, current: current).padding(16).frame(
               maxWidth: min(275, max(195, bounds.size.width * 0.34)), maxHeight: .infinity,
               alignment: .top
             ).background(Palette.surface)
@@ -113,45 +102,67 @@ struct LibraryView: View {
           }
         }
       }
-    }.frame(maxWidth: .infinity, maxHeight: .infinity)
-      .confirmationDialog(
-        operation?.title ?? "",
-        isPresented: Binding(get: { operation != nil }, set: { if !$0 { operation = nil } }),
-        presenting: operation
-      ) { op in
-        Button(op.confirm, role: op.undoable ? nil : .destructive, action: op.action)
-        if op.offerBackup {
-          Button("Export a backup first…") { exportBackup() }
-        }
-        Button("Cancel", role: .cancel) {}
-      } message: { op in
-        Text(op.detail)
-      }
-      .sheet(item: $selected) { asset in
-        VStack(alignment: .leading, spacing: 14) {
-          Text(asset.name + " history").scaledFont(.title2, weight: .bold)
-          Picker("Version", selection: $revision) {
-            ForEach(asset.revisions.reversed(), id: \.self) { digest in
-              Text(
-                (asset.savedAt?[digest].map(display.dateStyle.format) ?? "Saved version") + " · "
-                  + String(digest.prefix(10)) + (digest == asset.current ? " (current)" : "")
-              ).tag(digest)
+    }
+  }
+
+  private func skillList(_ items: [Asset], current: Asset?) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Button(action: importSkill) {
+        Label("Import skill…", systemImage: "plus").frame(maxWidth: .infinity)
+      }.buttonStyle(HarnexitButtonStyle(primary: true)).help(
+        "Choose Review import in Harnesses.")
+      Picker("Skills", selection: $archived) {
+        Text("Active").tag(false)
+        Text("Archived").tag(true)
+      }.pickerStyle(.segmented).labelsHidden()
+      TextField("Find a skill", text: $search).workspaceField()
+      Picker("Sort by", selection: $recent) {
+        Text("Name").tag(false)
+        Text("Last modified").tag(true)
+      }.workspacePicker().labelsHidden()
+      WorkspaceChoices(
+        ids: items.map(\.id), selection: Binding<UUID?>(get: { current?.id }, set: { choice = $0 })
+      ) {
+        ForEach(items) { asset in
+          WorkspaceChoice(
+            selected: current?.id == asset.id, icon: archived ? "archivebox" : "doc.text",
+            action: { choice = asset.id }
+          ) {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(asset.name).scaledFont(.headline).lineLimit(2)
+              if let date = asset.modifiedAt ?? asset.savedAt?[asset.current] {
+                Text(display.dateStyle.format(date)).scaledFont(.caption)
+              }
             }
-          }.workspacePicker()
-          ScrollView { RevisionDocument(asset: asset, digest: revision).id(revision) }
-          Text(
-            "Restoring changes the library version. Installed copies stay unchanged until you sync."
-          ).scaledFont(.callout).foregroundStyle(Palette.detail)
-          HStack {
-            Spacer()
-            Button("Close") { selected = nil }.keyboardShortcut(.cancelAction)
-            Button("Restore version") {
-              selected = nil
-              model.restore(asset, revision)
-            }.buttonStyle(HarnexitButtonStyle(primary: true)).disabled(revision == asset.current)
-          }
-        }.padding(20).workspaceSheet()
+          }.id(asset.id)
+        }
       }
+    }
+  }
+
+  private func history(_ asset: Asset) -> some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Text(asset.name + " history").scaledFont(.title2, weight: .bold)
+      Picker("Version", selection: $revision) {
+        ForEach(asset.revisions.reversed(), id: \.self) { digest in
+          let date = asset.savedAt?[digest].map { display.dateStyle.format($0) } ?? "Saved version"
+          let suffix = digest == asset.current ? " (current)" : ""
+          Text(date + " · " + String(digest.prefix(10)) + suffix).tag(digest)
+        }
+      }.workspacePicker()
+      ScrollView { RevisionDocument(asset: asset, digest: revision).id(revision) }
+      Text(
+        "Restoring changes the library version. Installed copies stay unchanged until you sync."
+      ).scaledFont(.callout).foregroundStyle(Palette.detail)
+      HStack {
+        Spacer()
+        Button("Close") { selected = nil }.keyboardShortcut(.cancelAction)
+        Button("Restore version") {
+          selected = nil
+          model.restore(asset, revision)
+        }.buttonStyle(HarnexitButtonStyle(primary: true)).disabled(revision == asset.current)
+      }
+    }.padding(20).workspaceSheet()
   }
 
   func details(_ asset: Asset) -> some View {
