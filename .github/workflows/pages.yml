@@ -28,7 +28,7 @@ jobs:
       - run: python3 scripts/check-site site
   deploy:
     # Publishes only from the default branch, after the check passes.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event.repository.private == false && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 10
