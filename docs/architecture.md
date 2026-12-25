@@ -34,7 +34,8 @@ Harnexit Git Sync runs the system `/usr/bin/git` from HarnexitKit (`Git.swift`, 
 
 Agent files are the locations in `ContextSource.all`, every skill root's `skills` folder, `.opencode/skills`, `.mcp.json` and `.cursor/mcp.json`. Status, diffs and incoming changes are limited to them. `CLAUDE.local.md`, `.claude/settings.local.json`, `.claude/agent-memory-local` and any `*.local.*` file are personal: shown, never staged.
 
-- **Connect** requires explicit trust for the current workspace and the repository's top folder and adds `/.harnexit/` to `.git/info/exclude`, which isn't committed, so Harnexit's library never shows up in `git status`.
+- **Connect** verifies the repository root after the user grants trust. It leaves Git metadata intact. The library creates a local `.gitignore` inside its vault when one is missing, including when Git Sync is off. Existing ignore rules and tracked files require separate review.
+- **Staged edits** on selected files stop sharing before branch creation. Unrelated staged files remain in the index.
 - **Clone** accepts `https://`, `ssh://` and `git@host:owner/repo` addresses only, runs `git clone --` with `GIT_ALLOW_PROTOCOL=https:ssh`, and refuses a destination that exists and isn't empty. Choosing the home folder as the parent clones into `~/Developer` instead.
 - **Check for updates** runs `git fetch --prune`, in the background after approval. Incoming changes are `git diff HEAD...@{u}` on the agent files.
 - **Pull** runs `git pull --ff-only`. When local edits or a diverged branch would need a merge, Git refuses and nothing changes.
@@ -43,3 +44,11 @@ Agent files are the locations in `ContextSource.all`, every skill root's `skills
 Editing writes through the same create-or-swap path as Copy to, after a format check: JSON and JSONC must parse to an object, TOML gets a structural check with line numbers, and Markdown front matter must be valid YAML.
 
 The App Sandbox can't run `/usr/bin/git`, so Harnexit Git Sync needs a different design for a Mac App Store build.
+
+## Workspace refresh and Git concurrency
+
+The active workspace owns one FSEvents stream. Events for recognized sources are coalesced before a local scan. Changes outside skill roots reuse installations and previously discovered skill folders. Skill changes, lost events and manual refresh trigger full discovery. An automatic refresh preserves drafts and Undo, checks Git status only in an enabled repository and never initiates a fetch. The model discards results from a superseded workspace or version.
+
+Search compares filename groups against the previous index. Changed groups get new sorted destinations and normalized search keys. Removed groups are dropped. Switching folders clears the cache.
+
+Background fetch uses a separate serial queue. Cancellation interrupts Git and its dedicated process group when available. Changing workspaces cancels outstanding fetches. Pull, push, branch changes and sharing remain serialized with local writes and are unavailable during a fetch.

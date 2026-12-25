@@ -46,6 +46,15 @@ struct FileEditor: Identifiable, Sendable {
     }
   }
   // Tabs share a single build even when navigating away before it finishes.
+  var previousIndex: SearchIndex?
+  private var monitor: WorkspaceMonitor?
+  private var pendingRefresh: Task<Void, Never>?
+  private var skillsChanged = false
+  private var scanning = false
+  private let network = DispatchQueue(label: "Harnexit.fetch", qos: .utility)
+  private var activeFetch: GitCancellation?
+  private static let timing = OSSignposter(
+    subsystem: Bundle.main.bundleIdentifier ?? "Harnexit", category: "Workspace")
   var searchIndex: Task<SearchIndex, Never>?
   @Published var sharePlan: ContextShare.Plan?
   @Published var update: UpdateCheck.Status?
@@ -126,6 +135,11 @@ struct FileEditor: Identifiable, Sendable {
 
   private func loadWorkspace(_ url: URL, successMessage: String, reviewShare: Bool, enableGit: Bool)
   {
+    if url != home || !enableGit {
+      cancelFetch()
+      activeFetch = nil
+      fetching = false
+    }
     let recent = fetched[url.path].map { Date().timeIntervalSince($0) < 300 } ?? false
     let fetch = url != home || !recent
     run {
@@ -134,7 +148,6 @@ struct FileEditor: Identifiable, Sendable {
       if TeamRepo.isRepository(url) {
         if enableGit {
           do {
-            // Before the library is made, so Git ignores Harnexit's own folder.
             try TeamRepo.connect(url)
             repo = try TeamRepo.status(url)
           } catch { problem = error.localizedDescription }
@@ -144,10 +157,16 @@ struct FileEditor: Identifiable, Sendable {
       }
       let rows = try discover(home: url)
       let library = try Library(home: url).state()
-      let context = try discoverContext(home: url)
+      let context = try discoverContext(home: url, installations: rows)
       return (rows, library, context, repo, problem)
     } done: { rows, state, context, repo, problem in
       if self.home != url {
+        self.previousIndex = nil
+        self.pendingRefresh?.cancel()
+        self.monitor = WorkspaceMonitor(url) { [weak owner = self] skills in
+          Task { @MainActor in owner?.scheduleRefresh(url, skills: skills) }
+        }
+        if self.monitor == nil { self.log.error("File monitoring unavailable") }
         self.message = successMessage
         self.contextTool = nil
       }
@@ -168,6 +187,68 @@ struct FileEditor: Identifiable, Sendable {
         }
         self.remember(url)
         if fetch { self.fetchTeam(quiet: true) }
+      }
+    }
+  }
+
+  // Do not clear Undo, reopen editors, request trust or initiate network traffic.
+  private func scheduleRefresh(_ url: URL, skills: Bool = true) {
+    guard home == url else { return }
+    skillsChanged = skillsChanged || skills
+    pendingRefresh?.cancel()
+    pendingRefresh = Task { [weak self] in
+      do {
+        repeat {
+          try await Task.sleep(for: .milliseconds(300))
+        } while self?.busy == true || self?.scanning == true
+        guard let self, self.home == url else { return }
+        self.scanChanges(url)
+      } catch {}
+    }
+  }
+
+  private func scanChanges(_ url: URL) {
+    scanning = true
+    let prior = skillsChanged ? nil : context
+    let savedRows = installations
+    skillsChanged = false
+    let version = contextVersion
+    let trusted = repo != nil
+    let timing = Self.timing
+    worker.async {
+      let interval = timing.beginInterval("External refresh", id: timing.makeSignpostID())
+      defer { timing.endInterval("External refresh", interval) }
+      let result = Result {
+        let rows = prior == nil ? try discover(home: url) : savedRows
+        return (
+          rows, try discoverContext(home: url, installations: rows, reusingFoldersFrom: prior),
+          try Library(home: url).state()
+        )
+      }
+      let status = trusted ? Result { try TeamRepo.status(url) } : nil
+      DispatchQueue.main.async {
+        self.scanning = false
+        guard self.home == url else { return }
+        guard self.contextVersion == version, !self.busy else {
+          self.scheduleRefresh(url)
+          return
+        }
+        do {
+          let (rows, context, library) = try result.get()
+          self.installations = rows
+          self.context = context
+          self.library = library
+          if let status {
+            do { self.repo = try status.get() } catch {
+              self.repoProblem = error.localizedDescription
+            }
+          }
+          self.contextVersion += 1
+        } catch {
+          self.skillsChanged = true
+          self.log.error("External refresh failed")
+          self.message = "Automatic refresh failed. Refresh the folder to retry."
+        }
       }
     }
   }
@@ -193,19 +274,27 @@ struct FileEditor: Identifiable, Sendable {
     open(url, reviewShare: reviewShare)
   }
 
-  /// Fetches the team's branch in the background, then reads the state again.
-  /// Other work waits in the queue rather than running alongside Git.
+  func cancelFetch() {
+    activeFetch?.cancel()
+  }
   func fetchTeam(quiet: Bool = false) {
-    guard let home, let current = repo, current.remote != nil, !fetching else { return }
+    guard let home, let current = repo, current.remote != nil, !busy, !fetching else { return }
     fetching = true
-    worker.async {
+    let token = GitCancellation()
+    activeFetch = token
+    let timing = Self.timing
+    network.async {
+      let interval = timing.beginInterval("Git fetch", id: timing.makeSignpostID())
+      defer { timing.endInterval("Git fetch", interval) }
       let result = Result { () throws -> TeamRepo.Status in
-        try TeamRepo.fetch(home)
-        return try TeamRepo.status(home)
+        try TeamRepo.fetch(home, cancellation: token)
+        return try TeamRepo.status(home, cancellation: token)
       }
       DispatchQueue.main.async {
+        guard self.activeFetch === token else { return }
+        self.activeFetch = nil
         self.fetching = false
-        guard self.home == home else { return }
+        guard self.home == home, !token.isCancelled else { return }
         switch result {
         case .success(let status):
           let changed = self.repo?.files != status.files || self.repo?.incoming != status.incoming
@@ -229,6 +318,10 @@ struct FileEditor: Identifiable, Sendable {
     }
   }
   func pullTeam() {
+    guard !fetching else {
+      message = "Wait for the fetch to finish or cancel it first."
+      return
+    }
     guard let home, let count = repo?.incoming.count else { return }
     run {
       try TeamRepo.pull(home)
@@ -241,6 +334,10 @@ struct FileEditor: Identifiable, Sendable {
     }
   }
   func pushTeam() {
+    guard !fetching else {
+      message = "Wait for the fetch to finish or cancel it first."
+      return
+    }
     guard let home, let branch = repo?.branch else { return }
     run {
       try TeamRepo.push(home)
@@ -257,6 +354,10 @@ struct FileEditor: Identifiable, Sendable {
     }
   }
   func shareWithTeam(_ paths: [String], message text: String, branch: String) {
+    guard !fetching else {
+      message = "Wait for the fetch to finish or cancel it first."
+      return
+    }
     guard let home else { return }
     sharingWithTeam = false
     run {
@@ -275,6 +376,10 @@ struct FileEditor: Identifiable, Sendable {
     }
   }
   func switchBranch(to branch: String) {
+    guard !fetching else {
+      message = "Wait for the fetch to finish or cancel it first."
+      return
+    }
     guard let home else { return }
     run {
       try TeamRepo.switchBranch(home, to: branch)

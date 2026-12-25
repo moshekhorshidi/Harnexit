@@ -2,12 +2,24 @@ import Darwin
 import Foundation
 import SkillInventory
 
+public final class GitCancellation: @unchecked Sendable {
+  private let lock = NSLock()
+  private var cancelled = false
+  public init() {}
+  public func cancel() { lock.withLock { cancelled = true } }
+  public var isCancelled: Bool { lock.withLock { cancelled } }
+}
+
 /// Runs the system `git` for one folder. Arguments go straight to the process,
 /// never through a shell. Git never asks for anything here: it signs in with
 /// the user's SSH agent or credential helper, or fails with its own message.
 public struct Git: Sendable {
   public let root: URL
-  public init(root: URL) { self.root = root }
+  private let cancellation: GitCancellation?
+  public init(root: URL, cancellation: GitCancellation? = nil) {
+    self.root = root
+    self.cancellation = cancellation
+  }
 
   static let executable = URL(fileURLWithPath: "/usr/bin/git")
 
@@ -121,6 +133,7 @@ public struct Git: Sendable {
     _ arguments: [String], timeout: TimeInterval, environment extra: [String: String],
     input: Data? = nil
   ) throws -> Data {
+    if cancellation?.isCancelled == true { throw CancellationError() }
     let process = Process()
     process.executableURL = Self.executable
     // Literal pathspecs: a file name is never read as a pattern.
@@ -175,11 +188,23 @@ public struct Git: Sendable {
     do { try process.run() } catch {
       throw Failure(command: arguments.first ?? "", output: error.localizedDescription)
     }
-    if exited.wait(timeout: .now() + timeout) == .timedOut {
-      process.terminate()
-      if exited.wait(timeout: .now() + 0.5) == .timedOut {
-        kill(process.processIdentifier, SIGKILL)
+    let deadline = DispatchTime.now() + timeout
+    while exited.wait(
+      timeout: cancellation == nil ? deadline : min(deadline, .now() + .milliseconds(50)))
+      == .timedOut
+    {
+      guard cancellation?.isCancelled == true || DispatchTime.now() >= deadline else { continue }
+      let pid = process.processIdentifier
+      // Signal helpers only if Git owns a separate process group.
+      if pid > 1 && process.isRunning {
+        let target = getpgid(pid) == pid ? -pid : pid
+        kill(target, SIGTERM)
+        if exited.wait(timeout: .now() + 0.5) == .timedOut && process.isRunning {
+          kill(target, SIGKILL)
+          _ = exited.wait(timeout: .now() + 1)
+        }
       }
+      if cancellation?.isCancelled == true { throw CancellationError() }
       throw Failure(
         command: arguments.first ?? "", output: "timed out after \(Int(timeout)) seconds.")
     }

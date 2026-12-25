@@ -7,6 +7,12 @@ to measure that, the targets, what is automated, and the latest baseline.
 Work in this order: measure a baseline, optimize, then run the same profiles again on the
 same Mac.
 
+## Incremental indexing and cancellation checks
+
+Run `HARNEXIT_STABILITY_CYCLES=100 ./scripts/test-performance --profiles large,very-large --suites Search,Interface,Memory --iterations 3` for repeated additions and deletions. The Search suite checks unchanged group reuse each cycle. The incremental metric measures updating the in-memory index from a file list. It excludes FSEvents latency, the 300 ms coalescing window, discovery and UI rendering. Use Instruments Points of Interest to correlate **External refresh**, **Build index**, **Filter index** and **Git fetch**. No paths or file contents are included in these intervals.
+
+After `./scripts/test-macos`, run `HARNEXIT_PERF=1 swift test --package-path macos --skip-build --disable-xctest --filter cancelStalledFetch`. This uses a loopback server, checks cancellation within two seconds, checks for surviving Git processes and reads repository status again.
+
 ## Run it
 
 ```sh
@@ -191,9 +197,9 @@ The first rerun (`20261221-201822`) included Git and MCP. It missed two Search o
 | Open plus full index, median with warm filesystem | 607 ms | 3,037 ms | 3 / 15 s |
 | Skills found | 2,091/2,091 | 10,349/10,349 | 100% |
 
-The earlier Git and MCP run measured 4.42 s for reviewing 11,000 files (baseline 155 s), 25.03 s for the stalled fetch (budget 30 s) and 38 ms p95 for listing all 10,000 tools. Git review still reads individual settings files. A stalled fetch can still delay queued work. These timings predate the final password pattern adjustment. Retest before shipping.
+The earlier Git and MCP run measured 4.42 s for reviewing 11,000 files (baseline 155 s), 25.03 s for the stalled fetch (budget 30 s) and 38 ms p95 for listing all 10,000 tools. Git review still reads individual settings files. These measurements predate isolation of background fetches. These timings predate the final password pattern adjustment. Retest before shipping.
 
-Key paths for follow-up include `WorkspaceSearch.swift` (index builder, cached results and debounce), `Inventory.swift` (root scan budget), `TeamRepo.swift` (fetch and warnings) and `CodeEditor.swift` (temporary layout attributes). The editor uses syntax heuristics and highlights added or modified lines, with position-based comparison above 2,000 combined lines. Deleted lines have no visible text to shade. Above 256 KiB the editor uses plain text.
+Key paths for follow-up include `SearchIndex.swift` (incremental index) and `WorkspaceSearch.swift` (cached results and debounce), `Inventory.swift` (root scan budget), `TeamRepo.swift` (fetch and warnings) and `CodeEditor.swift` (temporary layout attributes). The editor uses syntax heuristics and highlights added or modified lines, with position-based comparison above 2,000 combined lines. Deleted lines have no visible text to shade. Above 256 KiB the editor uses plain text.
 
 **Release gates** include clean-Mac installation, Developer ID signing and notarization, bundle identifier and preference migration review, accessibility, editor input and scrolling checks, testing other hardware, sleep and wake, the eight-hour soak and the 100K stress profile. Confirm public repository visibility and commit email preferences before publishing. PDF, Office, archive and font sharing remain restricted when the contents cannot be inspected. LFS pointers require an LFS client. A vault ignore file does not remove files previously tracked by Git.
 
@@ -255,17 +261,17 @@ data loss or outdated work that isn't cancelled.
 | P0 | Opening the Search page builds the index and lists every file on the main thread before anything is typed. The app freezes for 480 ms at 10,000 files and 1.3 s at 50,000, and the page adds 171 MB. | Background indexing with the first 50 groups and up to eight destinations per group visible initially. Both lists expand on demand. |
 | P0 | Search filters in the view body on the main thread, on every keystroke, and never cancels an outdated search. At 50,000 files a single-letter query blocks typing for about 250 ms per keystroke. | Background filtering with cancellation checks and a final check before publishing results. |
 | P1 | There is no debounce, so every keystroke starts a full search. | Implemented a 150 ms debounce for nonempty input. Clearing the field restores the cached groups immediately. |
-| P1 | The search index is rebuilt on the main actor after every refresh: 142 ms at 50,000 files. | One shared index build per workspace version. Refresh still invalidates the entire index. Incremental updates remain open. |
+| P1 | The search index is rebuilt on the main actor after every refresh: 142 ms at 50,000 files. | One shared index build per workspace version. Search reuses the sorted choices and normalized keys of unchanged filename groups. |
 | P1 | Skill discovery stops after 4,096 entries in one folder (`Inventory.swift`), so 57 of 10,349 skills are missing at 50,000 files. The app says "Inventory entry limit reached". | Removed the per-folder limit. The overall budget remains 8,192 directory entries per root. |
 | P1 | The share review starts Git once per file (`git show HEAD:path`): 15 s for 1,100 files and 155 s for 11,000. | Only configuration files need a committed copy for comparison. Configuration-heavy shares could still benefit from batching. |
-| P1 | Git Sync and library work share one serial queue, so a stalled fetch blocks other work until its 90-second timeout. | The fetch deadline is now 25 seconds. Queue isolation and user cancellation remain open. |
-| P1 | There are no `OSSignposter` intervals, so Instruments can't show where time goes in the app. | Search indexing and filtering have signpost intervals. Other operations still need coverage. |
+| P1 | Git Sync and library work share one serial queue, so a stalled fetch blocks other work until its 90-second timeout. | The fetch deadline is now 25 seconds. Fetch runs on a separate queue with a Cancel fetch action. |
+| P1 | There are no `OSSignposter` intervals, so Instruments can't show where time goes in the app. | Instruments intervals cover indexing, filtering, external refresh and Git fetch. |
 | P2 | Each sync preview runs a full skill discovery, about 107 ms per skill at 10,000 files. | Open: reuse the inventory that's already loaded. |
 | P2 | Each Git command first runs a separate configuration check, which doubles the number of Git processes. | Open: check once per operation. |
 | P2 | A server with more tools than fit in 1 MB shows as connected with no tools, without saying why. | Tool responses have a separate 4 MiB limit. An unavailable list is reported explicitly. |
 | P2 | Cancelling an MCP connection test reports "didn't finish answering within 10 seconds". | Cancellation now has its own message. |
 | P2 | Any failure to start Git is reported as "Install Apple's Command Line Tools", which hid the leak above. | Launch failures now preserve the underlying error. |
-| P2 | Harnexit doesn't watch files, so changes made in other apps show only after Refresh. | Open: an FSEvents watcher with coalescing |
+| P2 | Harnexit doesn't watch files, so changes made in other apps show only after Refresh. | FSEvents coalesces relevant changes. Manual Refresh remains available. |
 | P2 | Harnexit doesn't reopen the last workspace at launch. | Open |
 
 ## Adding a benchmark

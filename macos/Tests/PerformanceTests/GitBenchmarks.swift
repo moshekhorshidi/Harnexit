@@ -161,23 +161,30 @@ import Testing
     #expect(left.isEmpty, "Left running: \(left)")
   }
 
-  /// A remote that refuses connections fails at once with Git's message.
-  @Test func refusedConnection() throws {
-    let repo = try Self.smallRepository(remote: "https://127.0.0.1:9/team/agents.git")
+  @Test func cancelStalledFetch() async throws {
+    let server = try SilentServer()
+    defer { server.stop() }
+    let repo = try Self.smallRepository(remote: "https://127.0.0.1:\(server.port)/team/agents.git")
     defer { try? FileManager.default.removeItem(at: repo.deletingLastPathComponent()) }
-    var message = ""
-    let ms = timed {
-      do { try TeamRepo.fetch(repo) } catch { message = error.localizedDescription }
-    }.1
-    Report.record(
-      "Fetch with the connection refused", area: "Git", value: ms, goal: .atMost(5_000, .value),
-      note: message.isEmpty ? "no error reported" : String(message.prefix(140)))
-    #expect(!message.isEmpty)
+    let token = GitCancellation()
+    let start = Date()
+    let task = Task.detached { try TeamRepo.fetch(repo, cancellation: token) }
+    try await Task.sleep(for: .milliseconds(500))
+    let before = Date()
+    token.cancel()
+    do {
+      try await task.value
+      Issue.record("Expected cancellation")
+    } catch is CancellationError {}
+    let latency = -before.timeIntervalSinceNow * 1000
+    Report.record("Cancel stalled fetch", area: "Git", value: latency, goal: .atMost(2000, .value))
+    #expect(latency < 2000)
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(Resources.gitProcesses(since: start).isEmpty)
+    _ = try TeamRepo.status(repo)
   }
 
-  /// A remote that accepts the connection and never answers, like a stalled
-  /// network. Git Sync work waits in the app's queue meanwhile, so this is how
-  /// long library actions can be held up. Opt in with HARNEXIT_PERF_NETWORK=1.
+  /// Measure the network deadline independently of cancellation.
   @Test(
     .enabled(if: Perf.environment["HARNEXIT_PERF_NETWORK"] == "1"), .timeLimit(.minutes(5)))
   func stalledNetwork() throws {
@@ -196,7 +203,7 @@ import Testing
       "Fetch from a server that never answers", area: "Git", value: ms,
       goal: .atMost(30_000, .value),
       note: (message.isEmpty ? "no error reported" : String(message.prefix(120)))
-        + "; other Git Sync and library work waits this long")
+        + "")
     Report.record(
       "Git processes left after a stalled fetch", area: "Git", unit: "count",
       value: Double(left.count), goal: .atMost(0, .value), note: left.joined(separator: ", "))

@@ -79,10 +79,6 @@ public final class Library {
     self.readOnly = readOnly
     home = try Directory(home: url)
     vault = try Self.vault(in: home, create: !readOnly)
-    // Protect the local library even when the user declines Git access.
-    if !readOnly, try vault.info(".gitignore") == nil {
-      try vault.writeNew(".gitignore", Data("*\n".utf8))
-    }
     objects = try vault.child("revisions", create: !readOnly)
     lock = openat(
       vault.fd, "lock",
@@ -103,7 +99,13 @@ public final class Library {
   }
 
   static func vault(in home: Directory, create: Bool) throws -> Directory {
-    try home.child(vaultName(in: home), create: create)
+    let vault = try home.child(vaultName(in: home), create: create)
+    // Cover every creation path, including backup copies saved before the library opens.
+    if create, try vault.info(".gitignore") == nil {
+      try vault.writeNew(".gitignore", Data("*\n".utf8))
+      try vault.flush()
+    }
+    return vault
   }
 
   private func locked<T>(_ action: (inout LibraryState) throws -> T) throws -> T {

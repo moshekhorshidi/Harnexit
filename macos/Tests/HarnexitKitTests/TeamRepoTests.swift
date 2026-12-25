@@ -64,6 +64,35 @@ private struct Team {
 }
 
 @Suite(.serialized) struct TeamRepoTests {
+  @Test func connectingPreservesExistingGitMetadata() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let exclude = team.lead.appendingPathComponent(".git/info/exclude")
+    let bytes = Data([35, 32, 255, 10])
+    try bytes.write(to: exclude)
+    try TeamRepo.connect(team.lead)
+    #expect(try Data(contentsOf: exclude) == bytes)
+    let old = try team.read(team.lead, "AGENTS.md")
+    try ContextShare.save(home: team.lead, path: "AGENTS.md", before: old, text: "updated")
+    let status = try Git(root: team.lead).text(["status", "--porcelain", "--untracked-files=all"])
+    #expect(!status.contains(".harnexit"))
+  }
+
+  @Test func sharingPreservesPartialStaging() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let git = Git(root: team.lead)
+    try team.write(team.lead, "AGENTS.md", "staged")
+    try git.run(["add", "AGENTS.md"])
+    try team.write(team.lead, "AGENTS.md", "other edits")
+    #expect(throws: HubError.self) {
+      try TeamRepo.share(team.lead, paths: ["AGENTS.md"], message: "test", branch: "harnexit/check")
+    }
+    #expect(git.branch == "main")
+    #expect(try git.text(["show", ":AGENTS.md"]) == "staged")
+    #expect(try team.read(team.lead, "AGENTS.md") == "other edits")
+  }
+
   @Test func sharingCommitsOnlyTheChosenAgentFilesOnABranch() throws {
     let team = try Team()
     defer { try? FileManager.default.removeItem(at: team.base) }

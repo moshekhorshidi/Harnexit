@@ -265,7 +265,7 @@ struct Workspace: View {
     } message: { request in
       Text(
         request.url.path
-          + "\n\nOnly open repositories from a trusted source. Git Sync reads local Git settings, updates local exclusions and automatically fetches remote changes using your Git sign-in. Trust lasts until you change workspaces or quit. Opening without Git Sync leaves Git settings untouched. Keep the local library out of source control."
+          + "\n\nOnly open repositories from a trusted source. Git Sync reads local Git settings and automatically fetches remote changes using your Git sign-in. Trust lasts until you change workspaces or quit. Opening without Git Sync leaves Git settings untouched. Keep the local library out of source control."
       )
     }
     .sheet(item: $model.review) { review in ReviewView(review: review).textSelection(.enabled) }

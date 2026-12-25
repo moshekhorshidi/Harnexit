@@ -222,9 +222,13 @@ public struct ContextInventory: Codable, Sendable {
   public var issues: [ContextIssue]
 }
 
-public func discoverContext(home: URL) throws -> ContextInventory {
+public func discoverContext(
+  home: URL, installations: [Installation]? = nil, reusingFoldersFrom prior: ContextInventory? = nil
+) throws
+  -> ContextInventory
+{
   let scan = ContextScan(home: try Directory(home: home))
-  return try scan.run()
+  return try scan.run(installations, prior: prior)
 }
 
 /// The text behind an item: a file, one section of a settings file, or a
@@ -269,11 +273,15 @@ final class ContextScan {
 
   init(home: Directory) { self.home = home }
 
-  func run() throws -> ContextInventory {
+  func run(_ installations: [Installation]?, prior: ContextInventory?) throws -> ContextInventory {
     for source in ContextSource.all {
       do { try collect(source) } catch { report(source.path, error) }
     }
-    skillFolders()
+    if let prior, prior.issues.isEmpty {
+      items.append(contentsOf: prior.items.filter { $0.isFolder })
+    } else {
+      skillFolders(installations)
+    }
     resolveReaders()
     return .init(items: items, issues: issues)
   }
@@ -467,10 +475,10 @@ final class ContextScan {
     } catch { report(path, error) }
   }
 
-  private func skillFolders() {
+  private func skillFolders(_ installations: [Installation]?) {
     var seen = Set<String>()
     var skills = [(path: String, name: String, readers: [Harness])]()
-    let rows = (try? discover(home: home)) ?? []
+    let rows = installations ?? (try? discover(home: home)) ?? []
     for row in rows {
       for skill in row.skills where !skill.linked && seen.insert(skill.id).inserted {
         skills.append(

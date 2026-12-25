@@ -105,7 +105,7 @@ public struct MCPProbe: Sendable {
   }
 
   private func run(_ url: URL) async -> MCPConnectionReport {
-    let guardRedirects = HTTPSRedirectsOnly()
+    let guardRedirects = MCPRedirectPolicy(origin: url)
     let session = URLSession(
       configuration: configuration, delegate: guardRedirects, delegateQueue: nil)
     defer { session.invalidateAndCancel() }
@@ -129,7 +129,7 @@ public struct MCPProbe: Sendable {
       case 403:
         return Self.failure("The server refused access (HTTP 403).")
       case 300..<400:
-        return Self.failure("The server redirected to an address that isn't HTTPS.")
+        return Self.failure("The redirect was blocked. Enter the final HTTPS endpoint directly.")
       case 404, 405:
         if await usesOlderTransport(session, url) {
           return MCPConnectionReport(
@@ -188,7 +188,7 @@ public struct MCPProbe: Sendable {
         end.httpMethod = "DELETE"
         end.setValue(id, forHTTPHeaderField: "Mcp-Session-Id")
         end.setValue(version, forHTTPHeaderField: "MCP-Protocol-Version")
-        _ = try? await session.data(for: end)
+        if let (bytes, _) = try? await session.bytes(for: end) { bytes.task.cancel() }
       }
       return report
     } catch is CancellationError {
@@ -217,12 +217,14 @@ public struct MCPProbe: Sendable {
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     guard let replyID, (200..<300).contains(http.statusCode) else { return (http, nil) }
     let type = http.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+    let limit = (replyID == 2 ? 4 : 1) * Self.byteLimit
     var read = 0
     if type.hasPrefix("text/event-stream") {
       var pending = ""
-      for try await line in bytes.lines {
+      // Bound input before decoding, even if a server never terminates its first line.
+      for try await line in bytes.prefix(limit + 1).lines {
         read += line.utf8.count + 1
-        guard read <= (replyID == 2 ? 4 : 1) * Self.byteLimit else { break }
+        guard read <= limit else { break }
         if line.hasPrefix("data:") {
           pending += line.dropFirst(5).trimmingCharacters(in: .whitespaces)
           guard let parsed = Self.parse(Data(pending.utf8)) else { continue }
@@ -237,7 +239,7 @@ public struct MCPProbe: Sendable {
     var data = Data()
     for try await byte in bytes {
       data.append(byte)
-      guard data.count <= (replyID == 2 ? 4 : 1) * Self.byteLimit else { return (http, nil) }
+      guard data.count <= limit else { return (http, nil) }
     }
     return (http, Self.parse(data).flatMap { Self.response($0, id: replyID) })
   }
@@ -253,7 +255,7 @@ public struct MCPProbe: Sendable {
     else { return false }
     var count = 0
     do {
-      for try await line in bytes.lines {
+      for try await line in bytes.prefix(Self.byteLimit).lines {
         if line.hasPrefix("event:") {
           return line.dropFirst(6).trimmingCharacters(in: .whitespaces) == "endpoint"
         }
@@ -290,13 +292,22 @@ public struct MCPProbe: Sendable {
   }
 }
 
-/// Follows a redirect only when it stays on HTTPS.
-private final class HTTPSRedirectsOnly: NSObject, URLSessionTaskDelegate {
+/// Keep session identifiers and requests within the origin the user chose.
+final class MCPRedirectPolicy: NSObject, URLSessionTaskDelegate {
+  let origin: URL
+  init(origin: URL) { self.origin = origin }
+
+  func permits(_ target: URL) -> Bool {
+    guard MCPConfig.endpointComponents(target.absoluteString) != nil else { return false }
+    return origin.host?.lowercased() == target.host?.lowercased()
+      && (origin.port ?? 443) == (target.port ?? 443)
+  }
+
   func urlSession(
     _ session: URLSession, task: URLSessionTask,
     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
     completionHandler: @escaping (URLRequest?) -> Void
   ) {
-    completionHandler(request.url?.scheme == "https" ? request : nil)
+    completionHandler(request.url.map(permits) == true ? request : nil)
   }
 }

@@ -276,3 +276,61 @@ import Testing
       .backgroundColor, atCharacterIndex: 1, effectiveRange: nil) != nil)
   #expect(view.textStorage?.attribute(.backgroundColor, at: 1, effectiveRange: nil) == nil)
 }
+
+@Test func incrementalSearchMatchesFreshBuild() throws {
+  func file(_ path: String) -> ProjectFile { .init(name: path, path: path, target: .git(path)) }
+  let original = SearchIndex(["one.md", "two.md", "a/three.md", "gone.md"].map(file))
+  let files = ["one.md", "renamed.md", "a/three.md", "b/three.md"].map(file)
+  let next = SearchIndex(files, previous: original)
+  #expect(next.reusedGroupCount == 1)
+  let fresh = SearchIndex(files)
+  for query in ["", "two", "three", "b/three", "gone", "RENAMED"] {
+    #expect(try next.results(query) == fresh.results(query))
+  }
+}
+
+@Test @MainActor func workspaceObservesExternalEdits() async throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let model = Model()
+  model.open(root)
+  try await waitForSave(model)
+  let undo = UUID()
+  model.undoTrash = undo
+  #expect(!WorkspaceMonitor.relevant(".git/objects/ab/123"))
+  #expect(WorkspaceMonitor.relevant(".agents/skills/demo/SKILL.md"))
+  for command in ["/usr/bin/touch", "/bin/rm"] {
+    let change = Process()
+    change.executableURL = URL(fileURLWithPath: command)
+    change.arguments = [root.appendingPathComponent("AGENTS.md").path]
+    try change.run()
+    change.waitUntilExit()
+    try #require(change.terminationStatus == 0)
+    let expected = command.hasSuffix("touch")
+    let deadline = ContinuousClock.now + .seconds(6)
+    while model.context?.items.contains(where: { $0.path == "AGENTS.md" }) != expected
+      && ContinuousClock.now < deadline
+    {
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(model.context?.items.contains(where: { $0.path == "AGENTS.md" }) == expected)
+    #expect(model.undoTrash == undo)
+    #expect(model.trustRequest == nil)
+  }
+
+  let skill = root.appendingPathComponent(".agents/skills/new-skill")
+  try FileManager.default.createDirectory(at: skill, withIntermediateDirectories: true)
+  let change = Process()
+  change.executableURL = URL(fileURLWithPath: "/usr/bin/touch")
+  change.arguments = [skill.appendingPathComponent("SKILL.md").path]
+  try change.run()
+  change.waitUntilExit()
+  let deadline = ContinuousClock.now + .seconds(6)
+  while !model.installations.contains(where: { !$0.skills.isEmpty })
+    && ContinuousClock.now < deadline
+  {
+    try await Task.sleep(for: .milliseconds(50))
+  }
+  #expect(model.installations.contains { $0.skills.contains { $0.name == "new-skill" } })
+}

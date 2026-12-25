@@ -68,6 +68,29 @@ final class FakeMCPServer: URLProtocol {
 let json = ["Content-Type": "application/json"]
 
 @Suite struct MCPProbeTests {
+  @Test func redirectStaysOnTheApprovedOrigin() throws {
+    let policy = MCPRedirectPolicy(origin: try #require(URL(string: "https://docs.test/mcp")))
+    #expect(policy.permits(try #require(URL(string: "https://docs.test:443/mcp/"))))
+    for address in [
+      "https://other.test/mcp", "http://docs.test/mcp", "https://docs.test:8443/mcp",
+      "https://docs.test/mcp?key=example", "https://user@docs.test/mcp",
+    ] {
+      let url = try #require(URL(string: address))
+      #expect(!policy.permits(url))
+    }
+  }
+
+  @Test func oversizedStreamDoesNotFallThroughToALaterReply() async {
+    FakeMCPServer.serve("oversized.test") { _, _, _ in
+      .init(
+        headers: ["Content-Type": "text/event-stream"],
+        body: ":" + String(repeating: "a", count: MCPProbe.byteLimit + 1)
+          + "\ndata: " + #"{"id":1,"result":{"protocolVersion":"2025-06-18"}}"# + "\n\n")
+    }
+    let report = await FakeMCPServer.probe.check(endpoint: "https://oversized.test/mcp")
+    #expect(report.outcome == .failed)
+  }
+
   @Test func connectsListsToolsAndEndsTheSession() async {
     FakeMCPServer.serve("ok.test") { method, message, _ in
       switch (method, message?["method"] as? String) {

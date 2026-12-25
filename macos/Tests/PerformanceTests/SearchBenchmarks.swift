@@ -31,6 +31,24 @@ import Testing
         "Build search index", area: "Search", profile: profile.name, stats: build,
         note: "\(files.count) searchable entries including normalized keys")
 
+      let cycles = max(1, Int(Perf.environment["HARNEXIT_STABILITY_CYCLES"] ?? "") ?? 30)
+      let baseline = index.groups.count
+      var added = false
+      let refresh = sample(iterations: cycles, warmup: 0) {
+        added.toggle()
+        if added {
+          files.append(
+            ProjectFile(name: "probe", path: "stability-probe.md", target: .git("probe")))
+        } else {
+          files.removeLast()
+        }
+        index = SearchIndex(files, previous: index)
+        #expect(index.reusedGroupCount == baseline)
+        #expect(index.groups.count == baseline + (added ? 1 : 0))
+      }
+      Report.record(
+        "Incremental refresh", area: "Search", profile: profile.name, stats: refresh,
+        goal: .atMost(1000, .p95), note: "Alternating insertion and deletion")
       for (label, query) in Self.queries {
         var matches = 0
         let stats = try sample { matches = (try index.results(query)).count }

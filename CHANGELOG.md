@@ -2,6 +2,8 @@
 
 ## 0.3.1 (local release build)
 
+- External file changes refresh the workspace automatically. Search reuses unchanged filename groups.
+- Background Git fetches can be cancelled in Git Sync and no longer occupy the library queue.
 - MCP server names and new context filenames accept spaces and use hyphens between words. The MCP form previews the saved key and detects duplicates regardless of case.
 - Find servers directly in MCP. Workspace and tab searches tolerate differences in case, spaces, hyphens, periods and underscores. Workspace Search caches its index, cancels stale queries and loads results in batches.
 - The file editor highlights common Markdown and configuration syntax and shades unsaved line edits. Files over 256 KiB use plain editing.

@@ -152,9 +152,7 @@ public enum TeamRepo {
     FileManager.default.fileExists(atPath: url.appendingPathComponent(".git").path)
   }
 
-  /// Checks the folder is a repository's top folder and keeps Harnexit's own
-  /// library out of Git by listing it in .git/info/exclude, which is never
-  /// committed. Returns the repository's top folder.
+  /// Validate the root without changing Git metadata. Library owns its ignore file.
   @discardableResult
   public static func connect(_ url: URL) throws -> URL {
     let git = Git(root: url)
@@ -162,27 +160,11 @@ public enum TeamRepo {
     guard top.resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().path else {
       throw HubError("Open the repository's top folder instead: \(top.path)")
     }
-    let exclude = URL(
-      fileURLWithPath: try git.text([
-        "rev-parse", "--path-format=absolute", "--git-path", "info/exclude",
-      ])
-    )
-    let current = (try? String(contentsOf: exclude, encoding: .utf8)) ?? ""
-    let lines = Set(current.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) })
-    let missing = ["/.harnexit/", "/.harnex/", "/.harness-hub/"].filter { !lines.contains($0) }
-    if !missing.isEmpty {
-      let addition =
-        (current.isEmpty || current.hasSuffix("\n") ? "" : "\n")
-        + "# Harnexit keeps its local library here.\n" + missing.joined(separator: "\n") + "\n"
-      try FileManager.default.createDirectory(
-        at: exclude.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try Data((current + addition).utf8).write(to: exclude, options: .atomic)
-    }
     return top
   }
 
-  public static func status(_ root: URL) throws -> Status {
-    let git = Git(root: root)
+  public static func status(_ root: URL, cancellation: GitCancellation? = nil) throws -> Status {
+    let git = Git(root: root, cancellation: cancellation)
     let branch = git.branch
     let hasCommit = (try? git.text(["rev-parse", "--verify", "HEAD"])) != nil
     let upstream = hasCommit ? git.upstream : nil
@@ -321,9 +303,11 @@ public enum TeamRepo {
 
   // MARK: Changing the repository
 
-  public static func fetch(_ root: URL) throws {
-    let git = Git(root: root)
-    guard git.remoteURL() != nil else { return }
+  public static func fetch(_ root: URL, cancellation: GitCancellation? = nil) throws {
+    let git = Git(root: root, cancellation: cancellation)
+    let remote = git.remoteURL()
+    if cancellation?.isCancelled == true { throw CancellationError() }
+    guard remote != nil else { return }
     try git.run(["fetch", "--prune"], timeout: 25)
   }
 
@@ -383,6 +367,16 @@ public enum TeamRepo {
     guard !paths.isEmpty else { throw HubError("Choose at least one file to share.") }
     for path in paths where !allowed.contains(path) {
       throw HubError("\(path) isn't a changed agent file, so Harnexit won't commit it.")
+    }
+    // Adding a partially staged file would replace the user's index version.
+    // Read the index once, without passing the selected paths as arguments.
+    let staged = Set(
+      try git.fields([
+        "diff", "--cached", "--no-ext-diff", "--no-renames", "--name-only", "-z", "--",
+      ]))
+    if let path = paths.first(where: staged.contains) {
+      throw HubError(
+        "You already staged changes to \(path). Commit or unstage them before sharing this file.")
     }
     let summary = message.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !summary.isEmpty else { throw HubError("Write a short message for the team.") }

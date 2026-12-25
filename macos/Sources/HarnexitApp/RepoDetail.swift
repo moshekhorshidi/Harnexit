@@ -1,0 +1,165 @@
+import AppKit
+import HarnexitKit
+import SwiftUI
+
+/// One file of Harnexit Git Sync: what it is, its change, and editing it.
+struct RepoDetail: View {
+  @EnvironmentObject var model: Model
+  @Environment(\.display) var display
+  let path: String
+  let labels: [String]
+  let incoming: Bool
+  let explanation: String
+  var state: TeamRepo.State?
+  @ViewState var text: String?
+  @ViewState var problem: String?
+
+  var body: some View {
+    let url = model.home?.appendingPathComponent(path)
+    let exists = url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    ScrollView {
+      VStack(alignment: .leading, spacing: 12) {
+        Text((path as NSString).lastPathComponent).scaledFont(.title2, weight: .bold)
+        Text(path).font(display.pathFont).foregroundStyle(Palette.detail)
+        VStack(alignment: .leading, spacing: 10) {
+          Label(labels.joined(separator: ", "), systemImage: "doc.text").scaledFont(.headline)
+          let readers =
+            TeamRepo.readers(path)
+            + model.installations.filter { row in
+              row.roots.contains { path.hasPrefix($0.rawValue + "/skills/") }
+            }.map { $0.harness.rawValue }
+          if !readers.isEmpty {
+            Text("Used by " + Set(readers).sorted().joined(separator: ", ")).foregroundStyle(
+              Palette.detail)
+          }
+
+          Text(explanation).scaledFont(.callout)
+          ActionRow {
+            if !incoming, exists, ContextShare.editable(path) {
+              Button {
+                model.editFile(path)
+              } label: {
+                Text("Edit").scaledFont(.body)
+              }.buttonStyle(HarnexitButtonStyle(primary: true))
+                .help("Edit here. Harnexit checks the format before saving.")
+            }
+            if exists, let url {
+              Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            }
+          }
+        }.flowPanel()
+        Text(heading).scaledFont(.headline)
+        if let problem {
+          Label(problem, systemImage: "exclamationmark.triangle").scaledFont(.callout)
+            .foregroundStyle(Palette.detail)
+        } else if let text {
+          if text.hasPrefix("diff --git") {
+            ChangeComparison(patch: text)
+            DisclosureGroup("Git details") { DiffText(text: text) }
+          } else {
+            if state == .new || state == .added {
+              Text("This file has never been committed. There is no previous version to compare.")
+            }
+            Text(text.isEmpty ? "Empty" : text).codePreview()
+          }
+        } else {
+          ProgressView().controlSize(.small)
+        }
+      }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .textSelection(.enabled)
+    .task(id: path + "\(incoming)\(model.contextVersion)\(model.repo?.behind ?? 0)") {
+      await load()
+    }
+  }
+
+  var heading: String {
+    if incoming { return "The team's change" }
+    switch state {
+    case .changed, .deleted, .conflicted: return "Your change since the last commit"
+    case .new, .added: return "New file"
+    default: return "File"
+    }
+  }
+
+  func load() async {
+    text = nil
+    problem = nil
+    guard let home = model.home else { return }
+    let path = path
+    let incoming = incoming
+    let result = await Task.detached {
+      Result { try TeamRepo.diff(home, path: path, incoming: incoming) }
+    }.value
+    guard !Task.isCancelled else { return }
+    switch result {
+    case .success(let value): text = value
+    case .failure(let error): problem = error.localizedDescription
+    }
+  }
+}
+
+struct ChangeComparison: View {
+  let patch: String
+  var body: some View {
+    let lines = patch.split(separator: "\n", omittingEmptySubsequences: false)
+    let changes = lines.drop(while: { !$0.hasPrefix("@@") }).prefix(5000)
+    if changes.isEmpty {
+      Text("File contents or permissions changed. Open Git details for the file metadata.")
+    } else {
+      ForEach([true, false], id: \.self) { before in
+        Text(before ? "Before" : "After").scaledFont(.headline)
+        Text(excerpt(changes, before: before)).codePreview()
+      }
+      if lines.count > 5000 { Text("Showing the first 5,000 lines of changes.") }
+    }
+  }
+  func excerpt(_ lines: ArraySlice<Substring>, before: Bool) -> AttributedString {
+    var output = AttributedString()
+    for line in lines {
+      if line.hasPrefix("@@") {
+        if !output.characters.isEmpty { output += AttributedString("…\n") }
+        continue
+      }
+      guard let prefix = line.first, prefix == " " || prefix == (before ? "-" : "+") else {
+        continue
+      }
+      var fragment = AttributedString(String(line.dropFirst()) + "\n")
+      if prefix != " " {
+        fragment[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] =
+          before ? Palette.destructive : Palette.added
+      }
+      output += fragment
+    }
+    return output.characters.isEmpty ? AttributedString("Empty") : output
+  }
+}
+
+/// A unified diff with added and removed lines in colour, or plain text.
+struct DiffText: View {
+  let text: String
+  var body: some View {
+    Text(text.hasPrefix("diff --git") ? colored : AttributedString(text)).codePreview()
+  }
+  var colored: AttributedString {
+    var result = AttributedString()
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+    for line in lines.prefix(5000) {
+      var part = AttributedString(line + "\n")
+      if line.hasPrefix("+++") || line.hasPrefix("---") || line.hasPrefix("diff ")
+        || line.hasPrefix("index ")
+      {
+        part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.detail
+      } else if line.hasPrefix("+") {
+        part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.added
+      } else if line.hasPrefix("-") {
+        part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.destructive
+      } else if line.hasPrefix("@@") {
+        part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.accent
+      }
+      result += part
+    }
+    if lines.count > 5000 { result += AttributedString("… \(lines.count - 5000) more lines") }
+    return result
+  }
+}
