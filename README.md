@@ -69,7 +69,7 @@ brew untap moshekhorshidi/harnexit
 | Share a change with teammates | **Harnexit Git Sync** shows diffs and can push selected files to a review branch. |
 | Undo a change | **Skill library** restores earlier revisions. **Trash** restores removed library entries. |
 
-Supported tools include Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi and GitHub Copilot. See [paths and compatibility](docs/architecture.md) for discovery limits. Open **Documentation** in the app for the offline guide.
+Supported tools include Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi and GitHub Copilot. See [paths and compatibility](docs/architecture.md) for discovery limits. Open **Documentation** in the app for the GitHub Pages guide. If the site is unavailable, the app opens its bundled copy.
 
 ## Privacy and safe use
 

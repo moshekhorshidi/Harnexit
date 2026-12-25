@@ -24,7 +24,7 @@ typealias ViewState<Value> = State<Value>
         CommandGroup(replacing: .help) {
           Button("Keyboard Shortcuts") { model.tool = .shortcuts }
           Button("What’s New") { model.tool = .changes }
-          Link("Harnexit Documentation", destination: UpdateCheck.documentation)
+          Button("Harnexit Documentation") { AboutLink.documentation.open() }
           Link("Release Notes", destination: UpdateCheck.releasesPage)
           Link("Contribute to Harnexit", destination: UpdateCheck.contributing)
         }

@@ -5,9 +5,7 @@ import Foundation
 public struct UpdateCheck {
   public static let repository = "moshekhorshidi/Harnexit"
   public static let releasesPage = URL(string: "https://github.com/\(repository)/releases")!
-  public static let documentation =
-    Bundle.main.url(forResource: "Guide", withExtension: "html") ?? URL(
-      string: "https://github.com/\(repository)#readme")!
+  public static let documentation = URL(string: "https://moshekhorshidi.github.io/Harnexit/")!
   public static let contributing = URL(
     string: "https://github.com/\(repository)/blob/main/CONTRIBUTING.md")!
 

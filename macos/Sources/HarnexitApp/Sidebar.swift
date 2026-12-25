@@ -107,7 +107,6 @@ struct SidebarLayout: Equatable {
 struct WorkspaceSidebar: View {
   @EnvironmentObject var model: Model
   @Environment(\.display) var display
-  @Environment(\.openURL) var openURL
   @Binding var section: SectionID?
   @AppStorage(SidebarLayout.orderKey) var order = ""
   @AppStorage(SidebarLayout.hiddenKey) var hidden = ""
@@ -158,7 +157,7 @@ struct WorkspaceSidebar: View {
     if case .link(let link) = item {
       // Untagged, so the row opens the page without changing the selection.
       Button {
-        openURL(link.url)
+        link.open()
       } label: {
         HStack {
           Label(item.title, systemImage: item.icon).scaledFont(.body).lineLimit(1)

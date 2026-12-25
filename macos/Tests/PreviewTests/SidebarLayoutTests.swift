@@ -1,9 +1,20 @@
+import Foundation
 import SkillInventory
 import Testing
 
 @testable import HarnexitApp
 
 @Suite struct SidebarLayoutTests {
+  @Test func documentationFallsBackWhenPagesIsUnavailable() {
+    let file = URL(fileURLWithPath: "/Documentation/index.html")
+    #expect(
+      AboutLink.documentation.url.absoluteString == "https://moshekhorshidi.github.io/Harnexit/")
+    #expect(AboutLink.documentationURL(status: 200, bundled: file) == AboutLink.documentation.url)
+    for status in [nil, 403, 404, 503] {
+      #expect(AboutLink.documentationURL(status: status, bundled: file) == file)
+    }
+  }
+
   @Test func defaultOrderGroupsTheTabs() {
     let layout = SidebarLayout()
     #expect(layout.order.isEmpty)

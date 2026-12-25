@@ -129,13 +129,15 @@ struct WorkspaceToolSheet: View {
   @ViewState private var query = ""
   @FocusState private var focused: Bool
   var matches: [SectionID] {
-    ([SectionID.home] + SectionID.workspace + ContextKind.allCases.map(SectionID.context)).filter {
+    ([SectionID.home] + SectionID.workspace + ContextKind.allCases.map(SectionID.context) + [
+      .link(.documentation)
+    ]).filter {
       query.isEmpty || $0.title.matchesSearch(query)
     }
   }
   func jump(_ item: SectionID) {
     model.tool = nil
-    navigate(item)
+    if case .link(let link) = item { link.open() } else { navigate(item) }
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {

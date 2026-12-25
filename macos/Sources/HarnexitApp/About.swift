@@ -29,6 +29,31 @@ enum AboutLink: String, CaseIterable {
     case .contribute: return UpdateCheck.contributing
     }
   }
+  static func documentationURL(status: Int?, bundled: URL?) -> URL {
+    if status == 200 { return UpdateCheck.documentation }
+    return bundled ?? UpdateCheck.documentation
+  }
+
+  @MainActor func open() {
+    guard self == .documentation else {
+      NSWorkspace.shared.open(url)
+      return
+    }
+    Task {
+      let bundled = Bundle.main.url(
+        forResource: "index", withExtension: "html", subdirectory: "Documentation")
+      var request = URLRequest(url: url, timeoutInterval: 3)
+      request.httpMethod = "HEAD"
+      let configuration = URLSessionConfiguration.ephemeral
+      configuration.timeoutIntervalForResource = 3
+      let session = URLSession(configuration: configuration)
+      defer { session.invalidateAndCancel() }
+      let response = try? await session.data(for: request).1 as? HTTPURLResponse
+      let status = response?.url == url ? response?.statusCode : nil
+      NSWorkspace.shared.open(Self.documentationURL(status: status, bundled: bundled))
+    }
+  }
+
   var help: String {
     switch self {
     case .documentation: return "Open the Harnexit documentation in your browser"
@@ -40,12 +65,11 @@ enum AboutLink: String, CaseIterable {
 
 /// Small buttons for the About pages.
 struct AboutLinks: View {
-  @Environment(\.openURL) var openURL
   var body: some View {
     HStack(spacing: 6) {
       ForEach(AboutLink.allCases, id: \.self) { link in
         Button {
-          openURL(link.url)
+          link.open()
         } label: {
           Label(link.title, systemImage: link.icon)
         }.help(link.help)

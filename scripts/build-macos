@@ -13,7 +13,11 @@ install -m 755 "$swift_bin/HarnexitDesktop" "$app/Contents/MacOS/Harnexit"
 install -m 755 "$swift_bin/harnexit" "$app/Contents/Helpers/harnexit"
 # Icon/AppIcon.svg is the source of the artwork; the .icns holds every size.
 cp macos/Icon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
-cp docs/Guide.html "$app/Contents/Resources/"
+docs="$app/Contents/Resources/Documentation"
+mkdir -p "$docs"
+# Keep the offline copy free of requests to external font providers.
+sed '/^<link .*fonts[.]googleapis[.]com/d' site/index.html > "$docs/index.html"
+cp site/*.png site/*.jpg site/*.svg "$docs/"
 cp LICENSE "$app/Contents/Resources/LICENSE"
 cp macos/.build/checkouts/Yams/LICENSE "$app/Contents/Resources/Yams-LICENSE"
 cp macos/PrivacyInfo.xcprivacy "$app/Contents/Resources/"

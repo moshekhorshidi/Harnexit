@@ -17,6 +17,7 @@ Include the Harnexit version or commit, macOS version, affected operation, expec
 
 | Action | What happens |
 | --- | --- |
+| Open Documentation | Harnexit checks the GitHub Pages URL on demand and opens the bundled site if unavailable. No workspace data is sent. |
 | Check for updates | Harnexit requests release metadata from GitHub. You can disable automatic checks in Settings. |
 | Test an MCP connection | Harnexit contacts the HTTPS service to initialize a session and request its tool list. The probe does not supply stored credentials. Only test addresses you trust. |
 | Enable Git Sync | Harnexit uses system Git and your configured authentication. Trusted repositories can fetch automatically. Sharing pushes a branch to the configured remote. |

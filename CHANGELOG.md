@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- Open Documentation from the sidebar, Help, About or ⌘K. If GitHub Pages is unavailable, the full guide opens from the app.
+
 ## 0.5.0
 
 - Cancel a pull, push, share or clone from the status bar or Activity while it downloads or uploads. A cancelled share keeps its commit for a later push, and a cancelled clone removes its partial folder.
