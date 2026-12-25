@@ -8,9 +8,12 @@ final class WorkspaceMonitor {
   private let stream: FSEventStreamRef
   private final class Handler {
     let root: String
+    /// Whether instruction files in subfolders count, which they don't in a home folder.
+    let nested: Bool
     let notify: @Sendable (Bool) -> Void
-    init(_ root: String, _ notify: @escaping @Sendable (Bool) -> Void) {
+    init(_ root: String, nested: Bool, _ notify: @escaping @Sendable (Bool) -> Void) {
       self.root = root
+      self.nested = nested
       self.notify = notify
     }
   }
@@ -27,7 +30,16 @@ final class WorkspaceMonitor {
         ".git/index", ".git/refs/heads",
       ])
   private static let roots = Set(paths.map { $0.prefix { $0 != "/" } })
-  static func relevant(_ path: String) -> Bool {
+  static func relevant(_ path: String, nested: Bool = true) -> Bool {
+    // Instruction files count in any visible subfolder of a project.
+    if nested, let name = path.split(separator: "/").last,
+      ContextSource.nestedNames.contains(String(name)),
+      !path.split(separator: "/").contains(where: {
+        $0.hasPrefix(".") || ContextSource.skippedFolders.contains(String($0))
+      })
+    {
+      return true
+    }
     guard roots.contains(path.prefix { $0 != "/" }) else { return false }
     return paths.contains(path)
       || paths.contains { path.hasPrefix($0 + "/") || $0.hasPrefix(path + "/") }
@@ -37,7 +49,9 @@ final class WorkspaceMonitor {
     guard let canonical = realpath(url.path, nil) else { return nil }
     defer { free(canonical) }
     let root = String(cString: canonical)
-    let handler = Handler(root, notify)
+    let home = realpath(FileManager.default.homeDirectoryForCurrentUser.path, nil)
+    defer { free(home) }
+    let handler = Handler(root, nested: home.map { String(cString: $0) } != root, notify)
     var context = FSEventStreamContext(
       version: 0, info: Unmanaged.passUnretained(handler).toOpaque(),
       retain: { pointer in
@@ -69,7 +83,7 @@ final class WorkspaceMonitor {
             }
             guard let path = paths[i] as? String, path.hasPrefix(prefix) else { continue }
             let relative = String(path.dropFirst(prefix.count))
-            guard WorkspaceMonitor.relevant(relative) else { continue }
+            guard WorkspaceMonitor.relevant(relative, nested: handler.nested) else { continue }
             if relative == ".git"
               || WorkspaceMonitor.skills.contains(where: {
                 relative == $0 || relative.hasPrefix($0 + "/") || $0.hasPrefix(relative + "/")

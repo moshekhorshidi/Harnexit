@@ -271,6 +271,7 @@ struct RepoView: View {
             .enabled)
         }
         if let problem = model.repoProblem { warning(problem) }
+        if let notice = repo.unsupportedNotice { warning(notice) }
         if !repo.hasCommit {
           warning(
             "Create your first commit in Git to enable comparisons and sharing. You can still read and edit new files here."

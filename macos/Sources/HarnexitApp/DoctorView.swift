@@ -25,6 +25,7 @@ struct DoctorView: View {
         ).foregroundStyle(Palette.detail)
         if let report {
           overview(report)
+          if !report.managed.isEmpty { managed(report.managed) }
           backupPanel
           findings(report)
         } else if failure {
@@ -63,6 +64,31 @@ struct DoctorView: View {
           do { try report.summary.write(to: url, atomically: true, encoding: .utf8) } catch {
             model.error = "Could not save the report. Choose a writable folder."
           }
+        }
+      }
+    }.frame(maxWidth: .infinity, alignment: .leading).flowPanel()
+  }
+  /// Read only: these files belong to the Mac's administrator.
+  func managed(_ files: [ManagedSettings.File]) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Label("Managed by your organization", systemImage: "building.columns").scaledFont(.headline)
+      Text(
+        "An administrator installed these for every account on this Mac. They take precedence over user and project settings. Harnexit only reads them and shows setting names, not values."
+      ).scaledFont(.callout).foregroundStyle(Palette.detail)
+      ForEach(files) { file in
+        VStack(alignment: .leading, spacing: 4) {
+          HStack {
+            Text(file.label).bold()
+            Text(file.readers.map(\.rawValue).joined(separator: ", "))
+              .foregroundStyle(Palette.detail)
+            Spacer()
+            Button("Show in Finder") {
+              NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)])
+            }
+          }
+          Text(file.path).font(.system(.body, design: .monospaced))
+          Text(file.detail).scaledFont(.callout)
+          Text(file.note).scaledFont(.caption).foregroundStyle(Palette.detail)
         }
       }
     }.frame(maxWidth: .infinity, alignment: .leading).flowPanel()

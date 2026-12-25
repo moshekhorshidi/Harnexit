@@ -5,6 +5,8 @@ struct SettingsView: View {
   @Environment(\.display) private var display
   var body: some View {
     TabView {
+      GeneralSettings()
+        .tabItem { Label("General", systemImage: "gearshape") }
       AppearanceSettings()
         .tabItem { Label("Appearance", systemImage: "textformat.size") }
       SidebarSettings()
@@ -16,10 +18,9 @@ struct SettingsView: View {
   }
 }
 
-struct UpdateSettings: View {
+struct GeneralSettings: View {
   @EnvironmentObject var model: Model
   @AppStorage(Model.resumeKey) var resume = false
-  @AppStorage(AppInfo.automaticUpdatesKey) private var automaticUpdates = true
   var body: some View {
     Form {
       Section {
@@ -34,6 +35,16 @@ struct UpdateSettings: View {
         Text(
           "Remembers the folder path on this Mac. Git Sync stays off until you approve it again."
         ).scaledFont(.caption)
+      }
+    }.workspaceForm().scaledControls()
+  }
+}
+
+struct UpdateSettings: View {
+  @AppStorage(AppInfo.automaticUpdatesKey) private var automaticUpdates = true
+  var body: some View {
+    Form {
+      Section {
         Toggle("Check for updates when Harnexit opens", isOn: $automaticUpdates)
         Text(
           "Asks GitHub for the latest published release. Nothing about you or your files is sent. You can also choose Harnexit ▸ Check for Updates…"

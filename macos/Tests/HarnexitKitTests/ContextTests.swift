@@ -73,6 +73,46 @@ private let fixture = URL(fileURLWithPath: #filePath)
     #expect(claude.readers == [.claude])
   }
 
+  @Test func instructionFilesInSubfoldersAreListed() throws {
+    let home = try folder()
+    defer { try? FileManager.default.removeItem(at: home) }
+    try write(home, "AGENTS.md", "# Team")
+    try write(home, "packages/api/AGENTS.md", "# API\n\nRun the API tests.")
+    try write(home, "packages/api/AGENTS.override.md", "Codex only")
+    try write(home, "packages/web/CLAUDE.md", "# Web")
+    try write(home, "docs/GEMINI.md", "# Docs")
+    try write(home, "a/b/c/d/e/f/AGENTS.md", "Six folders down")
+    try write(home, "a/b/c/d/e/f/g/AGENTS.md", "Too deep")
+    for skipped in ["node_modules/pkg", ".git/x", "build", "vendor/lib", ".claude/worktrees/w"] {
+      try write(home, skipped + "/AGENTS.md", "Skipped")
+    }
+    let outside = try folder()
+    defer { try? FileManager.default.removeItem(at: outside) }
+    try write(outside, "AGENTS.md", "outside the workspace")
+    try FileManager.default.createSymbolicLink(
+      at: home.appendingPathComponent("linked"), withDestinationURL: outside)
+
+    let found = try discoverContext(home: home)
+    let paths = found.items.filter { $0.kind == .instructions }.map(\.path)
+    #expect(
+      Set(paths) == [
+        "AGENTS.md", "packages/api/AGENTS.md", "packages/api/AGENTS.override.md",
+        "packages/web/CLAUDE.md", "docs/GEMINI.md", "a/b/c/d/e/f/AGENTS.md",
+      ])
+    let api = try #require(found.items.first { $0.path == "packages/api/AGENTS.md" })
+    #expect(api.name == "AGENTS.md" && api.detail == "API")
+    #expect(api.note == "Read when an agent works in packages/api.")
+    #expect(!api.readers.contains(.codex) && !api.readers.contains(.claude))
+    let report = try WorkspaceDoctor.scan(
+      home: home, installations: [], context: found, managedRoot: home)
+    #expect(report.findings.contains { $0.category == .override && $0.path == api.path })
+    #expect(found.items.first { $0.path == "AGENTS.md" }?.readers.contains(.codex) == true)
+    let web = try #require(found.items.first { $0.path == "packages/web/CLAUDE.md" })
+    #expect(web.readers == [.claude])
+    #expect(try contextPreview(home: home, item: api).contains("Run the API tests."))
+    #expect(found.issues.isEmpty)
+  }
+
   @Test func linksAreListedButNeverOpened() throws {
     let home = try folder()
     let outside = try folder()
@@ -378,4 +418,114 @@ extension ContextTests {
   let cursor = ContextShare.destinations(kind: .rules, name: "review", userScope: false)[1]
   let rule = try Templates.append([Templates.practices[1]], to: nil, target: cursor)
   #expect(rule.contains("alwaysApply: true"))
+}
+
+/// Managed files sit outside the workspace, so a fake root stands in for `/`.
+@Test func managedSettingsAreListedByNameWithoutTheirValues() throws {
+  let root = try folder()
+  defer { try? FileManager.default.removeItem(at: root) }
+  #expect(ManagedSettings.scan(root: root, user: "lead").isEmpty)
+  let secret = UUID().uuidString
+  let claude = "Library/Application Support/ClaudeCode/"
+  try write(
+    root, claude + "managed-settings.json",
+    "{\"permissions\":{\"deny\":[\"Bash(curl:*)\"]},\"env\":{\"TOKEN\":\"\(secret)\"}}")
+  try write(root, claude + "managed-settings.d/20-network.json", "{\"sandbox\":{}}")
+  try write(root, claude + "managed-settings.d/10-hooks.json", "{\"hooks\":{}}")
+  try write(root, claude + "managed-settings.d/.hidden.json", "{}")
+  try write(root, claude + "managed-settings.d/notes.txt", "ignored")
+  try write(root, claude + "CLAUDE.md", "# \(secret)\n\nNo customer data in prompts.")
+  try write(
+    root, "etc/codex/requirements.toml",
+    """
+    # Set by IT
+    allowed_approval_policies = ["on-request", "untrusted"]
+    notes = [
+      "token=\(secret)",
+    ]
+    summary = \"\"\"
+    key = \(secret)
+    \"\"\"
+    [mcp_servers.docs]
+    url = "https://example.invalid"
+    """)
+  let outside = try folder()
+  defer { try? FileManager.default.removeItem(at: outside) }
+  try write(outside, "settings.json", "{\"linked\":true}")
+  try FileManager.default.createSymbolicLink(
+    at: root.appendingPathComponent(claude + "managed-mcp.json"),
+    withDestinationURL: outside.appendingPathComponent("settings.json"))
+  let profile = try PropertyListSerialization.data(
+    fromPropertyList: ["permissions": ["deny": ["Read(.env)"]]], format: .xml, options: 0)
+  try write(root, "Library/Managed Preferences/lead/com.anthropic.claudecode.plist", "")
+  try profile.write(
+    to: root.appendingPathComponent(
+      "Library/Managed Preferences/lead/com.anthropic.claudecode.plist"))
+
+  let found = ManagedSettings.scan(root: root, user: "lead")
+  #expect(
+    found.map(\.label) == [
+      "Managed settings", "Managed settings (drop-in)", "Managed settings (drop-in)",
+      "Managed instructions", "Requirements", "Configuration profile",
+    ])
+  #expect(found[0].detail == "Sets env, permissions" && found[0].readers == [.claude])
+  #expect(found[1].path.hasSuffix("10-hooks.json") && found[2].path.hasSuffix("20-network.json"))
+  #expect(found[3].detail == "Managed instructions present. Contents hidden.")
+  #expect(found[4].detail == "Sets allowed_approval_policies, notes, summary, mcp_servers")
+  #expect(found[4].readers == [.codex])
+  #expect(found[5].detail == "Sets permissions")
+  #expect(!found.contains { $0.detail.contains(secret) || $0.detail.contains("token") })
+  // A linked file is never opened.
+  #expect(!found.contains { $0.path.hasSuffix("managed-mcp.json") })
+}
+
+@Test func instructionsWithoutAPermissionRuleAreHinted() throws {
+  #expect(WorkspaceDoctor.restrictions("Never force-push to main.") == ["push"])
+  #expect(WorkspaceDoctor.restrictions("You should never publish secrets.") == ["publish"])
+  #expect(WorkspaceDoctor.restrictions("Push often. Deploy on green.").isEmpty)
+  #expect(WorkspaceDoctor.restrictions("Never. Push anyway.").isEmpty)
+
+  let home = try folder()
+  defer { try? FileManager.default.removeItem(at: home) }
+  try write(
+    home, "AGENTS.md",
+    "# Team\n\nNever push to main.\nDon't run rm -rf on the build folder.\nDo not deploy on Fridays.\n"
+  )
+  try write(home, "packages/web/CLAUDE.md", "# Web\n\nRun the web tests first.\n")
+  try write(home, ".claude/settings.json", "{\"permissions\":{\"deny\":[\"Bash(git push:*)\"]}}")
+  let empty = try folder()
+  defer { try? FileManager.default.removeItem(at: empty) }
+  func scan(_ root: URL) throws -> WorkspaceDoctor {
+    let rows = try discover(home: root)
+    return try WorkspaceDoctor.scan(
+      home: root, installations: rows, context: discoverContext(home: root, installations: rows),
+      managedRoot: empty)
+  }
+  let report = try scan(home)
+  let hints = report.findings.filter { $0.category == .unenforced }
+  #expect(hints.map(\.path) == ["AGENTS.md"])
+  #expect(
+    hints.first?.detail
+      == "Says not to rm, deploy, but no permission rule for its tools mentions them.")
+  #expect(report.summary.contains("Instructions without a permission rule: 1"))
+  #expect(!report.summary.contains("deploy"))
+
+  try write(
+    home, ".claude/settings.json",
+    "{\"permissions\":{\"deny\":[\"Bash(git push:*)\",\"Bash(rm:*)\"],\"ask\":[\"Bash(npm run deploy)\"]}}"
+  )
+  #expect(try scan(home).findings.filter { $0.category == .unenforced }.isEmpty)
+}
+
+@Test func managedFilesIgnoreIntermediateLinksAndRecognizeCodexDefaults() throws {
+  let root = try folder()
+  let outside = try folder()
+  defer { for dir in [root, outside] { try? FileManager.default.removeItem(at: dir) } }
+  try write(outside, "codex/managed_config.toml", "model = \"hidden\"")
+  let etc = root.appendingPathComponent("etc")
+  try FileManager.default.createSymbolicLink(at: etc, withDestinationURL: outside)
+  #expect(ManagedSettings.scan(root: root).isEmpty)
+  try FileManager.default.removeItem(at: etc)
+  try write(root, "etc/codex/managed_config.toml", "model = \"hidden\"")
+  #expect(ManagedSettings.scan(root: root).map(\.detail) == ["Sets model"])
 }

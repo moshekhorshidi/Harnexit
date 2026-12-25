@@ -9,6 +9,7 @@ public struct WorkspaceDoctor: Sendable {
     case override = "Instruction overrides"
     case duplicate = "Duplicate skills"
     case manual = "Manual review"
+    case unenforced = "Instructions without a permission rule"
     case skipped = "Incomplete checks"
 
     public var advice: String {
@@ -25,6 +26,9 @@ public struct WorkspaceDoctor: Sendable {
         return "Several folders contain this skill name. Compare their contents before syncing."
       case .manual:
         return "Review this configuration manually. It may use options outside the server form."
+      case .unenforced:
+        return
+          "Instructions guide an agent but don't stop it. To block an action, add a deny or ask rule in the tool's permission settings. This is a word match, so check the rules yourself."
       case .skipped: return "Check access, links, file size and discovery limits, then scan again."
       }
     }
@@ -38,22 +42,26 @@ public struct WorkspaceDoctor: Sendable {
   public private(set) var skills = 0
   public private(set) var inspected = 0
   public private(set) var servers = 0
+  /// Settings an administrator installed for this Mac, which override the workspace's.
+  public private(set) var managed = [ManagedSettings.File]()
 
   // Export only fixed labels and counts. Never serialize a finding or its path.
   public var summary: String {
     ([
       "Harnexit " + HarnexitVersion.current, "Skills: \(skills)", "Files inspected: \(inspected)",
-      "MCP entries: \(servers)",
+      "MCP entries: \(servers)", "Managed files: \(managed.count)",
     ]
       + Category.allCases.map { kind in
         kind.rawValue + ": " + String(findings.filter { $0.category == kind }.count)
       }).joined(separator: "\n")
   }
 
-  public static func scan(home: URL, installations: [Installation], context: ContextInventory)
-    throws -> Self
-  {
+  public static func scan(
+    home: URL, installations: [Installation], context: ContextInventory,
+    managedRoot: URL = URL(fileURLWithPath: "/")
+  ) throws -> Self {
     var report = Self()
+    report.managed = ManagedSettings.scan(root: managedRoot)
     var issues = Set<Finding>()
     func record(_ kind: Category, _ path: String, _ detail: String = "") {
       issues.insert(Finding(category: kind, path: path, detail: detail))
@@ -75,15 +83,22 @@ public struct WorkspaceDoctor: Sendable {
         paths.insert(skill.id + "/SKILL.md")
       }
     }
-    for prefix in ["", ".codex/"]
-    where paths.contains(prefix + "AGENTS.md") && paths.contains(prefix + "AGENTS.override.md") {
-      record(.override, prefix + "AGENTS.md", "Overridden for Codex")
+    for path in paths where path == "AGENTS.md" || path.hasSuffix("/AGENTS.md") {
+      let override = String(path.dropLast("AGENTS.md".count)) + "AGENTS.override.md"
+      if paths.contains(override) { record(.override, path, "Overridden for Codex") }
     }
     var configs = Dictionary(
       MCPTarget.allCases.map { ($0.configurationPath, $0) }, uniquingKeysWith: { a, _ in a })
     configs["opencode.jsonc"] = .opencode
     configs[".github/mcp.json"] = .copilot
     let links = try NSRegularExpression(pattern: #"\]\(([^()\s]+)\)"#)
+    // Instruction and permission files, kept to compare once all are read.
+    let instructions = context.items.filter { $0.kind == .instructions && !$0.linked }
+    let rules = context.items.filter {
+      !$0.linked && ($0.kind == .permissions || ($0.kind == .rules && $0.path.hasSuffix(".rules")))
+    }
+    let compared = Set((instructions + rules).map(\.path))
+    var texts = [String: String]()
     var budget = 64 * 1024 * 1024
     var references = 2000
     let ordered = configs.keys.sorted() + paths.subtracting(configs.keys).sorted()
@@ -104,6 +119,7 @@ public struct WorkspaceDoctor: Sendable {
           continue
         }
         report.inspected += 1
+        if compared.contains(path) { texts[path] = text }
         do { try ShareSafety.check(text, location: "") } catch { record(.credentials, path) }
         do { try ContextShare.validate(path: path, text: text) } catch {
           record(.invalid, path)
@@ -156,9 +172,49 @@ public struct WorkspaceDoctor: Sendable {
         }
       } catch { record(.skipped, path) }
     }
+    for item in instructions where !item.readers.isEmpty {
+      try Task.checkCancellation()
+      guard let text = texts[item.path] else { continue }
+      let actions = restrictions(text)
+      guard !actions.isEmpty else { continue }
+      let settings = rules.filter { !Set($0.readers).isDisjoint(with: item.readers) }
+        .compactMap { texts[$0.path]?.lowercased() }
+      // Whole words only: "rm" is inside "permissions".
+      let missing = actions.filter { action in
+        !settings.contains { text in
+          text.ranges(of: action).contains { range in
+            (range.lowerBound == text.startIndex
+              || !text[text.index(before: range.lowerBound)].isLetter)
+              && (range.upperBound == text.endIndex || !text[range.upperBound].isLetter)
+          }
+        }
+      }
+      if !missing.isEmpty {
+        record(
+          .unenforced, item.path,
+          "Says not to " + missing.joined(separator: ", ")
+            + ", but no permission rule for its tools mentions "
+            + (missing.count == 1 ? "it." : "them."))
+      }
+    }
     report.findings = issues.sorted {
       ($0.category.rawValue, $0.path, $0.detail) < ($1.category.rawValue, $1.path, $1.detail)
     }
     return report
+  }
+
+  /// Actions an instruction file tells agents not to take, such as "Never
+  /// push to main", as the word a permission rule would contain.
+  static func restrictions(_ text: String) -> [String] {
+    let pattern =
+      #/(?i)\b(?:never|do not|don't|must not|mustn't|should not|shouldn't)\b[^.\n]{0,50}?\b(force[- ]push|push|deploy|publish|delete|rm|drop|merge|curl|wget|sudo)\b/#
+    var found = [String]()
+    for match in text.matches(of: pattern) {
+      var action = match.output.1.lowercased()
+      if action.hasPrefix("force") { action = "push" }
+      if !found.contains(action) { found.append(action) }
+      if found.count == 4 { break }
+    }
+    return found
   }
 }

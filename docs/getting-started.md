@@ -26,7 +26,7 @@ Use the backup menu to export a library into a private location. In **Doctor**, 
 | Find a file | ⇧⌘F |
 | Refresh the workspace | ⌘R |
 | Save an edited document | ⌘S |
-| Reopen the previous workspace without Git trust | Settings → Updates → Reopen the last workspace |
+| Reopen the previous workspace without Git trust | Settings → General → Reopen the last workspace |
 | Review recent operations or cancel a fetch | Activity in the toolbar |
 | Get shortcut help or release highlights | Help menu |
 

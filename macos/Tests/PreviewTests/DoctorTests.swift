@@ -62,3 +62,56 @@ private func scan(_ root: URL) throws -> WorkspaceDoctor {
   #expect(model.review?.plans.count == 1)
   #expect(try Library(home: root).state().assets.isEmpty)
 }
+
+@Test @MainActor func restoredWorkspaceDoesNotRestoreGitTrust() async throws {
+  let root = try Model.createDemo()
+  let suite = "Harnexit.tests." + UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer {
+    defaults.removePersistentDomain(forName: suite)
+    try? FileManager.default.removeItem(at: root)
+  }
+  try FileManager.default.createDirectory(
+    at: root.appendingPathComponent(".git"), withIntermediateDirectories: false)
+  defaults.set(root.path, forKey: Model.lastKey)
+  defaults.set(false, forKey: Model.resumeKey)
+  let disabled = Model()
+  disabled.restoreSession(defaults: defaults)
+  #expect(disabled.home == nil && !disabled.busy)
+  defaults.set(true, forKey: Model.resumeKey)
+  let model = Model()
+  model.restoreSession(defaults: defaults)
+  let deadline = ContinuousClock.now + .seconds(5)
+  while model.busy && ContinuousClock.now < deadline {
+    try await Task.sleep(for: .milliseconds(20))
+  }
+  #expect(model.home?.path == root.path)
+  #expect(model.repo == nil && model.trustRequest == nil && !model.fetching)
+  defaults.set(root.appendingPathComponent("missing").path, forKey: Model.lastKey)
+  let missing = Model()
+  missing.restoreSession(defaults: defaults)
+  #expect(!missing.busy && missing.home == nil && missing.message.contains("unavailable"))
+}
+
+@Test @MainActor func activityCancellationIsNotAnError() async throws {
+  let model = Model()
+  model.runGit("Test transfer") { token in
+    let deadline = ContinuousClock.now + .seconds(2)
+    while !token.isCancelled && ContinuousClock.now < deadline {
+      Thread.sleep(forTimeInterval: 0.01)
+    }
+    if token.isCancelled { throw CancellationError() }
+  } done: {
+    Issue.record("Cancelled transfer unexpectedly finished")
+  }
+  #expect(model.busy && model.cancellable != nil)
+  model.cancelOperation()
+  model.cancelOperation()
+  #expect(model.cancelRequested)
+  let deadline = ContinuousClock.now + .seconds(3)
+  while model.busy && ContinuousClock.now < deadline {
+    try await Task.sleep(for: .milliseconds(10))
+  }
+  #expect(!model.busy && model.cancellable == nil && !model.cancelRequested)
+  #expect(model.error == nil && model.message == "Test transfer cancelled.")
+}

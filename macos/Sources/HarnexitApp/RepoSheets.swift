@@ -26,7 +26,8 @@ struct RepoShareSheet: View {
         Text("Push to " + repo.pushDestinations.joined(separator: ", ")).scaledFont(.headline)
       }
       Text(
-        "Git hooks are disabled. Use your Git client if this repository relies on hooks or Git LFS uploads."
+        repo.unsupportedNotice
+          ?? "Git hooks are disabled. Use your Git client if this repository relies on hooks or Git LFS uploads."
       ).scaledFont(.callout).foregroundStyle(Palette.warningInk)
       Text(
         "Harnexit commits only the files you choose, on a new branch, and pushes it with your own Git sign-in. "

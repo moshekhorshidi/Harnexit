@@ -176,7 +176,12 @@ struct Workspace: View {
           HStack {
             if model.busy {
               ProgressView().controlSize(.small)
-              Text("Working…")
+              Text(model.cancelRequested ? "Cancelling…" : "Working…")
+              if model.cancellable != nil {
+                Button("Cancel") { model.cancelOperation() }
+                  .disabled(model.cancelRequested)
+                  .help("Stops the download or upload. Local steps that already started finish.")
+              }
             } else {
               Text(model.message).textSelection(.enabled)
               if let item = model.undoTrash {

@@ -200,6 +200,7 @@ struct HomeView: View {
     case .library: return model.library.map { plural($0.assets.count, "skill") }
     case .projects: return model.library.map { plural($0.profiles.count, "project") }
     case .repo:
+      if model.repoProblem == Model.gitSyncOffMessage { return "Git Sync off" }
       guard let repo = model.repo else { return model.repoProblem == nil ? nil : "Git problem" }
       if !repo.incoming.isEmpty { return plural(repo.incoming.count, "team update") }
       if !repo.shareable.isEmpty { return "\(repo.shareable.count) to share" }

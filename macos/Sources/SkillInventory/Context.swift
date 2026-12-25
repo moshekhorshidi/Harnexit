@@ -91,6 +91,16 @@ public struct ContextSource: Sendable {
   }
 
   static let google: [Harness] = [.antigravity, .antigravityCLI]
+
+  /// Instruction files that also count in subfolders of a project. An agent
+  /// reads one when it works in that folder or below it.
+  public static let nestedNames = ["AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "GEMINI.md"]
+  /// Folders the subfolder search skips: hidden ones, which have their own
+  /// sources, and dependencies or build output that no one edits.
+  public static let skippedFolders: Set<String> = [
+    "node_modules", "bower_components", "vendor", "Pods", "Carthage", "DerivedData", "build",
+    "dist", "out", "target", "coverage", "venv", "__pycache__", "site-packages",
+  ]
   static let codexPermissions = [
     "approval_policy", "sandbox_mode", "default_permissions", "approvals_reviewer",
     "sandbox_workspace_write", "permissions",
@@ -277,6 +287,7 @@ final class ContextScan {
     for source in ContextSource.all {
       do { try collect(source) } catch { report(source.path, error) }
     }
+    nestedInstructions()
     if let prior, prior.issues.isEmpty {
       items.append(contentsOf: prior.items.filter { $0.isFolder })
     } else {
@@ -475,6 +486,61 @@ final class ContextScan {
     } catch { report(path, error) }
   }
 
+  /// Instruction files below the top of a project, up to six folders deep.
+  /// A home folder is never searched: that would reach every project in it.
+  private func nestedInstructions() {
+    guard !home.isUserHome else { return }
+    let roots = Dictionary(
+      ContextSource.all.filter { $0.kind == .instructions }.map { ($0.path, $0.readers) },
+      uniquingKeysWith: { first, _ in first })
+    var folders = 0
+    var entries = 0
+    var incomplete = false
+    func walk(_ dir: Directory, _ prefix: String, _ depth: Int) {
+      guard folders < 2_000, entries < 50_000 else {
+        incomplete = true
+        return
+      }
+      folders += 1
+      let listing: (folders: [String], others: [String], inspected: Int, truncated: Bool)
+      do { listing = try dir.kinds(limit: min(4096, 50_000 - entries)) } catch {
+        report(prefix, error)
+        return
+      }
+      entries += listing.inspected
+      incomplete = incomplete || listing.truncated
+      if !prefix.isEmpty {
+        let folder = String(prefix.dropLast())
+        for name in listing.others where ContextSource.nestedNames.contains(name) {
+          let note =
+            name == "AGENTS.override.md"
+            ? "Replaces AGENTS.md in \(folder) for Codex."
+            : "Read when an agent works in \(folder)."
+          addFile(
+            .init(.instructions, prefix + name, roots[name] ?? [], note: note), dir, name,
+            path: prefix + name, name: name)
+        }
+      }
+      guard depth < 6 else { return }
+      for name in listing.folders
+      where !name.hasPrefix(".") && !ContextSource.skippedFolders.contains(name) {
+        guard folders < 2000, entries < 50_000 else {
+          incomplete = true
+          break
+        }
+        do { walk(try dir.child(name), prefix + name + "/", depth + 1) } catch {
+          report(prefix + name, error)
+        }
+      }
+    }
+    walk(home, "", 0)
+    if incomplete {
+      report(
+        "**/AGENTS.md",
+        HubError("Large project. Instruction files in some subfolders aren't listed."))
+    }
+  }
+
   private func skillFolders(_ installations: [Installation]?) {
     var seen = Set<String>()
     var skills = [(path: String, name: String, readers: [Harness])]()
@@ -521,7 +587,12 @@ final class ContextScan {
       case "CLAUDE.md": if !paths.contains("AGENTS.md") { readers.append(.opencode) }
       case ".claude/CLAUDE.md":
         if userScope, !paths.contains(".config/opencode/AGENTS.md") { readers.append(.opencode) }
-      default: break
+      default:
+        if item.path.hasSuffix("/AGENTS.md"),
+          paths.contains(String(item.path.dropLast("AGENTS.md".count)) + "AGENTS.override.md")
+        {
+          readers.removeAll { $0 == .codex }
+        }
       }
       return .init(
         kind: item.kind, name: item.name, path: item.path, section: item.section,

@@ -63,6 +63,41 @@ private struct Team {
   }
 }
 
+/// A local HTTPS address whose server accepts the connection and never
+/// answers, so a Git download or upload waits until it is cancelled.
+private final class SilentServer {
+  let socketFD: Int32
+  let address: String
+
+  init() throws {
+    let fd = socket(AF_INET, SOCK_STREAM, 0)
+    guard fd >= 0 else { throw HubError("No test socket.") }
+    var local = sockaddr_in()
+    local.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    local.sin_family = sa_family_t(AF_INET)
+    local.sin_port = 0
+    local.sin_addr.s_addr = inet_addr("127.0.0.1")
+    var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let ready = withUnsafeMutablePointer(to: &local) { pointer in
+      pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        bind(fd, $0, length) == 0 && listen(fd, 16) == 0 && getsockname(fd, $0, &length) == 0
+      }
+    }
+    guard ready else {
+      close(fd)
+      throw HubError("No test listener.")
+    }
+    socketFD = fd
+    address = "https://127.0.0.1:\(UInt16(bigEndian: local.sin_port))/team/monitoring.git"
+  }
+  deinit { close(socketFD) }
+
+  /// Cancels `token` after Git has had time to connect.
+  static func cancel(_ token: GitCancellation, after seconds: Double = 1) {
+    DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { token.cancel() }
+  }
+}
+
 @Suite(.serialized) struct TeamRepoTests {
   @Test func connectingPreservesExistingGitMetadata() throws {
     let team = try Team()
@@ -496,5 +531,136 @@ private struct Team {
     try ShareSafety.outgoing(git, head: "HEAD")
     try team.write(team.lead, "AGENTS.md", large + "token = \"synthetic-example-value\"")
     #expect(throws: HubError.self) { try ShareSafety.files(team.lead, paths: ["AGENTS.md"]) }
+  }
+
+  @Test func repositoriesThatNeedLFSOrHooksAreFlaggedWhenOpened() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    // A new clone has only Git's sample hooks.
+    var status = try TeamRepo.status(team.lead)
+    #expect(!status.usesLFS && !status.hasHooks && status.unsupportedNotice == nil)
+
+    try team.write(team.lead, ".gitattributes", "# filter=lfs in a comment\n*.md text\n")
+    #expect(try !TeamRepo.status(team.lead).usesLFS)
+    try team.write(team.lead, ".gitattributes", "*.psd filter=lfs diff=lfs merge=lfs -text\n")
+    status = try TeamRepo.status(team.lead)
+    #expect(status.usesLFS && !status.hasHooks)
+    #expect(status.unsupportedNotice?.contains("Git LFS") == true)
+
+    try team.write(team.mate, ".git/hooks/pre-commit", "#!/bin/sh\nexit 1\n")
+    status = try TeamRepo.status(team.mate)
+    #expect(status.hasHooks && !status.usesLFS)
+    #expect(status.unsupportedNotice?.contains("pre-commit") == true)
+    try team.write(team.lead, ".husky/pre-push", "npm test\n")
+    #expect(try TeamRepo.status(team.lead).unsupportedNotice?.contains("LFS and Git hooks") == true)
+  }
+
+  // MARK: Cancelling
+
+  @Test func cancelledPullStopsTheDownloadAndKeepsFilesAsTheyWere() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let server = try SilentServer()
+    try Git(root: team.mate).run(["remote", "set-url", "origin", server.address])
+    let token = GitCancellation()
+    SilentServer.cancel(token)
+    let started = Date()
+    #expect(throws: CancellationError.self) {
+      try TeamRepo.pull(team.mate, cancellation: token)
+    }
+    #expect(Date().timeIntervalSince(started) < 10)
+    #expect(try team.read(team.mate, "AGENTS.md").contains("Monitoring service"))
+    #expect(!FileManager.default.fileExists(atPath: team.mate.path + "/.git/index.lock"))
+    #expect(try TeamRepo.status(team.mate).shareable.isEmpty)
+  }
+
+  @Test func cancelledPushLeavesTheBranchUnpushed() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let server = try SilentServer()
+    try team.write(team.lead, "GEMINI.md", "Use UTC.\n")
+    try Git(root: team.lead).run(["add", "GEMINI.md"])
+    try Git(root: team.lead).run(["commit", "-q", "-m", "Gemini"])
+    try Git(root: team.lead).run(["remote", "set-url", "origin", server.address])
+    let token = GitCancellation()
+    SilentServer.cancel(token)
+    let started = Date()
+    #expect(throws: CancellationError.self) {
+      try TeamRepo.push(team.lead, cancellation: token)
+    }
+    #expect(Date().timeIntervalSince(started) < 10)
+    #expect(!FileManager.default.fileExists(atPath: team.lead.path + "/.git/index.lock"))
+    let remote = try Git(root: team.base).text([
+      "--git-dir", team.origin.path, "log", "-1", "--format=%s", "main",
+    ])
+    #expect(remote == "Start")
+  }
+
+  @Test func cancelledShareKeepsTheCommitForALaterPush() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let server = try SilentServer()
+    try Git(root: team.lead).run(["remote", "set-url", "origin", server.address])
+    try team.write(team.lead, "GEMINI.md", "Use UTC.\n")
+    let token = GitCancellation()
+    SilentServer.cancel(token)
+    #expect {
+      try TeamRepo.share(
+        team.lead, paths: ["GEMINI.md"], message: "Gemini", branch: "harnexit/gemini",
+        cancellation: token)
+    } throws: { error in
+      (error as? HubError)?.localizedDescription.contains("push was cancelled") == true
+    }
+    let git = Git(root: team.lead)
+    #expect(git.branch == "harnexit/gemini")
+    #expect(try git.text(["log", "-1", "--format=%s"]) == "Gemini")
+    #expect(!FileManager.default.fileExists(atPath: team.lead.path + "/.git/index.lock"))
+  }
+
+  @Test func cancelledCloneRemovesThePartialFolder() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let server = try SilentServer()
+    let destination = team.base.appendingPathComponent("clones/monitoring")
+    let token = GitCancellation()
+    SilentServer.cancel(token)
+    let started = Date()
+    #expect(throws: CancellationError.self) {
+      try TeamRepo.clone(server.address, to: destination, cancellation: token)
+    }
+    #expect(Date().timeIntervalSince(started) < 10)
+    #expect(!FileManager.default.fileExists(atPath: destination.path))
+    // An empty folder the user chose stays, and stays empty.
+    try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+    let again = GitCancellation()
+    SilentServer.cancel(again)
+    #expect(throws: CancellationError.self) {
+      try TeamRepo.clone(server.address, to: destination, cancellation: again)
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
+  }
+}
+
+extension TeamRepoTests {
+  @Test func cancelledClonePreservesConcurrentDestination() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let server = try SilentServer()
+    let dest = team.base.appendingPathComponent("concurrent")
+    let note = dest.appendingPathComponent("keep.txt")
+    let token = GitCancellation()
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.35) {
+      try? FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
+      try? Data("keep".utf8).write(to: note)
+      token.cancel()
+    }
+    #expect(throws: CancellationError.self) {
+      try TeamRepo.clone(server.address, to: dest, cancellation: token)
+    }
+    #expect(try Data(contentsOf: note) == Data("keep".utf8))
+    #expect(
+      try !FileManager.default.contentsOfDirectory(atPath: team.base.path).contains {
+        $0.hasPrefix(".harnexit-clone-")
+      })
   }
 }

@@ -103,6 +103,45 @@ package final class Directory {
     return (result.sorted(), inspected, false)
   }
 
+  /// Valid entry names split into folders and everything else, using the type
+  /// the directory entry carries, so a large tree can be walked without
+  /// inspecting every file. Links are never counted as folders.
+  package func kinds(limit: Int) throws -> (
+    folders: [String], others: [String], inspected: Int, truncated: Bool
+  ) {
+    let copy = openat(fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+    try check(copy >= 0, "List directory")
+    guard let stream = fdopendir(copy) else {
+      close(copy)
+      throw HubError("Cannot list directory.")
+    }
+    defer { closedir(stream) }
+    var folders = [String]()
+    var others = [String]()
+    var inspected = 0
+    while true {
+      errno = 0
+      guard let entry = readdir(stream) else {
+        try check(errno == 0, "Read directory")
+        break
+      }
+      let name = withUnsafePointer(to: &entry.pointee.d_name) {
+        $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: dirent().d_name))
+        { String(validatingUTF8: $0) }
+      }
+      if name == "." || name == ".." { continue }
+      guard inspected < limit else { return (folders, others, inspected, true) }
+      inspected += 1
+      guard let name, (try? component(name)) != nil else { continue }
+      var type = Int(entry.pointee.d_type)
+      if type == Int(DT_UNKNOWN), let found = try? info(name) {
+        type = (Int(found.st_mode) & 0o170000) == 0o040000 ? Int(DT_DIR) : Int(DT_REG)
+      }
+      if type == Int(DT_DIR) { folders.append(name) } else { others.append(name) }
+    }
+    return (folders.sorted(), others.sorted(), inspected, false)
+  }
+
   /// Reads at most `limit` bytes of a regular file without following a link.
   package func head(_ name: String, limit: Int) throws -> (data: Data, size: Int) {
     try component(name)

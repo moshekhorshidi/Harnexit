@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Cancel a pull, push, share or clone from the status bar or Activity while it downloads or uploads. A cancelled share keeps its commit for a later push, and a cancelled clone removes its partial folder.
+- Context lists `AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md` and `GEMINI.md` files in a project's subfolders, and refreshes when they change.
+- Workspace Doctor lists Claude Code and Codex settings managed by your organization, read only and without their values, and flags instructions such as "never push" when it finds no matching permission rule mentioning the action.
+- Git Sync says when a repository uses Git LFS or Git hooks, before you share.
+- Reopening the last workspace moved to Settings ▸ General.
+
 ## 0.4.0
 
 - Try a temporary demo, use ⌘K to navigate and opt into reopening the previous folder without Git Sync.

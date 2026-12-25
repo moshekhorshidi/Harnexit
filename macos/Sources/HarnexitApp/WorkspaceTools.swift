@@ -8,7 +8,10 @@ import SwiftUI
     guard let model else { return .terminateNow }
     if model.busy {
       let alert = NSAlert()
-      alert.messageText = "Wait for the workspace operation to finish before quitting."
+      alert.messageText =
+        model.cancellable == nil
+        ? "Wait for the workspace operation to finish before quitting."
+        : "Cancel the Git operation in the status bar, or wait for it to finish, before quitting."
       alert.runModal()
       return .terminateCancel
     }
@@ -41,7 +44,9 @@ extension Model {
   func startSession() {
     guard AppInfo.isInstalledApp, !started else { return }
     started = true
-    let defaults = UserDefaults.standard
+    restoreSession(defaults: .standard)
+  }
+  func restoreSession(defaults: UserDefaults) {
     let old = defaults.string(forKey: "workspace.seenVersion")
     defaults.set(AppInfo.version, forKey: "workspace.seenVersion")
     if let old, old != AppInfo.version { tool = .changes }
@@ -195,16 +200,24 @@ struct WorkspaceToolSheet: View {
       case .changes:
         Text("Harnexit " + AppInfo.version).bold()
         Label(
-          "Review duplicate skills, overrides, settings and local links in Workspace Doctor.",
+          "Review managed settings and permission hints in Workspace Doctor.",
           systemImage: "stethoscope")
         Label(
-          "Drop a folder to open it or an installed skill to review an import.",
+          "Find nested project instructions in Context.",
           systemImage: "folder")
         Label(
-          "Press ⌘K to jump to a page. Enable workspace reopening in Settings.",
-          systemImage: "command")
+          "Cancel Git transfers in Activity. Check for LFS and hook warnings before sharing.",
+          systemImage: "arrow.up.arrow.down")
       case .activity:
-        if model.busy { ProgressView(model.currentOperation) }
+        if model.busy {
+          HStack {
+            ProgressView(model.currentOperation)
+            if model.cancellable != nil {
+              Button(model.cancelRequested ? "Cancelling…" : "Cancel") { model.cancelOperation() }
+                .disabled(model.cancelRequested)
+            }
+          }
+        }
         if let scan = model.doctorTask {
           HStack {
             ProgressView("Checking workspace files")

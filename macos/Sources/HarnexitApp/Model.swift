@@ -24,6 +24,7 @@ struct FileEditor: Identifiable, Sendable {
   var promptOnly = false
 }
 @MainActor final class Model: ObservableObject {
+  nonisolated static let gitSyncOffMessage = "Git Sync is off for this workspace."
   private let log = Logger(
     subsystem: Bundle.main.bundleIdentifier ?? "Harnexit", category: "Workspace")
   struct TrustRequest: Identifiable {
@@ -74,6 +75,9 @@ struct FileEditor: Identifiable, Sendable {
   @Published var checkingForUpdates = false
   @Published var library: LibraryState?
   @Published var busy = false
+  /// The running pull, push, share or clone, which Cancel can stop.
+  @Published var cancellable: GitCancellation?
+  @Published var cancelRequested = false
   @Published var message = ""
   @Published var error: String?
   @Published var review: Review?
@@ -101,21 +105,32 @@ struct FileEditor: Identifiable, Sendable {
   func run<T: Sendable>(
     _ operation: @escaping @Sendable () throws -> T,
     label: String = "Workspace operation",
+    cancellation: GitCancellation? = nil,
     failed: (@MainActor @Sendable (String) -> Void)? = nil,
     done: @escaping @MainActor @Sendable (T) -> Void
   ) {
     guard !busy else { return }
     currentOperation = label
     busy = true
+    cancellable = cancellation
+    cancelRequested = false
     undoTrash = nil
     worker.async {
       let result = Result { try operation() }
       DispatchQueue.main.async {
         self.busy = false
+        self.cancellable = nil
+        self.cancelRequested = false
         switch result {
         case .success(let value):
           self.record(label + " completed")
           done(value)
+        case .failure(let problem) where cancellation?.isCancelled == true:
+          // A cancel is the user's choice, not an error. Show what is left.
+          self.record(label + " cancelled")
+          self.message =
+            problem is CancellationError ? label + " cancelled." : problem.localizedDescription
+          if self.home != nil { self.refresh(localOnly: true) }
         case .failure(let problem):
           self.record(label + " failed")
           self.log.error("Workspace operation failed")
@@ -174,7 +189,7 @@ struct FileEditor: Identifiable, Sendable {
               repo = try TeamRepo.status(url)
             } catch { problem = error.localizedDescription }
           } else {
-            problem = "Git Sync is off for this workspace."
+            problem = Self.gitSyncOffMessage
           }
         }
         let rows = try discover(home: url)
@@ -306,6 +321,23 @@ struct FileEditor: Identifiable, Sendable {
     open(url, reviewShare: reviewShare)
   }
 
+  /// Runs a pull, push, share or clone that Cancel can stop.
+  func runGit<T: Sendable>(
+    _ label: String,
+    _ operation: @escaping @Sendable (GitCancellation) throws -> T,
+    failed: (@MainActor @Sendable (String) -> Void)? = nil,
+    done: @escaping @MainActor @Sendable (T) -> Void
+  ) {
+    let token = GitCancellation()
+    run({ try operation(token) }, label: label, cancellation: token, failed: failed, done: done)
+  }
+  /// Stops the running pull, push, share or clone. Local steps that follow a
+  /// download, such as committing or fast-forwarding, finish first.
+  func cancelOperation() {
+    guard let cancellable, !cancelRequested else { return }
+    cancelRequested = true
+    cancellable.cancel()
+  }
   func cancelFetch() {
     if activeFetch != nil { record("Git fetch cancelled") }
     activeFetch?.cancel()
@@ -358,8 +390,8 @@ struct FileEditor: Identifiable, Sendable {
       return
     }
     guard let home, let count = repo?.incoming.count else { return }
-    run {
-      try TeamRepo.pull(home)
+    runGit("Git pull") { token in
+      try TeamRepo.pull(home, cancellation: token)
     } done: {
       self.message =
         count == 0
@@ -374,8 +406,8 @@ struct FileEditor: Identifiable, Sendable {
       return
     }
     guard let home, let branch = repo?.branch else { return }
-    run {
-      try TeamRepo.push(home)
+    runGit("Git push") { token in
+      try TeamRepo.push(home, cancellation: token)
       return Git(root: home).remoteURL().flatMap {
         TeamRepo.pullRequestURL(remote: $0, branch: branch)
       }
@@ -395,8 +427,8 @@ struct FileEditor: Identifiable, Sendable {
     }
     guard let home else { return }
     sharingWithTeam = false
-    run {
-      try TeamRepo.share(home, paths: paths, message: text, branch: branch)
+    runGit("Git share") { token in
+      try TeamRepo.share(home, paths: paths, message: text, branch: branch, cancellation: token)
     } failed: { problem in
       self.error = problem
       self.refresh()
@@ -427,8 +459,8 @@ struct FileEditor: Identifiable, Sendable {
   func cloneRepo(_ address: String, to destination: URL) {
     cloning = false
     message = "Cloning \(destination.lastPathComponent)…"
-    run {
-      try TeamRepo.clone(address, to: destination)
+    runGit("Git clone") { token in
+      try TeamRepo.clone(address, to: destination, cancellation: token)
     } failed: { problem in
       self.message = ""
       self.error = problem

@@ -300,6 +300,11 @@ import Testing
   model.undoTrash = undo
   #expect(!WorkspaceMonitor.relevant(".git/objects/ab/123"))
   #expect(WorkspaceMonitor.relevant(".agents/skills/demo/SKILL.md"))
+  #expect(WorkspaceMonitor.relevant("packages/api/AGENTS.md"))
+  #expect(!WorkspaceMonitor.relevant("node_modules/pkg/AGENTS.md"))
+  #expect(!WorkspaceMonitor.relevant("Developer/api/AGENTS.md", nested: false))
+  #expect(WorkspaceMonitor.relevant("AGENTS.md", nested: false))
+  #expect(!WorkspaceMonitor.relevant("packages/api/README.md"))
   for command in ["/usr/bin/touch", "/bin/rm"] {
     let change = Process()
     change.executableURL = URL(fileURLWithPath: command)

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SkillInventory
 
@@ -66,6 +67,10 @@ public enum TeamRepo {
     public let behind: Int
     public let files: [File]
     public let incoming: [Change]
+    /// The repository stores files in Git LFS, which Harnexit doesn't upload.
+    public var usesLFS = false
+    /// The repository has Git hooks, which Harnexit never runs.
+    public var hasHooks = false
     public init(
       root: URL, branch: String?, upstream: String?, defaultBranch: String? = nil,
       remote: String?, ahead: Int = 0, behind: Int = 0, files: [File], incoming: [Change] = []
@@ -87,6 +92,21 @@ public enum TeamRepo {
         && branch != defaultBranch
     }
     public var shareable: [File] { files.filter(\.state.shareable) }
+    /// What this repository relies on that Harnexit leaves to another Git client.
+    public var unsupportedNotice: String? {
+      switch (usesLFS, hasHooks) {
+      case (true, true):
+        return
+          "This repository uses Git LFS and Git hooks. Harnexit doesn't upload LFS files or run hooks when it commits and pushes. Use your Git client for changes that need them."
+      case (true, false):
+        return
+          "This repository uses Git LFS. Harnexit doesn't upload LFS files, and sharing stops if a chosen file is stored in LFS. Use your Git client for those files."
+      case (false, true):
+        return
+          "This repository has Git hooks, such as pre-commit checks. Harnexit doesn't run them when it commits and pushes. Run them in your Git client before sharing if your team relies on them."
+      case (false, false): return nil
+      }
+    }
     /// Where the remote lives, such as github.com/team/monitoring.
     public var remoteLabel: String? {
       guard let remote else { return nil }
@@ -232,7 +252,32 @@ public enum TeamRepo {
         }
     }
     result.hasCommit = hasCommit
+    (result.usesLFS, result.hasHooks) = unsupportedFeatures(root)
     return result
+  }
+
+  /// Whether the repository relies on Git LFS or hooks. Only the top folder's
+  /// files are read, without following links.
+  static func unsupportedFeatures(_ root: URL) -> (lfs: Bool, hooks: Bool) {
+    let files = FileManager.default
+    func exists(_ path: String) -> Bool {
+      (try? files.attributesOfItem(atPath: root.appendingPathComponent(path).path)) != nil
+    }
+    var lfs = exists(".lfsconfig")
+    if !lfs, let attributes = try? Directory(home: root).head(".gitattributes", limit: 262_144) {
+      lfs = String(decoding: attributes.data, as: UTF8.self).split(separator: "\n").contains {
+        let line = $0.trimmingCharacters(in: .whitespaces)
+        return !line.hasPrefix("#") && line.contains("filter=lfs")
+      }
+    }
+    let installed =
+      (try? Directory(home: root).child(".git").child("hooks").listing(limit: 1024, partial: true)
+        .names) ?? []
+    let hooks =
+      installed.contains { !$0.hasPrefix(".") && !$0.hasSuffix(".sample") }
+      || [".husky", ".pre-commit-config.yaml", "lefthook.yml", "lefthook.yaml", ".lefthook.yml"]
+        .contains(where: exists)
+    return (lfs, hooks)
   }
 
   /// The remote's default branch. A clone of an empty repository has no
@@ -311,10 +356,14 @@ public enum TeamRepo {
     try git.run(["fetch", "--prune"], timeout: 25)
   }
 
-  /// Brings the branch up to date only when that needs no merge.
-  public static func pull(_ root: URL) throws {
+  /// Brings the branch up to date only when that needs no merge. Only the
+  /// download can be cancelled: the local fast-forward that follows is quick,
+  /// and stopping it could leave the index half written.
+  public static func pull(_ root: URL, cancellation: GitCancellation? = nil) throws {
+    try Git(root: root, cancellation: cancellation).run(["fetch", "--prune"], timeout: 120)
+    if cancellation?.isCancelled == true { throw CancellationError() }
     do {
-      try Git(root: root).run(["pull", "--ff-only"], timeout: 120)
+      try Git(root: root).run(["merge", "--ff-only", "--no-edit", "@{u}"], timeout: 120)
     } catch let failure as Git.Failure {
       let output = failure.output
       if output.contains("would be overwritten") {
@@ -342,24 +391,29 @@ public enum TeamRepo {
     try git.run(["switch", "--no-guess", branch])
   }
 
-  /// Pushes the current branch and makes it track the remote branch.
-  public static func push(_ root: URL) throws {
+  /// Pushes the current branch and makes it track the remote branch. The
+  /// remote updates its branch in one step, so a cancelled push either
+  /// happened completely or not at all.
+  public static func push(_ root: URL, cancellation: GitCancellation? = nil) throws {
     let git = Git(root: root)
     guard let branch = git.branch else { throw HubError("Switch to a branch before pushing.") }
     let head = try git.text(["rev-parse", "--verify", "HEAD"])
     let pushURLs = try git.text(["remote", "get-url", "--push", "--all", "origin"])
     let sameRemote = pushURLs == git.remoteURL()
     try ShareSafety.outgoing(git, head: head, excludeOrigin: sameRemote)
-    try git.run(
+    try Git(root: root, cancellation: cancellation).run(
       ["push", "--no-follow-tags", "origin", head + ":refs/heads/" + branch], timeout: 180)
+    // Once the push is through, record the upstream even if Cancel came late.
     try git.run(["branch", "--set-upstream-to=origin/" + branch, branch])
   }
 
   /// Commits the chosen agent files on a new branch, pushes it, and returns
   /// the page where the pull request can be opened.
-  public static func share(_ root: URL, paths: [String], message: String, branch: String) throws
-    -> URL?
-  {
+  /// Committing can't be cancelled; the push that follows can.
+  public static func share(
+    _ root: URL, paths: [String], message: String, branch: String,
+    cancellation: GitCancellation? = nil
+  ) throws -> URL? {
     let git = Git(root: root)
     let current = try status(root)
     guard current.hasCommit else { throw HubError("Create the first commit before sharing.") }
@@ -399,7 +453,12 @@ public enum TeamRepo {
       _ = try? git.run(["branch", "-D", branch])
       throw error
     }
-    do { try push(root) } catch {
+    do { try push(root, cancellation: cancellation) } catch {
+      if cancellation?.isCancelled == true {
+        throw HubError(
+          "Committed on \(branch), but the push was cancelled. Check the remote before retrying."
+        )
+      }
       throw HubError(
         "Committed on \(branch), but the push failed. "
           + (error.localizedDescription) + " Fix access, then choose Push in Harnexit Git Sync.")
@@ -580,19 +639,45 @@ public enum TeamRepo {
 
   /// Clones an https:// or SSH address into `destination`, which Git
   /// requires to be missing or empty.
-  public static func clone(_ url: String, to destination: URL) throws {
-    try clone(try validateCloneURL(url), to: destination, protocols: "https:ssh")
+  public static func clone(
+    _ url: String, to destination: URL, cancellation: GitCancellation? = nil
+  ) throws {
+    try clone(
+      try validateCloneURL(url), to: destination, protocols: "https:ssh",
+      cancellation: cancellation)
   }
 
   /// `protocols` limits how Git may connect, including for submodules.
-  static func clone(_ url: String, to destination: URL, protocols: String) throws {
+  /// A folder this clone created is removed again if the clone stops early.
+  static func clone(
+    _ url: String, to destination: URL, protocols: String, cancellation: GitCancellation? = nil
+  ) throws {
     let parent = destination.deletingLastPathComponent()
     try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+    // Never remove a destination created by another process during a transfer.
+    let existing = try Directory(home: parent).info(destination.lastPathComponent)
+    if let existing, existing.st_mode & S_IFMT != S_IFDIR {
+      throw HubError("Choose an empty folder.")
+    }
+    let stage = parent.appendingPathComponent(".harnexit-clone-" + UUID().uuidString)
+    let target = existing == nil ? stage.appendingPathComponent("checkout") : destination
+    if existing == nil {
+      try FileManager.default.createDirectory(
+        at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    }
+    defer { if existing == nil { try? FileManager.default.removeItem(at: stage) } }
     do {
-      try Git(root: parent).run(
-        ["clone", "--", url, destination.path], timeout: 250,
+      try Git(root: parent, cancellation: cancellation).run(
+        ["clone", "--", url, target.path], timeout: 250,
         environment: ["GIT_ALLOW_PROTOCOL": protocols])
-    } catch let failure as Git.Failure {
+      if existing == nil {
+        guard renamex_np(target.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+          throw HubError(
+            "Could not move the clone into place. Check the destination and choose an unused name.")
+        }
+      }
+    } catch {
+      guard let failure = error as? Git.Failure else { throw error }
       let text = failure.output.lowercased()
       if text.contains("authentication") || text.contains("could not read username")
         || text.contains("permission denied") || text.contains("terminal prompts disabled")
