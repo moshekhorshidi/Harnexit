@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harnexit documentation</title>
+<meta name="claude:search" content="Official documentation site for Harnexit, a Mac app and CLI that inventories, edits, syncs and shares coding agent files. Visitors pick a file location to see which tools read it, follow Homebrew install steps and guides, filter a file location reference, read the Workspace Doctor guide, release notes, CLI, architecture, security and troubleshooting pages, plus an about the developer profile. Clean white docs layout with a sidebar, mint and teal accents and dark code blocks.">
+<meta name="description" content="Harnexit is a native Mac app and command-line tool that shows which coding agents read each skill, instruction, rule, hook and MCP server file, and lets you review every change before it is written or shared.">
+<link rel="canonical" href="https://moshekhorshidi.github.io/Harnexit/">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="application-name" content="Harnexit Docs">
+<meta name="apple-mobile-web-app-title" content="Harnexit Docs">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Harnexit">
+<meta property="og:title" content="Harnexit documentation">
+<meta property="og:description" content="A native Mac app and CLI for the skills, instructions, rules, hooks and MCP servers that Claude Code, Cursor, Codex and other agents load.">
+<meta property="og:url" content="https://moshekhorshidi.github.io/Harnexit/">
+<meta property="og:image" content="https://moshekhorshidi.github.io/Harnexit/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Harnexit Home window beside the words: Manage coding agent skills, rules and settings on your Mac.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#16211f;--ink2:#3a4846;--soft:#5d6a68;--panel:#f6f8f7;--line:#e5e9e8;--rule:#cfd8d6;--link:#0b6b58;--teal:#0d363b;--mint:#d8f3e9;--wash:#eef8f4;--edge:#cfe5dd;
+--code:#0c1c1b;--codebar:#12292a;--codeline:#1f3a39;--codeink:#e2efec;--warn:#fff7e6;--warnline:#e9c46a;--warnink:#5f4210;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:88px}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol,pre,figure,table{margin:0}
+a{color:var(--link);text-underline-offset:3px}button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* Header */
+.top{position:sticky;top:0;z-index:6;height:64px;display:flex;align-items:center;gap:16px;padding:0 24px;background:rgba(255,255,255,.94);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:700;font-size:17px;white-space:nowrap}
+.brand svg{width:28px;height:28px;flex:none}.brand span{font-weight:500;color:var(--soft);padding-left:10px;border-left:1px solid var(--line)}
+.links{display:flex;gap:2px;margin-left:16px}
+.links a{color:var(--ink2);text-decoration:none;font-size:15px;font-weight:500;padding:8px 12px;border-radius:6px;white-space:nowrap}
+.links a:hover{background:var(--panel);color:var(--ink)}.links a[aria-current]{color:var(--link);background:var(--wash)}
+.right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.ver{font:500 13px var(--mono);color:var(--link);background:var(--wash);border:1px solid var(--edge);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.gh{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-weight:500;font-size:15px;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 12px}
+.gh:hover{border-color:var(--rule);background:var(--panel)}.gh svg{width:18px;height:18px;fill:currentColor}
+#menu{display:none;place-items:center;width:44px;height:44px;border:1px solid var(--line);background:none;border-radius:8px;margin-left:-6px}#menu svg{width:20px;height:20px}
+
+/* Layout and sidebar */
+.wrap{display:grid;grid-template-columns:280px minmax(0,1fr) 232px;min-height:calc(100vh - 64px)}
+#side{border-inline-end:1px solid var(--line);background:var(--bg)}
+#side>div{position:sticky;top:64px;height:calc(100vh - 64px);overflow-y:auto;padding:22px 16px 48px 24px}
+.search{position:relative;display:block}
+.search svg{position:absolute;left:12px;top:50%;width:17px;height:17px;transform:translateY(-50%);color:var(--soft);pointer-events:none}
+#find{width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 52px 0 38px;font-size:16px}
+#find:focus{background:var(--bg);border-color:var(--link);outline:none;box-shadow:0 0 0 3px var(--wash)}
+.search kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);font:500 13px Inter,sans-serif;color:var(--soft);border:1px solid var(--line);background:var(--bg);border-radius:5px;padding:0 6px;pointer-events:none}
+.grp{margin-top:24px}
+#nav h2{font-size:13px;font-weight:600;color:var(--ink);margin:0 0 6px}
+#nav a{display:block;padding:6px 12px;border-left:1px solid var(--line);color:var(--ink2);text-decoration:none;font-size:14.5px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nav a:hover{color:var(--ink);border-left-color:var(--rule)}
+#nav a[aria-current]{color:var(--link);font-weight:600;border-left:2px solid var(--link);padding-left:11px}
+#nores{padding:14px 0;color:var(--soft);font-size:15px}
+
+/* Content */
+main{padding:36px clamp(20px,4.5vw,64px) 56px}main>*{max-width:820px;margin-inline:auto}
+section{scroll-margin-top:200px}section:not(.on){display:none}h1:focus{outline:none}
+.crumb{display:flex;gap:8px;color:var(--soft);font-size:14px;margin:0 0 10px}.crumb a{color:var(--soft);text-decoration:none}.crumb a:hover{color:var(--link)}
+h1{font-size:36px;line-height:1.15;font-weight:700;letter-spacing:-.022em}
+.lead{font-size:18px;color:var(--soft);margin-top:12px;max-width:68ch;line-height:1.6}
+main h2{font-size:23px;line-height:1.3;font-weight:600;letter-spacing:-.012em;margin-top:48px}
+main p{margin-top:14px;max-width:72ch}main ul,main ol{margin-top:12px;padding-left:22px;max-width:72ch}main li{margin-top:6px;padding-left:2px}main li::marker{color:var(--soft)}
+code{font:.87em var(--mono);font-variant-ligatures:none;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:1px 5px;overflow-wrap:anywhere}
+kbd{font:500 .85em var(--mono);border:1px solid var(--rule);border-bottom-width:2px;border-radius:5px;padding:0 6px;background:var(--bg);white-space:nowrap}
+pre{font:14px/1.65 var(--mono);font-variant-ligatures:none;overflow-x:auto}
+.code{margin-top:16px;border:1px solid var(--codeline);border-radius:10px;overflow:hidden;background:var(--code)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 6px 0 16px;background:var(--codebar);border-bottom:1px solid var(--codeline);color:#9fbab4;font:500 13px var(--mono)}
+.bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar button{flex:none;border:1px solid #2c4947;background:transparent;color:#dcebe7;border-radius:6px;min-height:34px;padding:0 12px;font:500 13px Inter,sans-serif}
+.bar button:hover{background:#1d3837}
+.code pre{color:var(--codeink);padding:14px 16px}
+table{border-collapse:collapse;width:100%;margin-top:20px;font-size:14.5px;line-height:1.55}
+th{text-align:start;font-weight:600;font-size:13.5px;color:var(--ink);background:var(--panel);border-block:1px solid var(--line);padding:9px 14px;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:11px 14px;vertical-align:top}td:first-child{font-weight:500}td code{font-weight:400;overflow-wrap:break-word}#loc td code{overflow-wrap:anywhere}
+.note{background:var(--wash);border:1px solid var(--edge);border-left:3px solid var(--link);border-radius:8px;padding:14px 18px;margin-top:22px}.note p{margin:0;max-width:none}
+.warn{background:var(--warn);border-color:#f2dfb0;border-left-color:var(--warnline);color:var(--warnink)}.warn code{background:none;border:0;padding:0}.warn a{color:inherit}
+figure{margin-top:28px}figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 48px -36px rgba(13,54,59,.5)}figcaption{font-size:14px;color:var(--soft);margin-top:10px}
+.scroll{overflow-x:auto}
+.go{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.go a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--rule);background:#fff;color:var(--ink);font-weight:600;font-size:15px;text-decoration:none}
+.go a:hover{border-color:var(--link)}.go a:first-child{background:var(--teal);border-color:var(--teal);color:#fff}.go a:first-child:hover{background:#0a2a2e}.go svg{width:18px;height:18px;fill:currentColor}
+
+/* Overview */
+.badge{display:inline-flex;font-size:13px;font-weight:500;color:var(--teal);background:var(--wash);border:1px solid var(--edge);border-radius:999px;padding:3px 12px;margin-bottom:16px}
+.hero h1{font-size:44px;line-height:1.08;letter-spacing:-.028em}
+.hint{font-size:14px;color:var(--soft);margin-top:10px!important}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:18px}
+.cards a{display:block;border:1px solid var(--line);border-radius:12px;padding:18px;text-decoration:none;color:var(--ink);transition:border-color .15s,box-shadow .15s}
+.cards a:hover{border-color:#a9cfc3;box-shadow:0 10px 28px -20px rgba(13,54,59,.45)}
+.cards i{display:grid;place-items:center;width:36px;height:36px;border-radius:9px;background:var(--wash);color:var(--link);margin-bottom:12px}.cards svg{width:20px;height:20px}
+.cards b{display:block;font-size:16px;font-weight:600}.cards span{display:block;color:var(--soft);font-size:14.5px;margin-top:4px;line-height:1.5}
+.who{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:clamp(16px,3vw,24px)}
+.pick{display:flex;flex-wrap:wrap;gap:8px}.pick button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font:14px var(--mono);font-variant-ligatures:none}
+.pick button:hover{border-color:var(--link)}.pick [aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
+#verdict{margin-top:20px;max-width:none}#verdict strong{font-size:30px;line-height:1;color:var(--teal);margin-inline-end:6px}
+.tools{list-style:none;padding:0;margin-top:14px;max-width:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tools li{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--soft);font-size:15px;line-height:1.35}
+.tools li span{display:block;font-size:13px;margin-top:2px}.tools .y{background:var(--mint);border-color:#a9cfc3;color:var(--teal);font-weight:600}.tools .y span{font-weight:400}
+#why{color:var(--soft);font-size:15px;margin-top:14px}#why:empty{display:none}
+
+/* Reference */
+.sup{min-width:760px}.sup th,.sup td{text-align:center;padding:9px 6px}.sup th:first-child,.sup td:first-child{text-align:start;position:sticky;left:0;min-width:132px;padding-left:14px}.sup td:first-child{background:var(--bg)}
+.sup .y{color:var(--link);font-weight:700}.sup .n{color:var(--soft);opacity:.55}
+.filters{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}.filters>*{font-size:14px;font-weight:600;flex:1 1 170px}
+.filters input{display:block;width:100%;min-height:44px;margin-top:4px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px;font-size:16px;font-weight:400}
+.filters input:hover{border-color:var(--rule)}.filters input:focus{border-color:var(--link);outline:none;box-shadow:0 0 0 3px var(--wash)}
+.dd{position:relative;margin-top:4px}
+.dd>button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px;font-size:16px;font-weight:400;text-align:start}
+.dd>button:hover{border-color:var(--rule)}.dd>button[aria-expanded=true],.dd>button:focus-visible{border-color:var(--link);outline:none;box-shadow:0 0 0 3px var(--wash)}
+.dd>button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dd>button svg{width:16px;height:16px;flex:none;color:var(--soft);transition:transform .15s}.dd>button[aria-expanded=true] svg{transform:rotate(180deg)}
+.dd ul{position:absolute;z-index:20;top:calc(100% + 6px);left:0;right:0;list-style:none;margin:0;padding:6px;max-width:none;max-height:320px;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 16px 40px -12px rgba(13,54,59,.28),0 2px 6px rgba(13,54,59,.06)}
+.dd ul:focus{outline:none}
+.dd li{position:relative;margin:0;padding:9px 12px 9px 34px;border-radius:6px;font-size:15px;font-weight:400;line-height:1.35;color:var(--ink);cursor:pointer}
+.dd li.act{background:var(--wash)}.dd li[aria-selected=true]{color:var(--link);font-weight:600}
+.dd li[aria-selected=true]::before{content:"";position:absolute;left:14px;top:50%;width:5px;height:10px;border:solid var(--link);border-width:0 2px 2px 0;transform:translateY(-65%) rotate(45deg)}
+#count{font-size:15px;color:var(--soft)}#loc td:nth-child(2){width:38%}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}.two .code{margin:0;display:flex;flex-direction:column}.two pre{white-space:pre-wrap;flex:1}
+.arch{min-width:640px;width:100%;height:auto;display:block}.arch text{font:13px Inter,sans-serif;fill:var(--ink)}.arch .t{font-weight:600;font-size:15px}.arch .s{fill:var(--soft)}
+.arch rect{fill:var(--bg);stroke:#a9b8b5}.arch .k{fill:var(--panel)}.arch .i{fill:var(--mint)}.arch path{stroke:var(--link);fill:none;stroke-width:1.4}
+.arch-fig{border:1px solid var(--line);border-radius:12px;padding:20px}
+
+/* Developer */
+.profile{display:grid;grid-template-columns:136px minmax(0,1fr);gap:28px;align-items:center;margin-top:28px;border:1px solid var(--line);border-radius:16px;padding:28px;background:linear-gradient(160deg,var(--wash),#fff 65%)}
+.profile img{width:136px;height:136px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 1px var(--edge),0 16px 32px -20px rgba(13,54,59,.6)}
+.pname{font-size:26px;font-weight:700;line-height:1.2;letter-spacing:-.015em;margin:0}
+.handle{color:var(--soft);margin-top:4px}.handle a{font-weight:500}
+.profile .go{margin-top:18px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+.stats div{border:1px solid var(--line);border-radius:12px;padding:16px}
+.stats b{display:block;font-size:27px;line-height:1.1;color:var(--teal);letter-spacing:-.015em}.stats span{display:block;color:var(--soft);font-size:14px;margin-top:6px;line-height:1.4}
+.chips{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin-top:14px;max-width:none}
+.chips li{margin:0;padding:4px 12px;border:1px solid var(--line);background:var(--panel);border-radius:999px;font-size:14px}
+.repo{display:block;margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:18px 20px;text-decoration:none;color:var(--ink)}
+.repo:hover{border-color:#a9cfc3;box-shadow:0 10px 28px -20px rgba(13,54,59,.45)}
+.rname{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--link);font-size:16px}.rname svg{width:18px;height:18px;color:var(--soft)}
+.pill{font-size:13px;color:var(--soft);border:1px solid var(--rule);border-radius:999px;padding:0 9px}
+.repo p{color:var(--soft);margin-top:8px}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:12px;font-size:14px;color:var(--soft)}.meta i{display:inline-block;width:12px;height:12px;border-radius:50%;background:#f05138;margin-right:6px;vertical-align:-1px}
+
+/* Page end */
+.pagefoot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-size:14px;color:var(--soft)}
+#pager{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:24px}
+#pager a{border:1px solid var(--line);border-radius:10px;padding:14px 18px;text-decoration:none;font-weight:600;line-height:1.4}#pager a:hover{border-color:var(--link);background:var(--panel)}
+#pager span{display:block;color:var(--soft);font-size:14px;font-weight:400}#pager .next{grid-column:2;text-align:end}
+.site{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:64px;padding-top:32px;border-top:1px solid var(--line);font-size:14.5px}
+.site b{display:block;font-size:14px;font-weight:600;margin-bottom:8px}.site a{display:block;color:var(--soft);text-decoration:none;padding:3px 0}.site a:hover{color:var(--link)}
+.copyright{grid-column:1/-1;margin:8px 0 0;padding-top:18px;border-top:1px solid var(--line);color:var(--soft);font-size:14px;max-width:none}
+#toc{padding:40px 24px 0 0}#toc>div{position:sticky;top:104px}#toc p{font-size:13px;font-weight:600;color:var(--ink);margin:0 0 8px}
+#toc button{display:block;width:100%;text-align:start;border:0;border-inline-start:1px solid var(--line);background:none;padding:5px 0 5px 14px;font-size:14px;line-height:1.4;color:var(--soft)}
+#toc button:hover{color:var(--ink)}#toc [aria-current]{color:var(--link);border-inline-start:2px solid var(--link);padding-left:13px;font-weight:600}
+
+@media(max-width:1180px){.wrap{grid-template-columns:260px minmax(0,1fr)}#toc{display:none}}
+@media(max-width:960px){#menu{display:grid}.top{padding:0 16px;gap:10px}.links{display:none}.wrap{grid-template-columns:minmax(0,1fr)}
+#side{display:none;position:fixed;inset:64px 0 0;z-index:5;overflow-y:auto}#side.open{display:block}#side>div{position:static;height:auto;padding:20px}#nav a{padding:10px 12px}}
+@media(max-width:600px){main{padding-top:26px}h1{font-size:30px}.hero h1{font-size:36px}main h2{font-size:21px}.ver,.gh span{display:none}.gh{padding:0 10px;min-height:44px}
+.two{grid-template-columns:minmax(0,1fr)}.tools{grid-template-columns:repeat(2,minmax(0,1fr))}.profile{grid-template-columns:minmax(0,1fr);padding:22px;gap:18px}.profile img{width:96px;height:96px}
+.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.site{grid-template-columns:repeat(2,minmax(0,1fr))}
+.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0;display:block;width:auto!important}
+.stack td:first-child{font-weight:600}.stack td:not(:first-child)::before{content:attr(data-l);display:block;font-size:13px;color:var(--soft);line-height:1.4;margin-top:4px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{section:not(.on){display:block}#side,#toc,#pager,.top,.bar button,.pagefoot{display:none}.wrap{display:block}}
+</style></head><body>
+
+<header class="top">
+<button id="menu" aria-expanded="false" aria-controls="side" aria-label="Contents"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<a class="brand" href="#overview"><svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#062B2B"/><g fill="none" stroke="#B3EFDE" stroke-width="83"><path d="M293.6 688.8A281 281 0 0 1 290.6 339"/><path d="M316.8 309.9A281 281 0 1 1 320.4 717.5"/></g><rect x="614" y="212" width="180" height="180" rx="53" fill="#062B2B"/><rect x="629" y="227" width="150" height="150" rx="38" fill="#3BB095"/></svg>Harnexit<span>Docs</span></a>
+<nav class="links" aria-label="Site"><a href="#overview" data-g="Get started">Get started</a><a href="#inspect" data-g="Guides">Guides</a><a href="#support" data-g="Reference">Reference</a><a href="#developer" data-g="About">About</a></nav>
+<div class="right"><span class="ver">v0.4.0</span><a class="gh" href="https://github.com/moshekhorshidi/Harnexit" aria-label="Harnexit on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>GitHub</span></a></div>
+</header>
+
+<div class="wrap">
+<aside id="side"><div>
+<label class="search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="find" type="search" placeholder="Search docs" aria-label="Search the documentation"><kbd>⌘K</kbd></label>
+<nav id="nav" aria-label="Contents"></nav><p id="nores" hidden>No page mentions this.</p>
+</div></aside>
+<main>
+
+
+<section id="overview" class="on" data-g="Get started" data-n="Overview"><div class="hero"><p class="badge">Version 0.4.0 · macOS 14 or later</p>
+<h1 tabindex="-1">Harnexit documentation</h1>
+<p class="lead">Harnexit is a native Mac app and command-line tool for the files coding agents read: skills, instructions, rules, hooks, settings and MCP servers. It shows which tools read each file, and lets you review every change before it is written or shared.</p>
+<div class="go"><a href="#install">Get started</a><a href="#quickstart">Try the demo</a></div></div>
+<pre data-label="Terminal">brew tap moshekhorshidi/harnexit \
+  https://github.com/moshekhorshidi/Harnexit.git
+brew install moshekhorshidi/harnexit/harnexit
+harnexit app</pre>
+<p class="hint">Homebrew builds the app and the <code>harnexit</code> command on your Mac. See <a href="#install">Installation</a> for requirements.</p>
+<figure><img src="workspace.png" width="1280" height="972" alt="Harnexit Home page with a sidebar of workspace and context sections, and entries for Harnesses, Context, Skill library, Projects, MCP servers, Git Sync, and Trash and backups."><figcaption>Home, with the sample workspace open. Captured in version 0.3.0-alpha.1.</figcaption></figure>
+<h2>One file, several readers</h2>
+<p>Coding agents such as Claude Code, Cursor and Codex each load context from their own folders, and several also read each other's. A single skill can reach seven tools, or only one, depending on where it is saved. Harnexit calls these tools <em>harnesses</em>. It scans the folder you open and reports what each one would find there. Pick a location to see who reads it.</p>
+<div class="who"><div class="pick" id="pick" role="group" aria-label="File location"></div><p id="verdict" aria-live="polite"></p><ul class="tools" id="readers"></ul><p id="why"></p></div>
+<p>The <a href="#locations">file location reference</a> lists every location Harnexit knows, for all eight tools.</p>
+<h2>Explore the documentation</h2>
+<div class="cards">
+<a href="#install"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></i><b>Installation</b><span>Install the app and the <code>harnexit</code> command with Homebrew.</span></a>
+<a href="#quickstart"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></i><b>Quick start</b><span>Try a disposable demo, then open your own project.</span></a>
+<a href="#inspect"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg></i><b>Workspaces</b><span>Every agent file, its path and the tools that read it, kept current.</span></a>
+<a href="#library"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/></svg></i><b>Skills</b><span>Saved revisions, and reviewed installs into each tool.</span></a>
+<a href="#git"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10"/><path d="M18 9c0 5-7 4-11 8.5"/></svg></i><b>Git Sync</b><span>Selected files on a review branch, after a credential check.</span></a>
+<a href="#doctor"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></i><b>Workspace Doctor</b><span>Duplicate skills, overrides, broken links and likely credentials.</span></a>
+</div>
+</section>
+
+<section id="install" data-g="Get started" data-n="Installation"><h1 tabindex="-1">Installation</h1>
+<p class="lead">Install the Mac app and the <code>harnexit</code> command together with Homebrew.</p>
+<div class="note"><p><strong>Built on your Mac.</strong> Harnexit 0.4 is distributed as a Homebrew source formula pinned to a verified commit. A signed, notarized download is planned for version 1.0.</p></div>
+<h2>Requirements</h2>
+<ul><li>macOS 14 Sonoma or later</li><li><a href="https://brew.sh/">Homebrew</a></li><li>Xcode Command Line Tools with Swift 6.1 or newer. To install them, run <code>xcode-select --install</code>.</li></ul>
+<h2>Install with Homebrew</h2>
+<pre data-label="Terminal">brew tap moshekhorshidi/harnexit \
+  https://github.com/moshekhorshidi/Harnexit.git
+brew install moshekhorshidi/harnexit/harnexit
+harnexit app</pre>
+<p>Homebrew builds the Mac app and the <code>harnexit</code> command together and puts the command on your PATH. No Docker setup is needed. The app is at <code>$(brew --prefix harnexit)/Harnexit.app</code>, and a copy you already have in Applications is left as it is.</p>
+<h2>Update or uninstall</h2>
+<p>Quit Harnexit before updating, then run:</p>
+<pre data-label="Terminal">brew update
+brew upgrade moshekhorshidi/harnexit/harnexit</pre>
+<p>If an older copy opens afterwards, run <code>which -a harnexit</code> to find an earlier shortcut ahead of Homebrew's in your PATH.</p>
+<p>To remove the app and the command, run the commands below. Your project files and their <code>.harnexit</code> libraries are kept.</p>
+<pre data-label="Terminal">brew uninstall moshekhorshidi/harnexit/harnexit
+brew untap moshekhorshidi/harnexit</pre>
+<h2>Build from source</h2>
+<p>To work on Harnexit, build it from a clone. The first build downloads one pinned dependency, the Yams YAML parser.</p>
+<pre data-label="Terminal">git clone https://github.com/moshekhorshidi/Harnexit.git
+cd Harnexit
+HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos
+open build/Harnexit.app</pre>
+<p>The command-line tool is included at <code>Contents/Helpers/harnexit</code> inside the app.</p>
+<h2>Run the CLI in Docker</h2>
+<p>On Linux or macOS, the container runs the inventory commands with no network access and a read-only file system. By default it scans the sample files in the repository.</p>
+<pre data-label="Terminal">docker compose run --build --rm harnexit discover --json /inventory</pre>
+<p>To scan your own files, set <code>HARNEXIT_FIXTURE_HOME</code> to a folder of copies. Avoid mounting your whole home folder.</p>
+</section>
+
+<section id="quickstart" data-g="Get started" data-n="Quick start"><h1 tabindex="-1">Quick start</h1>
+<p class="lead">Try Harnexit on a temporary demo before you open your own files. The demo needs no setup and can be thrown away.</p>
+<h2>Try the demo</h2>
+<ol>
+<li><strong>Open the demo.</strong> Run <code>harnexit app</code>, then choose Try demo workspace on Home. Harnexit creates a few sample files in a temporary folder. Its example MCP server uses a reserved address that never connects.</li>
+<li><strong>Run Doctor.</strong> Select Doctor in the sidebar. Two folders contain a skill named <code>review</code>, with slightly different text. A duplicate name alone does not mean a copy should be deleted.</li>
+<li><strong>Edit a file.</strong> Press <kbd>⇧⌘F</kbd>, type <code>AGENTS.md</code> and open the Instructions result. Change a line and save. The editor checks that the file did not change while you were editing.</li>
+<li><strong>Review an import.</strong> In Harnesses, select a skill and choose Review import. Importing into the library and syncing to another tool are separate decisions.</li>
+<li><strong>Open your project.</strong> Click the folder in the toolbar and choose a project. For a repository you don't know, choose Open without Git Sync.</li>
+</ol>
+<p>Press <kbd>⌘K</kbd> at any time to jump to a page.</p>
+<h2>A larger example</h2>
+<p>Homebrew also installs a bigger sample workspace. Copy it to a temporary folder first.</p>
+<pre data-label="Terminal">demo="$(mktemp -d)"
+cp -R "$(brew --prefix harnexit)/share/harnexit/example" "$demo/workspace"
+open "$demo"
+harnexit app</pre>
+<p>From a clone of the repository, copy <code>tests/fixtures/home</code> instead.</p>
+<ol>
+<li><strong>Open the workspace.</strong> Click Choose folder… and select the <code>workspace</code> folder that Finder just revealed.</li>
+<li><strong>See who reads what.</strong> Open Harnesses. The <code>documentation</code> skill is marked "Shared by 7", because it sits in <code>.agents/skills</code>.</li>
+<li><strong>Find a file.</strong> Press <kbd>⇧⌘F</kbd> and search for <code>AGENTS.md</code>. When several tools use a file, choose the one to open it in.</li>
+<li><strong>Import a skill.</strong> Choose Review import beside a skill. This saves a copy in the Skill library and leaves the original as it is.</li>
+<li><strong>Edit it.</strong> In the Skill library, choose Edit skill, make a change, and save the revision. Installed copies do not change yet.</li>
+<li><strong>Sync it.</strong> Choose Sync to, pick a harness, and check the proposed changes before you apply them.</li>
+</ol>
+<p>When you move on to real files, open your home folder for user-wide settings or a project folder for local ones. For a repository you don't know, choose Open without Git Sync.</p>
+</section>
+
+<section id="inspect" data-g="Guides" data-n="Workspaces"><h1 tabindex="-1">Inspect a workspace</h1>
+<p class="lead">See every agent file in the folder you open, and which tools read it.</p>
+<h2>Open a workspace</h2>
+<p>On Home, choose Choose folder… for a project or Use home folder for user-wide settings. You can also drop a folder onto the window. Dropping an installed skill folder, or its <code>SKILL.md</code>, from the open workspace starts a review of its import instead.</p>
+<p>To pick up where you left off, turn on Reopen the last workspace at launch in Settings, Updates. Harnexit remembers the folder path on this Mac and reopens it without Git Sync, until you approve the repository again.</p>
+<h2>Harnesses</h2>
+<p>Harnesses groups skills by the tool that reads them. Filter by name, path or tool, or select Shared only to find skills that more than one tool can see. A skill with the label "Linked, unmanaged" is a symbolic link. Harnexit lists it but never opens or writes through it.</p>
+<figure><img src="harnesses.png" width="1572" height="1320" loading="lazy" alt="Harnesses page listing skills under Claude Code, Cursor, Codex and Antigravity, each with its path, how many tools share it, and a Review import button."><figcaption>The same file appears under every tool that reads it, with a count of its readers.</figcaption></figure>
+<h2>Context</h2>
+<p>Context covers everything other than skills themselves, in 11 categories: instructions, subagents, hooks, rules, commands, plugins, memory, permissions, scripts, assets and references. Each item shows its path, its readers and a preview.</p>
+<h2>Search</h2>
+<p>Press <kbd>⇧⌘F</kbd> to search every file by name or path. Differences in case, spaces, hyphens, periods and underscores are ignored. If several tools use the same file, choose which one to open it in. The index is built in the background, and after a change only the affected file names are indexed again.</p>
+<h2>Refresh</h2>
+<p>Harnexit watches the open folder. When another app adds, changes or removes a file in a known agent location, the workspace updates a moment later. Open drafts and Undo are kept, and an automatic refresh never contacts a Git remote.</p>
+<p>Press <kbd>⌘R</kbd> to rescan everything yourself. If an automatic refresh fails, Harnexit says so, and <kbd>⌘R</kbd> retries it.</p>
+<h2>Navigate</h2>
+<p>Press <kbd>⌘K</kbd> to open the command palette. Type part of a page name, such as Doctor or Hooks, and press Return to go there. The palette can also refresh the workspace or open the demo.</p>
+<h2>Activity</h2>
+<p>Activity in the toolbar lists what is running and what happened recently: workspace operations, Doctor scans, Git fetches and update checks. Cancel a scan or a fetch from there, refresh the workspace, retry a failed fetch, or show the folder in Finder.</p>
+</section>
+
+<section id="doctor" data-g="Guides" data-n="Doctor"><h1 tabindex="-1">Check a workspace with Doctor</h1>
+<p class="lead">Workspace Doctor reads the agent files in the open folder and points out problems worth a look before you sync or share. It runs locally and changes nothing.</p>
+<h2>Run a check</h2>
+<p>Select Doctor in the sidebar, or choose Run Workspace Doctor on Home. The scan starts on its own. Choose Scan again after you fix something, or Cancel scan in Activity to stop it. Each finding names the file, and Review file… opens it.</p>
+<h2>What Doctor looks for</h2>
+<table class="stack"><thead><tr><th>Finding</th><th>What it means</th><th>What to do</th></tr></thead><tbody>
+<tr><td>Duplicate skills</td><td>Several folders contain a skill with the same name. Two tools reading the same physical path count as one location.</td><td>Compare their contents before syncing</td></tr>
+<tr><td>Instruction overrides</td><td>Codex prefers <code>AGENTS.override.md</code> over the <code>AGENTS.md</code> beside it</td><td>Compare the two before combining them</td></tr>
+<tr><td>Invalid configuration</td><td>A settings or MCP file has a syntax error or an unreadable server entry</td><td>Fix it in the editor, which previews the correction</td></tr>
+<tr><td>Possible credentials</td><td>A file looks like it contains a token, key or password</td><td>Replace it with an environment reference, and rotate it if it was real</td></tr>
+<tr><td>Missing files</td><td>A simple local Markdown link points to a file that does not exist</td><td>Check the relative path or restore the file</td></tr>
+<tr><td>Manual review</td><td>An MCP entry uses a transport or options the server form does not cover</td><td>Review the entry yourself</td></tr>
+<tr><td>Incomplete checks</td><td>Files were skipped because of access, links, size or scan limits</td><td>Review what was skipped before relying on the results</td></tr>
+</tbody></table>
+<div class="note warn"><p><strong>Doctor is a first look, not an audit.</strong> It checks recognized instruction, configuration and skill files only. It does not interpret prompts, validate every vendor schema, contact servers, or find every conflict or secret.</p></div>
+<h2>Share a summary</h2>
+<p>Export counts only… saves a text file with the Harnexit version and the number of findings of each kind. It contains no paths and no file contents, so it is safe to attach to an issue. Check any screenshots separately for private information.</p>
+<h2>Verify a library backup</h2>
+<p>Choose Verify backup… and select a library you exported. Harnexit checks the manifest and every saved revision without restoring anything or changing the workspace. A library export does not include Trash, and it is not a backup of the whole project.</p>
+</section>
+
+<section id="library" data-g="Guides" data-n="Skills"><h1 tabindex="-1">Manage skills</h1>
+<p class="lead">The Skill library is the master copy of your skills, stored inside the workspace. Editing the library and updating an installed skill are always separate steps.</p>
+<table class="stack"><thead><tr><th>Action</th><th>Effect on the library</th><th>Effect on installed copies</th></tr></thead><tbody>
+<tr><td>Import</td><td>Saves the installed skill as a revision</td><td>None</td></tr>
+<tr><td>Edit skill</td><td>Saves a new revision</td><td>None</td></tr>
+<tr><td>Sync to</td><td>Records what was installed</td><td>Replaces the entire skill folder after review</td></tr>
+<tr><td>Restore version</td><td>Makes an earlier revision current</td><td>None, until you sync</td></tr>
+<tr><td>Uninstall</td><td>None</td><td>Removes a copy that Harnexit created, if it has not changed since</td></tr>
+<tr><td>Move to Trash</td><td>Removes the entry, keeping its history for restore</td><td>None</td></tr>
+</tbody></table>
+<h2>Where a sync writes</h2>
+<table class="stack"><thead><tr><th>Harness</th><th>In a project</th><th>In a home folder</th></tr></thead><tbody>
+<tr><td>Claude Code</td><td><code>.claude/skills</code></td><td><code>.claude/skills</code></td></tr>
+<tr><td>Codex, Cursor</td><td><code>.agents/skills</code></td><td><code>.agents/skills</code></td></tr>
+<tr><td>OpenCode</td><td><code>.opencode/skills</code></td><td><code>.config/opencode/skills</code></td></tr>
+<tr><td>Pi</td><td><code>.pi/skills</code></td><td><code>.pi/agent/skills</code></td></tr>
+<tr><td>GitHub Copilot</td><td><code>.github/skills</code></td><td><code>.copilot/skills</code></td></tr>
+<tr><td>Antigravity, Antigravity CLI</td><td><code>.gemini/config/skills</code></td><td><code>.gemini/config/skills</code></td></tr>
+</tbody></table>
+<p>If the tool can already see the skill somewhere else, Harnexit tells you and does not install a duplicate. A Cursor skill that already lives in <code>.cursor/skills</code> is updated there. A second copy for Claude Code or Codex that other tools would also see needs your confirmation.</p>
+<h2>Skill requirements</h2>
+<p>A skill is a folder with a <code>SKILL.md</code> file. Its header must contain a <code>name</code> that matches the folder and a <code>description</code> of 1 to 1,024 characters. Names use lowercase letters, digits and single hyphens, up to 64 characters.</p>
+<h2>Projects, backups and Trash</h2>
+<ul><li><strong>Projects</strong> are named groups of library skills that you sync together. Deleting a project leaves its skills in place.</li>
+<li><strong>Library backups</strong>, in the toolbar, export every skill, revision and project. Restore one into a workspace with an empty library. Trash is not included.</li>
+<li><strong>Trash</strong> keeps removed library entries, with their history, until you delete them permanently.</li></ul>
+</section>
+
+<section id="copy" data-g="Guides" data-n="Context files"><h1 tabindex="-1">Edit and copy context files</h1>
+<p class="lead">Edit instructions, rules, subagents, commands and settings safely, and convert them for another tool.</p>
+<h2>Edit</h2>
+<p>Harnexit checks a file before saving it: JSON must parse to an object, TOML must have a valid structure, and a Markdown header must be valid YAML. If the file changed on disk after you opened it, the save is refused. The previous version is kept in the workspace library.</p>
+<p>Unsaved drafts are protected. Leaving the page, opening another workspace or quitting with unsaved edits asks whether to keep editing or discard the changes. Harnexit also waits for a running workspace operation to finish before it quits.</p>
+<h2>Create from a template</h2>
+<p>Browse templates offers 17 ready-made instructions, such as "Protect existing work" and "Testing and verification", and eight specialist subagents, including a code reviewer and a security reviewer. You can edit each one before saving. A new file's name can contain spaces, which are saved as hyphens between words.</p>
+<h2>Copy to another tool</h2>
+<p>Copy to converts instructions, subagents, commands and rules. The review shows the converted text and names every field with no equivalent. This is the sample <code>reviewer</code> subagent copied from Claude Code to Codex:</p>
+<div class="two"><div class="code"><div class="bar"><span>.claude/agents/reviewer.md</span></div><pre>---
+name: reviewer
+description: Reviews a change for correctness before it is merged.
+tools: Read, Grep
+model: inherit
+---
+Read the diff. Report bugs with the file and line. Don't edit files.</pre></div><div class="code"><div class="bar"><span>.codex/agents/reviewer.toml</span></div><pre>name = "reviewer"
+description = "Reviews a change for correctness before it is merged."
+developer_instructions = '''
+Read the diff. Report bugs with the file and line. Don't edit files.
+'''</pre></div></div>
+<div class="note warn"><p><strong>Tool limits do not carry over.</strong> Here <code>tools</code> and <code>model</code> are left out, so the copy has no tool restriction until you set one in Codex's own format. Harnexit says so in the review.</p></div>
+<table class="stack"><thead><tr><th>Type</th><th>Can be copied to</th><th>What is converted</th></tr></thead><tbody>
+<tr><td>Instructions</td><td>Claude Code, Antigravity, and <code>AGENTS.md</code> in a project or Codex and OpenCode in a home folder</td><td>Nothing. The text is copied as it is, with a warning about <code>@file</code> imports.</td></tr>
+<tr><td>Subagents</td><td>Claude Code, Cursor, Codex, OpenCode, Antigravity</td><td>Name, description and prompt. Codex uses TOML.</td></tr>
+<tr><td>Commands</td><td>Claude Code, Cursor, OpenCode</td><td>Description and prompt, with a warning about placeholders and inline shell commands</td></tr>
+<tr><td>Rules</td><td>Claude Code, Antigravity, and Cursor in a project</td><td>The trigger: always on, file patterns, or chosen by the agent. Claude Code has no equivalent of the last one, so that rule is always loaded.</td></tr>
+</tbody></table>
+</section>
+
+<section id="mcp" data-g="Guides" data-n="MCP servers"><h1 tabindex="-1">Connect MCP servers</h1>
+<p class="lead">MCP servers give agents extra tools. Harnexit adds and edits servers that you reach over HTTPS, and tests the connection.</p>
+<p>Servers that run as a local command are listed, and you edit them in the file editor. Type in Find a server to filter the list.</p>
+<ol><li>Open MCP servers and choose Add server.</li><li>Choose the harness, then enter a name and an HTTPS address. The address cannot contain a user name, password, query or fragment.</li><li>Optionally, choose Test connection.</li><li>Review the entry and save it.</li></ol>
+<p>A name can contain spaces. The form shows the key that will be saved, with hyphens between words, and flags a name that an existing server already uses in any letter case.</p>
+<p>Harnexit updates existing files only when it can do so without losing anything. Files with comments or unusual structure open in the file editor instead. The <a href="#locations">location reference</a> lists the file and format for each tool.</p>
+<h2>Connection test results</h2>
+<p>The test starts an MCP session, asks for the tool list, then ends the session. It sends no credentials, follows redirects only on the same host and port, and gives up after 25 seconds.</p>
+<table class="stack"><thead><tr><th>Result</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>Connected</td><td>The server accepted a session. Its tools are listed if it offers any.</td></tr>
+<tr><td>Reachable. Sign-in required</td><td>The server answered HTTP 401. Your agent signs in when it connects. Harnexit does not.</td></tr>
+<tr><td>Reachable. Older transport</td><td>The address uses HTTP+SSE. Look for the server's Streamable HTTP address, which often ends in <code>/mcp</code>.</td></tr>
+<tr><td>Connection failed</td><td>The message gives the reason, such as an unknown host, an untrusted certificate, a blocked redirect or no answer in time.</td></tr>
+</tbody></table>
+</section>
+
+<section id="git" data-g="Guides" data-n="Git Sync"><h1 tabindex="-1">Share with Harnexit Git Sync</h1>
+<p class="lead">Git Sync shares agent files through your team's repository. It uses the Git installed on your Mac and your existing sign-in, and stores no tokens. It never force-pushes, rebases or merges.</p>
+<h2>Open a repository</h2>
+<p>Open the top folder of an existing clone, or clone one from an <code>https://</code> or SSH address. Harnexit asks whether you trust it. Trust and open turns on Git Sync until you change workspaces or quit. Open without Git Sync lets you browse and edit without running Git.</p>
+<p>Harnexit does not change the repository's Git settings. Its own library folder carries an ignore file, so it stays out of <code>git status</code> either way.</p>
+<h2>Share a change</h2>
+<ol><li>Choose Review and share, then select the files. Only changed agent files are offered.</li>
+<li>Read the warnings. Harnexit points out changes to hooks, permissions, MCP servers and scripts, because these affect teammates' machines.</li>
+<li>Write a message and confirm the branch name. The suggested name starts with <code>harnexit/agent-context-</code>.</li>
+<li>Choose Share with team. Harnexit scans for credentials, commits only the selected files on the new branch, scans outgoing history, and pushes.</li>
+<li>Open the pull request on GitHub, GitLab or Bitbucket. Your team reviews and merges it there.</li></ol>
+<p>If you already staged changes to a selected file in Git, sharing stops before the branch is created. Commit or unstage them first. Other staged files are left as they are.</p>
+<p>Files meant only for you are shown as Personal and are never committed: <code>CLAUDE.local.md</code>, <code>.claude/settings.local.json</code>, <code>.claude/agent-memory-local</code>, and any file with <code>.local.</code> in its name.</p>
+<h2>Get your team's changes</h2>
+<p>Check for updates fetches from the remote without touching your files. Trusted repositories also check in the background. A fetch gives up after 25 seconds. While one runs, choose Cancel fetch in Git Sync or in Activity to stop it. Changing workspaces cancels it too. Pull, push, sharing and branch changes wait until the fetch ends.</p>
+<p>Incoming updates lists agent files that changed on the team's branch. Pull updates brings in the entire branch, including other files. It only fast-forwards. If your edits would be overwritten, or both sides have new commits, it stops and changes nothing.</p>
+</section>
+
+<section id="support" data-g="Reference" data-n="Supported tools"><h1 tabindex="-1">Supported tools</h1>
+<p class="lead">A check mark means Harnexit knows at least one location where the tool reads that kind of file.</p>
+<p>Scripts, assets and references are found inside skills, so they follow the Skills column.</p>
+<div class="scroll" tabindex="0"><table class="sup" id="sup"></table></div>
+</section>
+
+<section id="locations" data-g="Reference" data-n="File locations"><h1 tabindex="-1">File locations</h1>
+<p class="lead">All paths are relative to the folder you open, and follow each tool's documentation as of December 2026.</p>
+<div class="filters"><label>Find a path<input id="q" type="search" placeholder="For example, settings.json"></label><div><span id="kind-l">Kind</span><select id="kind" hidden></select></div><div><span id="tool-l">Read by</span><select id="tool" hidden></select></div></div>
+<p id="count" aria-live="polite"></p>
+<table class="stack" id="loc"><thead><tr><th>Kind</th><th>Path</th><th>Read by</th><th>Notes</th></tr></thead><tbody></tbody></table>
+<h2>When one file replaces another</h2>
+<p>Some tools read a file only when another is missing. Harnexit applies these rules when it lists readers.</p>
+<table class="stack"><thead><tr><th>Situation</th><th>Result</th></tr></thead><tbody>
+<tr><td>No <code>CLAUDE.md</code>, <code>.claude/CLAUDE.md</code> or <code>CLAUDE.local.md</code></td><td>Claude Code reads <code>AGENTS.md</code></td></tr>
+<tr><td>No <code>AGENTS.md</code></td><td>OpenCode reads <code>CLAUDE.md</code></td></tr>
+<tr><td><code>AGENTS.override.md</code> exists</td><td>Codex skips the <code>AGENTS.md</code> beside it</td></tr>
+</tbody></table>
+</section>
+
+<section id="cli" data-g="Reference" data-n="Command line"><h1 tabindex="-1">Command line</h1>
+<p class="lead">Homebrew puts <code>harnexit</code> on your PATH. Run it from a project folder.</p>
+<pre data-label="Terminal">harnexit discover .
+harnexit context .
+harnexit --help</pre>
+<p>To try it on the sample files, run <code>harnexit discover "$(brew --prefix harnexit)/share/harnexit/example"</code>. From a source build, the command is at <code>build/Harnexit.app/Contents/Helpers/harnexit</code>.</p>
+<h2>Commands</h2>
+<table class="stack"><thead><tr><th>Command</th><th>Purpose</th><th>Platform</th></tr></thead><tbody>
+<tr><td><code>discover [--json] &lt;folder&gt;</code></td><td>List the skills each harness can see</td><td>macOS, Linux</td></tr>
+<tr><td><code>context [--json] &lt;folder&gt;</code></td><td>List context files by category, with their readers</td><td>macOS, Linux</td></tr>
+<tr><td><code>sync --dry-run &lt;harness&gt; &lt;skill&gt; &lt;folder&gt;</code></td><td>Show what a sync would change, without writing</td><td>macOS</td></tr>
+<tr><td><code>mcp render &lt;harness&gt; &lt;name&gt; &lt;url&gt;</code></td><td>Print the MCP configuration for one tool</td><td>macOS</td></tr>
+<tr><td><code>mcp test &lt;url&gt;</code></td><td>Test an MCP server</td><td>macOS</td></tr>
+<tr><td><code>app</code></td><td>Open the Harnexit window</td><td>macOS</td></tr>
+<tr><td><code>--version</code>, <code>--help</code></td><td>Print the version or the list of commands</td><td>macOS, Linux</td></tr>
+</tbody></table>
+<p>Harness identifiers are <code>claude</code>, <code>cursor</code>, <code>codex</code>, <code>antigravity</code>, <code>antigravityCLI</code>, <code>opencode</code>, <code>pi</code> and <code>copilot</code>.</p>
+<h2>Exit codes</h2>
+<table class="stack"><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody><tr><td>0</td><td>Success. For <code>mcp test</code>, the server accepted a session.</td></tr><tr><td>1</td><td>The operation failed, or the MCP server did not accept a session</td></tr><tr><td>2</td><td>The command or its arguments were not recognized</td></tr></tbody></table>
+<div class="note"><p><strong>In scripts:</strong> exit code 0 from <code>discover</code> means the folder could be opened, not that every file could be read. If you need complete results, check that <code>issues</code> is empty for every entry in the JSON output.</p></div>
+</section>
+
+<section id="preferences" data-g="Reference" data-n="Settings"><h1 tabindex="-1">Settings and shortcuts</h1>
+<p class="lead">Keyboard shortcuts, and what each Settings tab controls.</p>
+<table class="stack"><thead><tr><th>Shortcut</th><th>Action</th></tr></thead><tbody>
+<tr><td><kbd>⌘K</kbd></td><td>Open the command palette</td></tr><tr><td><kbd>⇧⌘F</kbd></td><td>Search the workspace</td></tr><tr><td><kbd>⌘R</kbd></td><td>Refresh</td></tr><tr><td><kbd>⌘S</kbd></td><td>Save in an editor</td></tr><tr><td><kbd>⌘=</kbd> <kbd>⌘-</kbd> <kbd>⌘0</kbd></td><td>Larger text, smaller text, actual size</td></tr><tr><td><kbd>⌘,</kbd></td><td>Open Settings</td></tr><tr><td><kbd>Esc</kbd></td><td>Close a dialog</td></tr>
+</tbody></table>
+<p>Settings has three tabs. Appearance controls text size, light or dark mode, row spacing, dates and the editor font. Sidebar reorders or hides sections. Updates turns the update check at launch on or off, and can reopen the last workspace at launch.</p>
+<p>The Help menu has Keyboard Shortcuts, What's New, and links to this documentation, the release notes and the contributing guide. What's New also opens by itself the first time Harnexit starts after an update.</p>
+</section>
+
+<section id="limits" data-g="Reference" data-n="Limits"><h1 tabindex="-1">Limits</h1>
+<p class="lead">Size and time limits, and what happens when one is reached.</p>
+<table class="stack"><thead><tr><th>Area</th><th>Limit</th><th>When exceeded</th></tr></thead><tbody>
+<tr><td>Skill scan</td><td>8,192 directory entries per location, 12 levels deep</td><td>Partial results with a warning</td></tr>
+<tr><td>Context scan</td><td>20,000 directory entries</td><td>Partial results with a warning</td></tr>
+<tr><td>One skill</td><td>512 files and folders, 16 MiB in total, 4 MiB per file</td><td>The skill cannot be imported</td></tr>
+<tr><td>File editor</td><td>4 MiB. Syntax highlighting up to 256 KiB.</td><td>The save is refused. Between the two limits, editing is plain text.</td></tr>
+<tr><td>Workspace Doctor</td><td>20,000 paths, 2,000 links, 1 MiB per file and 64 MiB of text in total</td><td>The rest is reported under Incomplete checks</td></tr>
+<tr><td>Git sharing</td><td>32 MiB per file or Git object</td><td>The share is blocked</td></tr>
+<tr><td>Git fetch</td><td>25 seconds</td><td>The fetch stops and reports a timeout. Nothing else changes.</td></tr>
+<tr><td>MCP tool list</td><td>4 MiB</td><td>Shown as connected, with the list unavailable</td></tr>
+</tbody></table>
+</section>
+
+<section id="releases" data-g="Reference" data-n="Release notes"><h1 tabindex="-1">Release notes</h1>
+<p class="lead">What changed in recent versions. The full history is in the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CHANGELOG.md">changelog</a>.</p>
+<h2>0.4.0</h2>
+<ul>
+<li>Try a temporary demo workspace, press <kbd>⌘K</kbd> to jump to any page, and choose to reopen the previous folder without Git Sync.</li>
+<li>Workspace Doctor reviews duplicate skills, overrides, configuration errors, broken local links and likely credentials. It can export counts only and verify a library backup.</li>
+<li>Activity shows running and recent operations. Drop a folder to open it, or an installed skill to review its import.</li>
+<li>Unsaved drafts are protected when you quit. The Help menu adds keyboard shortcuts and release highlights.</li>
+</ul>
+<h2>0.3.1</h2>
+<ul>
+<li>Changes made by other apps refresh the workspace automatically, and Search re-indexes only what changed.</li>
+<li>Background Git fetches can be cancelled and no longer hold up library work.</li>
+<li>MCP server names and new file names accept spaces, saved as hyphens. Duplicate names are found in any letter case.</li>
+<li>The editor highlights Markdown and configuration syntax and shades unsaved lines.</li>
+<li>New libraries keep themselves out of Git even when Git Sync is off.</li>
+</ul>
+</section>
+
+<section id="architecture" data-g="Concepts" data-n="Architecture"><h1 tabindex="-1">Architecture</h1>
+<p class="lead">Harnexit is written in Swift. Discovery is a separate, portable library, so the app and the CLI give the same answer about who reads what.</p>
+<p>All code that writes files, runs Git or contacts a server is in the Mac-only layer, along with Workspace Doctor's checks.</p>
+<figure><div class="scroll arch-fig" tabindex="0"><svg class="arch" viewBox="0 0 822 486" role="img" aria-label="The Mac app and the Mac CLI call HarnexitKit, which uses the SkillInventory library, writes to the workspace, and contacts Git remotes, MCP servers and GitHub. The Linux CLI uses SkillInventory directly, which only reads the workspace.">
+<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8Z" style="fill:var(--link);stroke:none"/></marker></defs>
+<g marker-end="url(#ar)"><path d="M335 66V118" marker-end="url(#ar)"/><path d="M535 66V118" marker-end="url(#ar)"/><path d="M741 66V288" marker-end="url(#ar)"/><path d="M535 238V288" marker-end="url(#ar)"/><path d="M335 238V408" marker-end="url(#ar)"/><path d="M631 358V408" marker-end="url(#ar)"/><path d="M240 138H172" marker-end="url(#ar)"/><path d="M240 179H172" marker-end="url(#ar)"/><path d="M240 220H172" marker-end="url(#ar)"/></g>
+<rect x="241" y="1" width="188" height="65" rx="8"/><text class="t" x="257" y="29">Harnexit.app</text><text class="s" x="257" y="49">SwiftUI interface</text>
+<rect x="441" y="1" width="188" height="65" rx="8"/><text class="t" x="457" y="29">harnexit on macOS</text><text class="s" x="457" y="49">Full CLI</text>
+<rect x="661" y="1" width="160" height="65" rx="8"/><text class="t" x="677" y="29">harnexit on Linux</text><text class="s" x="677" y="49">Inventory commands</text>
+<rect class="k" x="241" y="120" width="388" height="118" rx="8"/><text class="t" x="257" y="149">HarnexitKit</text><text class="s" x="257" y="173">Skill library, revisions and safe file writes</text><text class="s" x="257" y="193">Format checks and conversion between tools</text><text class="s" x="257" y="213">Git Sync, credential scan, MCP and update checks</text>
+<rect x="1" y="120" width="169" height="36" rx="8"/><text x="15" y="143">Git remote</text><rect x="1" y="161" width="169" height="36" rx="8"/><text x="15" y="184">MCP server</text><rect x="1" y="202" width="169" height="36" rx="8"/><text x="15" y="225">GitHub releases</text>
+<rect class="i" x="441" y="290" width="380" height="68" rx="8"/><text class="t" x="457" y="319">SkillInventory</text><text x="457" y="341">Known locations and who reads each one</text>
+<rect x="241" y="410" width="580" height="74" rx="8"/><text class="t" x="257" y="440">Your workspace</text><text class="s" x="257" y="462">Agent files, and Harnexit's own library in .harnexit</text>
+<text class="s" x="345" y="330">writes</text><text class="s" x="545" y="268">uses</text><text class="s" x="641" y="388">reads only</text><text class="s" x="1" y="108">Network</text>
+</svg></div><figcaption>The app and CLI on macOS go through HarnexitKit. The Linux CLI contains only discovery.</figcaption></figure>
+<h2>The workspace library</h2>
+<p>Opening a workspace creates a hidden <code>.harnexit</code> folder. Libraries from earlier versions, named <code>.harnex</code> or <code>.harness-hub</code>, are opened in place.</p>
+<table class="stack"><thead><tr><th>Item</th><th>Contents</th></tr></thead><tbody>
+<tr><td><code>library.json</code></td><td>Skills, projects, Trash, and which revision is installed where</td></tr>
+<tr><td><code>revisions/</code></td><td>Complete skill copies, each named by the SHA-256 hash of its contents and verified when read</td></tr>
+<tr><td><code>replaced/</code></td><td>Earlier versions of edited or replaced context files</td></tr>
+<tr><td><code>pending.json</code></td><td>The record of an unfinished sync, present only while one is in progress</td></tr>
+<tr><td><code>.gitignore</code></td><td>Keeps the folder out of Git. It is created with the folder, whether or not Git Sync is on.</td></tr>
+</tbody></table>
+<h2>Refresh and background work</h2>
+<p>The open workspace has one file system event stream. Changes in known agent locations are gathered for 300 ms, then scanned. A change outside the skill folders reuses the skills already found. A change to a skill folder, a missed event or <kbd>⌘R</kbd> runs full discovery. Results that arrive after you switch folders are discarded.</p>
+<p>Background fetches run on their own queue, so library work never waits for the network. Cancelling stops Git and the helper processes it started. Pull, push, branch changes and sharing still run one at a time with local writes.</p>
+</section>
+
+<section id="writes" data-g="Concepts" data-n="Sync safety"><h1 tabindex="-1">How a sync stays safe</h1>
+<p class="lead">An agent may be reading a skill while you update it, so Harnexit never edits an installed skill file by file. It replaces the whole folder in one step.</p>
+<ol><li><strong>Check.</strong> The library revision and the installed copy must both still match what you reviewed.</li><li><strong>Stage.</strong> The new version is written to a hidden folder beside the skills folder.</li><li><strong>Record.</strong> The operation is noted in <code>pending.json</code>.</li><li><strong>Swap.</strong> The two folders trade places in a single file system operation.</li><li><strong>Verify.</strong> Both folders are checked, the install is recorded, and the old copy is cleared.</li></ol>
+<h2>If something goes wrong</h2>
+<table class="stack"><thead><tr><th>If this happens</th><th>Installed skill</th><th>What Harnexit does</th></tr></thead><tbody>
+<tr><td>You edit the skill after the review</td><td>Your edit</td><td>Stops at the check and asks you to review again</td></tr>
+<tr><td>A crash before the swap</td><td>Old version, complete</td><td>Clears the staged copy the next time the library is used</td></tr>
+<tr><td>A crash after the swap</td><td>New version, complete</td><td>Records the install and clears the old copy the next time the library is used</td></tr>
+<tr><td>Another app edits the skill during the swap</td><td>New version, complete</td><td>Stops and keeps the edited copy for you to compare</td></tr>
+</tbody></table>
+<p>Context files are written in a similar way. The new text is staged, swapped in, and compared with the version you reviewed. If they do not match, the swap is reversed.</p>
+</section>
+
+<section id="security" data-g="Operations" data-n="Security"><h1 tabindex="-1">Security and privacy</h1>
+<p class="lead">What Harnexit contacts over the network, how sharing is protected, and what stays on disk.</p>
+<h2>Network activity</h2>
+<table class="stack"><thead><tr><th>Trigger</th><th>What is contacted</th><th>How to control it</th></tr></thead><tbody>
+<tr><td>Update check</td><td>GitHub, for the latest release. No account, workspace or device information is included.</td><td>Turn off in Settings, Updates</td></tr>
+<tr><td>MCP connection test</td><td>The address you enter. No stored credentials are sent, and redirects to another host are not followed.</td><td>Runs only when you ask</td></tr>
+<tr><td>Git Sync</td><td>The repository's remote, using your Git sign-in. Trusted repositories can fetch in the background. Automatic refreshes never fetch.</td><td>Choose Open without Git Sync, or Cancel fetch</td></tr>
+</tbody></table>
+<p>Workspace Doctor and the demo never use the network. The demo's example server has a reserved address that cannot connect.</p>
+<h2>Protections when sharing</h2>
+<ul><li>Selected files, the commit message, the branch name and outgoing history are scanned for likely credentials. A match blocks the share.</li>
+<li>Repository hooks are not run. Git Sync stops if the repository's own settings define commands, credential handlers or transport overrides.</li>
+<li>Files whose contents cannot be inspected, such as PDFs, archives and Git LFS pointers, are blocked. PNG, JPEG, GIF and WebP images are allowed without inspecting their metadata.</li></ul>
+<div class="note warn"><p><strong>The scan recognizes patterns, not every secret.</strong> Review each diff yourself, and use references such as <code>${ENV_VAR}</code> instead of real values. If a credential was exposed, revoke or rotate it.</p></div>
+<h2>What stays on disk</h2>
+<p>Revisions, replaced files and exported backups are plain text and can contain private settings. Store backups privately. The library's ignore file does not remove files that Git was already tracking.</p>
+<h2>Report a vulnerability</h2>
+<p>Use <a href="https://github.com/moshekhorshidi/Harnexit/security/advisories/new">Report a vulnerability</a> for a private report. Keep details out of public issues, discussions and pull requests, and never include a live credential.</p>
+</section>
+
+<section id="performance" data-g="Operations" data-n="Performance"><h1 tabindex="-1">Performance</h1>
+<p class="lead">Benchmarks use synthetic workspaces of up to 50,000 files.</p>
+<table class="stack"><thead><tr><th>Measurement</th><th>10,000 files</th><th>50,000 files</th><th>Target</th></tr></thead><tbody>
+<tr><td>Open and index a workspace, median</td><td>607 ms</td><td>3,037 ms</td><td>3 s and 15 s</td></tr>
+<tr><td>Filter search results, 95th percentile</td><td>3.83 ms</td><td>20.16 ms</td><td>100 ms and 300 ms</td></tr>
+<tr><td>Switch tabs, 95th percentile</td><td>39.92 ms</td><td>41.33 ms</td><td>100 ms</td></tr>
+<tr><td>Read a file preview, 95th percentile</td><td>0.55 ms</td><td>2.32 ms</td><td>100 ms</td></tr>
+<tr><td>Longest stall when opening Search</td><td>41.67 ms</td><td>38.89 ms</td><td>250 ms</td></tr>
+</tbody></table>
+<p>Measured on 21 December 2026 on one Apple M4 Pro Mac with 48 GB of memory and a warm file cache, using a local preview build. Search times exclude a 150 ms typing delay. Other hardware will differ. To measure your own, run <code>scripts/test-performance --quick</code>.</p>
+</section>
+
+<section id="known" data-g="Operations" data-n="Known limitations"><h1 tabindex="-1">Known limitations</h1>
+<p class="lead">What Harnexit does not do yet, or by design.</p>
+<ul>
+<li><strong>Files, not running agents.</strong> Harnexit reports which files a tool is documented to read. It does not determine effective permissions, or the version you have installed.</li>
+<li><strong>Locations not scanned.</strong> Managed and enterprise settings, <code>AGENTS.md</code> files in subfolders, and settings kept only inside an app, such as Cursor user rules.</li>
+<li><strong>Instructions are not enforcement.</strong> Telling an agent not to do something in a file does not prevent it. Use the tool's own permission settings.</li>
+<li><strong>Doctor is not a full audit.</strong> It checks recognized files within its limits, and cannot find every conflict or secret.</li>
+<li><strong>Git trust is not restored at launch.</strong> Reopening the last workspace always starts with Git Sync off.</li>
+<li><strong>Only fetches and Doctor scans can be cancelled.</strong> Pull, push and sharing run until they finish or reach their time limit.</li>
+<li><strong>No Git LFS or repository hooks.</strong> Use another Git client for repositories that need them.</li>
+</ul>
+</section>
+
+<section id="trouble" data-g="Operations" data-n="Troubleshooting"><h1 tabindex="-1">Troubleshooting</h1>
+<p class="lead">Common messages, what causes them, and what to do.</p>
+<table class="stack"><thead><tr><th>Message or symptom</th><th>Cause</th><th>What to do</th></tr></thead><tbody>
+<tr><td>A file changed but Harnexit shows the old one</td><td>The change was missed, or the automatic refresh failed</td><td>Press <kbd>⌘R</kbd></td></tr>
+<tr><td>"Automatic refresh failed."</td><td>The folder could not be scanned again after a change</td><td>Press <kbd>⌘R</kbd> to retry</td></tr>
+<tr><td>"The previous workspace is unavailable."</td><td>The folder Harnexit was set to reopen was moved or deleted</td><td>Choose a folder to continue</td></tr>
+<tr><td>"Open the workspace containing this skill first."</td><td>The skill you dropped is not in the open workspace</td><td>Open its workspace, then drop the skill again</td></tr>
+<tr><td>"Scan stopped."</td><td>Doctor could not read the folder, or the scan was cancelled</td><td>Check folder access, then choose Scan again</td></tr>
+<tr><td>"Unable to verify this export."</td><td>The backup is incomplete, unreadable or was changed</td><td>Check access, or choose another backup</td></tr>
+<tr><td>"Could not save the report."</td><td>The folder chosen for Export counts only is not writable</td><td>Choose a writable folder</td></tr>
+<tr><td>"Wait for the workspace operation to finish before quitting."</td><td>A sync, save or other change is still running</td><td>Wait for it to finish, then quit</td></tr>
+<tr><td>An older version opens after updating</td><td>An earlier <code>harnexit</code> is ahead of Homebrew's in your PATH</td><td>Run <code>which -a harnexit</code>, or launch <code>"$(brew --prefix harnexit)/bin/harnexit" app</code></td></tr>
+<tr><td>"Local changes detected."</td><td>The installed skill was edited outside Harnexit</td><td>Import that copy to keep its changes, then sync</td></tr>
+<tr><td>"Sync preview is stale."</td><td>The skill changed after your review</td><td>Open the review again</td></tr>
+<tr><td>"Overlapping skill names."</td><td>Several locations hold a skill with the same name</td><td>Compare the paths in the message, then remove or rename the extra copy</td></tr>
+<tr><td>"Inventory entry limit reached."</td><td>A skills folder has more entries than one scan covers</td><td>Move unrelated files out of it</td></tr>
+<tr><td>"Multiple vaults found"</td><td>The workspace has libraries from more than one Harnexit version</td><td>Back them up, then move all but one outside the workspace</td></tr>
+<tr><td>"The redirect was blocked."</td><td>The MCP server redirected to another host or port</td><td>Enter the final HTTPS address directly</td></tr>
+<tr><td>"Harnexit needs Git."</td><td>Apple's Command Line Tools are missing</td><td>Run <code>xcode-select --install</code></td></tr>
+<tr><td>"Git couldn't sign in to this repository."</td><td>No working SSH key or saved sign-in</td><td>Run <code>gh auth login</code>, or add an SSH key to your Git host</td></tr>
+<tr><td>"Wait for the fetch to finish or cancel it first."</td><td>A fetch is still running</td><td>Wait a moment, or choose Cancel fetch</td></tr>
+<tr><td>"You already staged changes to…"</td><td>A file you selected has staged changes in Git</td><td>Commit or unstage them, then share again</td></tr>
+<tr><td>"Git Sync stopped because of the local setting"</td><td>The repository defines a Git setting that could run a command or redirect traffic</td><td>Inspect the named setting in a Git client you trust</td></tr>
+<tr><td>"Sharing blocked. Possible credential"</td><td>A file or earlier commit looks like it contains a secret</td><td>Remove it from the file and from unpushed commits. Rotate it if it was real.</td></tr>
+<tr><td>"This branch and the team's both have new commits"</td><td>Pulling would need a merge</td><td>Merge in Terminal or your Git app, then refresh</td></tr>
+</tbody></table>
+<p>Ask questions in <a href="https://github.com/moshekhorshidi/Harnexit/discussions">Discussions</a>. To report a problem, open a <a href="https://github.com/moshekhorshidi/Harnexit/issues/new?template=bug.md">bug report</a> with your Harnexit and macOS versions and steps that use sample files. To work on the code, start with the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CONTRIBUTING.md">contributing guide</a>.</p>
+</section>
+
+<section id="developer" data-g="About" data-n="Developer"><h1 tabindex="-1">About the developer</h1>
+<p class="lead">Harnexit is an open-source project created and maintained by Moshe Khorshidi.</p>
+<div class="profile"><img src="developer.jpg" width="400" height="400" alt="GitHub avatar of Moshe Khorshidi: an illustrated cat coding on a laptop in a jungle.">
+<div><p class="pname">Moshe Khorshidi</p>
+<p class="handle"><a href="https://github.com/moshekhorshidi">@moshekhorshidi</a> · Creator and developer of Harnexit</p>
+<p>Senior Data Engineer and Tech Lead with 7 years in data. Moshe designs and runs production data platforms at terabyte scale with Airflow, dbt, Spark, Kafka, Snowflake and Apache Iceberg, and extends them with AI agents, RAG and MCP.</p>
+<div class="go"><a href="https://github.com/moshekhorshidi"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Follow on GitHub</a><a href="https://github.com/moshekhorshidi/Harnexit">View the repository</a></div></div></div>
+<div class="stats">
+<div><b>7 years</b><span>in data engineering and analytics</span></div>
+<div><b>~300 TB</b><span>data platform in production today</span></div>
+<div><b>800+</b><span>Airflow DAGs migrated with zero downtime</span></div>
+<div><b>15</b><span>client data platforms delivered as Tech Lead</span></div>
+</div>
+<h2>Background</h2>
+<p>Moshe is a Senior Data Engineer at Ryze Beyond, and previously led a five-person data engineering team at the PwC Innovation Center. There, Moshe standardized AI-assisted development with Claude Code, Codex and Cursor, the same tools whose files Harnexit manages, and ran company-wide workshops on AI as a daily work tool.</p>
+<ul class="chips" aria-label="Skills"><li>Python</li><li>SQL</li><li>Spark</li><li>Airflow</li><li>dbt</li><li>Kafka</li><li>Snowflake</li><li>BigQuery</li><li>Databricks</li><li>Apache Iceberg</li><li>AWS</li><li>Kubernetes</li><li>Amazon Bedrock</li><li>MCP</li><li>RAG</li></ul>
+<h2>The project</h2>
+<a class="repo" href="https://github.com/moshekhorshidi/Harnexit"><span class="rname"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/></svg>moshekhorshidi / <b>Harnexit</b><span class="pill">Public</span></span>
+<p>Explore and manage coding agent files from a native Mac app or Terminal.</p>
+<span class="meta"><span><i></i>Swift</span><span>MIT license</span><span>Version 0.4.0</span></span></a>
+<h2>Contribute</h2>
+<p>Bug reports, ideas and pull requests are welcome. Start with the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CONTRIBUTING.md">contributing guide</a>, see what is planned in the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/ROADMAP.md">roadmap</a>, or pick a <a href="https://github.com/moshekhorshidi/Harnexit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22">good first issue</a>.</p>
+</section>
+
+<div class="pagefoot" id="pagefoot"></div>
+<nav id="pager" aria-label="Previous and next page"></nav>
+<footer class="site">
+<div><b>Documentation</b><a href="#install">Installation</a><a href="#quickstart">Quick start</a><a href="#cli">Command line</a><a href="#trouble">Troubleshooting</a></div>
+<div><b>Project</b><a href="https://github.com/moshekhorshidi/Harnexit">GitHub repository</a><a href="#releases">Release notes</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/ROADMAP.md">Roadmap</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/SECURITY.md">Security policy</a></div>
+<div><b>About</b><a href="#developer">The developer</a><a href="https://github.com/moshekhorshidi">GitHub profile</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/LICENSE">MIT license</a></div>
+<p class="copyright">© 2026 Harnexit contributors. Documentation for Harnexit 0.4.0, source commit 6d8223a.</p>
+</footer>
+</main><aside id="toc" aria-label="On this page"></aside></div>
+
+<script>
+{
+const $=i=>document.getElementById(i),R=[["Skills",".claude/skills/*/SKILL.md",["Claude Code","Cursor","OpenCode","GitHub Copilot"],"GitHub Copilot reads it in projects only."],["Skills",".agents/skills/*/SKILL.md",["Cursor","Codex","Antigravity","Antigravity CLI","OpenCode","Pi","GitHub Copilot"],"The shared location."],["Skills",".cursor/skills/*/SKILL.md",["Cursor"],""],["Skills",".codex/skills/*/SKILL.md",["Cursor"],"Codex itself reads .agents/skills."],["Skills",".opencode/skills/*/SKILL.md",["OpenCode"],"In projects."],["Skills",".config/opencode/skills/*/SKILL.md",["OpenCode"],"In the home folder."],["Skills",".pi/skills/*/SKILL.md",["Pi"],"In projects."],["Skills",".pi/agent/skills/*/SKILL.md",["Pi"],"In the home folder."],["Skills",".github/skills/*/SKILL.md",["GitHub Copilot"],"In projects."],["Skills",".copilot/skills/*/SKILL.md",["GitHub Copilot"],"In the home folder."],["Skills",".gemini/config/skills/*/SKILL.md",["Antigravity","Antigravity CLI"],""],["Skills",".gemini/antigravity-cli/skills/*/SKILL.md",["Antigravity CLI"],""],["Skills",".gemini/skills/*/SKILL.md",["Antigravity CLI"],"Left over from Gemini CLI."],["Instructions",".github/copilot-instructions.md",["GitHub Copilot"],""],["Instructions","AGENTS.md",["Codex","Cursor","OpenCode","Pi","GitHub Copilot","Antigravity","Antigravity CLI"],""],["Instructions","AGENTS.override.md",["Codex"],"Replaces AGENTS.md for Codex."],["Instructions","CLAUDE.md",["Claude Code"],""],["Instructions",".claude/CLAUDE.md",["Claude Code"],""],["Instructions","CLAUDE.local.md",["Claude Code"],"Personal. Keep it out of the repository."],["Instructions","GEMINI.md",["Antigravity","Antigravity CLI"],""],["Instructions",".codex/AGENTS.md",["Codex"],""],["Instructions",".codex/AGENTS.override.md",["Codex"],"Replaces .codex/AGENTS.md for Codex."],["Instructions",".config/opencode/AGENTS.md",["OpenCode"],""],["Instructions",".gemini/GEMINI.md",["Antigravity","Antigravity CLI"],""],["Instructions",".gemini/AGENTS.md",["Antigravity","Antigravity CLI"],""],["Instructions",".gemini/config/AGENTS.md",["Antigravity","Antigravity CLI"],""],["Instructions",".gemini/config/GEMINI.md",["Antigravity","Antigravity CLI"],""],["Instructions",".agents/AGENTS.md",["Antigravity","Antigravity CLI"],""],["Instructions",".agents/GEMINI.md",["Antigravity","Antigravity CLI"],""],["Subagents",".claude/agents/**/*.md",["Claude Code","Cursor"],""],["Subagents",".cursor/agents/*.md",["Cursor"],""],["Subagents",".codex/agents/*.toml",["Codex"],""],["Subagents",".opencode/agents/**/*.md",["OpenCode"],""],["Subagents",".config/opencode/agents/**/*.md",["OpenCode"],""],["Subagents",".agents/agents/**/*.md",["Antigravity","Antigravity CLI"],""],["Subagents",".gemini/config/agents/**/*.md",["Antigravity","Antigravity CLI"],""],["Hooks",".claude/settings.json",["Claude Code"],"Only the hooks section."],["Hooks",".claude/settings.local.json",["Claude Code"],"Only the hooks section."],["Hooks",".cursor/hooks.json",["Cursor"],"Only the hooks section."],["Hooks",".codex/hooks.json",["Codex"],"Only the hooks section."],["Hooks",".codex/config.toml",["Codex"],"Only the hooks section."],["Hooks",".agents/hooks.json",["Antigravity","Antigravity CLI"],""],["Hooks",".gemini/config/hooks.json",["Antigravity","Antigravity CLI"],""],["Rules",".claude/rules/**/*.md",["Claude Code"],""],["Rules",".cursor/rules/**/*.mdc",["Cursor"],""],["Rules",".cursorrules",["Cursor"],"Older single-file format. Cursor's current documentation no longer lists it."],["Rules",".codex/rules/*.rules",["Codex"],""],["Rules",".agents/rules/*.md",["Antigravity","Antigravity CLI"],""],["Rules",".gemini/config/rules/*.md",["Antigravity","Antigravity CLI"],""],["Commands",".claude/commands/**/*.md",["Claude Code"],""],["Commands",".cursor/commands/*.md",["Cursor"],""],["Commands",".codex/prompts/*.md",["Codex"],"Codex recommends skills instead of custom prompts."],["Commands",".opencode/commands/**/*.md",["OpenCode"],""],["Commands",".config/opencode/commands/**/*.md",["OpenCode"],""],["Plugins",".claude/settings.json",["Claude Code"],"Only the enabledPlugins section."],["Plugins",".claude/settings.local.json",["Claude Code"],"Only the enabledPlugins section."],["Plugins",".cursor/plugins/local/*/.cursor-plugin/plugin.json",["Cursor"],""],["Plugins",".codex/config.toml",["Codex"],"Only the plugins section."],["Plugins","opencode.json",["OpenCode"],"Only the plugins section."],["Plugins","opencode.jsonc",["OpenCode"],"Only the plugins section."],["Plugins",".opencode/opencode.json",["OpenCode"],"Only the plugins section."],["Plugins",".config/opencode/opencode.json",["OpenCode"],"Only the plugins section."],["Plugins",".config/opencode/opencode.jsonc",["OpenCode"],"Only the plugins section."],["Plugins",".opencode/plugins/*.{ts,js}",["OpenCode"],""],["Plugins",".config/opencode/plugins/*.{ts,js}",["OpenCode"],""],["Plugins",".agents/plugins/*/plugin.json",["Antigravity","Antigravity CLI"],""],["Plugins",".gemini/config/plugins/*/plugin.json",["Antigravity","Antigravity CLI"],""],["Memory",".claude/projects/*/memory/**/*.md",["Claude Code"],""],["Memory",".claude/agent-memory/**/*.md",["Claude Code"],""],["Memory",".claude/agent-memory-local/**/*.md",["Claude Code"],""],["Memory",".codex/memories/**/*.md",["Codex"],""],["Memory",".codex/memories_v2/**/*.md",["Codex"],""],["Permissions",".claude/settings.json",["Claude Code"],"Only the permissions section."],["Permissions",".claude/settings.local.json",["Claude Code"],"Only the permissions section."],["Permissions",".cursor/permissions.json",["Cursor"],"Only the autoRun section."],["Permissions",".cursor/sandbox.json",["Cursor"],""],["Permissions",".codex/config.toml",["Codex"],"Only the approval and sandbox settings."],["Permissions","opencode.json",["OpenCode"],"Only the permissions section."],["Permissions","opencode.jsonc",["OpenCode"],"Only the permissions section."],["Permissions",".opencode/opencode.json",["OpenCode"],"Only the permissions section."],["Permissions",".config/opencode/opencode.json",["OpenCode"],"Only the permissions section."],["Permissions",".config/opencode/opencode.jsonc",["OpenCode"],"Only the permissions section."],["Permissions",".gemini/antigravity-cli/settings.json",["Antigravity CLI"],"Only the permissions section."],["MCP servers",".mcp.json",["Claude Code","GitHub Copilot"],"mcpServers, with type http and url."],["MCP servers",".github/mcp.json",["GitHub Copilot"],"Listed when present."],["MCP servers",".cursor/mcp.json",["Cursor"],"mcpServers, with url."],["MCP servers",".codex/config.toml",["Codex"],"An [mcp_servers.name] table, with url."],["MCP servers","opencode.json",["OpenCode"],"mcp.servers, with type remote and url."],["MCP servers","opencode.jsonc",["OpenCode"],"Listed when present."],["MCP servers",".pi/mcp.json",["Pi"],"mcpServers, with url."],["MCP servers",".agents/mcp_config.json",["Antigravity","Antigravity CLI"],"mcpServers, with serverUrl."]];
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const T=['Claude Code','Cursor','Codex','Antigravity','Antigravity CLI','OpenCode','Pi','GitHub Copilot'],K=[...new Set(R.map(r=>r[0]))];
+const repo='https://github.com/moshekhorshidi/Harnexit';
+
+// Sidebar: one group per data-g, one short link per section
+const secs=[...document.querySelectorAll('main section')];const name=s=>s.dataset.n||s.querySelector('h1').textContent;
+const groups=[...new Set(secs.map(s=>s.dataset.g))];
+$('nav').innerHTML=groups.map(g=>`<div class="grp"><h2>${g}</h2>`+secs.filter(s=>s.dataset.g===g).map(s=>`<a href="#${s.id}">${name(s)}</a>`).join('')+'</div>').join('');
+const links=secs.map(s=>$('nav').querySelector(`a[href="#${s.id}"]`));
+const side=$('side'),menu=$('menu');
+const close=()=>{side.classList.remove('open');menu.setAttribute('aria-expanded',false)};
+menu.onclick=()=>menu.setAttribute('aria-expanded',side.classList.toggle('open'));
+links.forEach(a=>a.addEventListener('click',close));
+addEventListener('keydown',e=>{if(e.key==='Escape')close();
+  const typing=/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)||!!e.target.closest?.('.dd');
+  if((e.key==='k'&&(e.metaKey||e.ctrlKey))||(e.key==='/'&&!typing)){e.preventDefault();if(matchMedia('(max-width:960px)').matches){side.classList.add('open');menu.setAttribute('aria-expanded',true)}$('find').focus()}});
+$('find').addEventListener('input',e=>{const t=e.target.value.trim().toLowerCase().split(/\s+/);let n=0;
+  secs.forEach((s,i)=>{const ok=t.every(w=>s.textContent.toLowerCase().includes(w));links[i].hidden=!ok;n+=ok});
+  $('nav').querySelectorAll('.grp').forEach(d=>d.hidden=![...d.querySelectorAll('a')].some(a=>!a.hidden));$('nores').hidden=n>0});
+$('find').addEventListener('keydown',e=>{const a=links.find(x=>!x.hidden);if(e.key==='Enter'&&a){location.hash=a.hash;close()}});
+
+// One page per section, chosen by the address
+secs.slice(1).forEach(s=>{const p=document.createElement('p'),a=document.createElement('a'),sep=document.createElement('span'),g=document.createElement('span');
+  p.className='crumb';a.href='#overview';a.textContent='Docs';sep.textContent='/';sep.setAttribute('aria-hidden','true');g.textContent=s.dataset.g;p.append(a,sep,g);s.prepend(p)});
+let cur=-1,heads=[];
+const spy=()=>{let c=-1;heads.forEach((x,i)=>{if(x.getBoundingClientRect().top<150)c=i});if(heads.length&&scrollY>0&&innerHeight+scrollY>=document.documentElement.scrollHeight-4)c=heads.length-1;
+  document.querySelectorAll('#toc button').forEach((b,i)=>i===c?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'))};
+const go=first=>{let k=secs.findIndex(s=>'#'+s.id===location.hash);if(k<0)k=0;if(k===cur)return;cur=k;
+  secs.forEach((s,i)=>s.classList.toggle('on',i===k));links.forEach((a,i)=>i===k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  const s=secs[k],P=secs[k-1],N=secs[k+1];document.title=(k?name(s)+' - ':'')+'Harnexit documentation';
+  document.querySelectorAll('.links a').forEach(a=>a.dataset.g===s.dataset.g?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'));
+  $('pager').innerHTML=(P?`<a href="#${P.id}"><span>Previous</span>${name(P)}</a>`:'')+(N?`<a class="next" href="#${N.id}"><span>Next</span>${name(N)}</a>`:'');
+  $('pagefoot').innerHTML=`<span>Updated for Harnexit 0.4.0</span><a href="${repo}/issues/new?title=${encodeURIComponent('Docs: '+name(s))}">Report an issue with this page</a>`;
+  heads=[...s.querySelectorAll('h2')];$('toc').innerHTML=heads.length>1?'<div><p>On this page</p>'+heads.map((x,i)=>`<button id="toc-${i}">${x.textContent}</button>`).join('')+'</div>':'';
+  heads.forEach((x,i)=>{const b=$('toc-'+i);if(b)b.onclick=()=>x.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})});
+  scrollTo(0,0);if(!first){s.querySelector('h1').focus({preventScroll:true});links[k].scrollIntoView({block:'nearest'})}spy()};
+addEventListener('hashchange',()=>{close();go()});addEventListener('scroll',spy,{passive:true});
+
+// Who reads a file: the overview demo, drawn from the location table
+const W=[['.agents/skills/*/SKILL.md'],['.claude/skills/*/SKILL.md'],['.cursor/skills/*/SKILL.md'],['AGENTS.md','Claude Code also reads it when the folder has no CLAUDE.md.'],['CLAUDE.md','OpenCode also reads it when the folder has no AGENTS.md.'],['GEMINI.md']];
+$('pick').innerHTML=W.map(([p],i)=>`<button type="button" id="pick-${i}" aria-pressed="false">${esc(p.replace('/*/SKILL.md',''))}</button>`).join('');
+const show=i=>{const [p,extra]=W[i],r=R.find(x=>x[1]===p),on=r[2];
+  W.forEach((_,j)=>$('pick-'+j).setAttribute('aria-pressed',j===i));
+  $('verdict').innerHTML=`<strong>${on.length} of ${T.length}</strong> tools read <code>${esc(p.replace('*','name'))}</code>`;
+  $('readers').innerHTML=T.map(t=>on.includes(t)?`<li class="y">${t}<span>Reads it</span></li>`:`<li>${t}<span>Does not</span></li>`).join('');
+  $('why').textContent=extra||r[3]};
+W.forEach((_,i)=>$('pick-'+i).onclick=()=>show(i));show(0);
+
+// Reference tables
+$('sup').innerHTML='<thead><tr><th>Tool</th>'+K.map(k=>`<th>${k.replace(' servers','')}</th>`).join('')+'</tr></thead><tbody>'+T.map(t=>`<tr><td>${t}</td>`+K.map(k=>R.some(r=>r[0]===k&&r[2].includes(t))?'<td class="y" aria-label="Yes">✓</td>':'<td class="n" aria-label="No known location">-</td>').join('')+'</tr>').join('')+'</tbody>';
+$('kind').innerHTML='<option value="">All kinds</option>'+K.map(k=>`<option>${k}</option>`).join('');$('tool').innerHTML='<option value="">Any tool</option>'+T.map(t=>`<option>${t}</option>`).join('');
+$('kind').value='Instructions';
+
+// Dropdowns drawn by the page. The hidden selects keep the value, so filters and restored state work unchanged.
+const syncs=[],chev='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+const dropdown=sel=>{const id=sel.id,opts=[...sel.options],d=document.createElement('div');d.className='dd';
+  d.innerHTML=`<button type="button" id="${id}-b" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}-x" aria-labelledby="${id}-l ${id}-b"><span></span>${chev}</button><ul role="listbox" id="${id}-x" tabindex="-1" aria-labelledby="${id}-l" hidden>`+opts.map((o,i)=>`<li role="option" id="${id}-o${i}">${esc(o.text)}</li>`).join('')+'</ul>';
+  sel.after(d);
+  const b=d.querySelector('button'),ul=d.querySelector('ul'),li=[...ul.children];let act=0;
+  const mark=i=>{act=Math.max(0,Math.min(li.length-1,i));li.forEach((x,j)=>x.classList.toggle('act',j===act));ul.setAttribute('aria-activedescendant',li[act].id);li[act].scrollIntoView({block:'nearest'})};
+  const sync=()=>{const k=Math.max(0,sel.selectedIndex);b.firstChild.textContent=opts[k].text;li.forEach((x,j)=>x.setAttribute('aria-selected',j===k))};
+  const open=()=>{ul.hidden=false;b.setAttribute('aria-expanded',true);mark(sel.selectedIndex);ul.focus()};
+  const shut=refocus=>{if(ul.hidden)return;ul.hidden=true;b.setAttribute('aria-expanded',false);if(refocus)b.focus()};
+  const pick=i=>{if(sel.selectedIndex!==i){sel.selectedIndex=i;sel.dispatchEvent(new Event('input',{bubbles:true}))}sync();shut(true)};
+  b.onclick=()=>ul.hidden?open():shut(true);
+  b.addEventListener('keydown',e=>{if(['ArrowDown','ArrowUp','Enter',' '].includes(e.key)){e.preventDefault();open()}});
+  ul.addEventListener('keydown',e=>{const k=e.key;
+    if(k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();mark(act+(k==='ArrowDown'?1:-1))}
+    else if(k==='Home'||k==='End'){e.preventDefault();mark(k==='Home'?0:li.length-1)}
+    else if(k==='Enter'||k===' '){e.preventDefault();pick(act)}
+    else if(k==='Escape'){e.preventDefault();e.stopPropagation();shut(true)}
+    else if(k==='Tab')shut(false);
+    else if(k.length===1){const w=k.toLowerCase(),f=j=>li[j].textContent.toLowerCase().startsWith(w);let m=li.findIndex((_,j)=>j>act&&f(j));if(m<0)m=li.findIndex((_,j)=>f(j));if(m>=0)mark(m)}});
+  li.forEach((x,i)=>{x.addEventListener('click',()=>pick(i));x.addEventListener('pointermove',()=>{if(act!==i)mark(i)})});
+  ul.addEventListener('focusout',e=>{if(!d.contains(e.relatedTarget))shut(false)});
+  document.addEventListener('pointerdown',e=>{if(!d.contains(e.target))shut(false)});
+  syncs.push(sync);sync()};
+dropdown($('kind'));dropdown($('tool'));
+
+const label=()=>document.querySelectorAll('.stack').forEach(t=>{const H=[...t.tHead.rows[0].cells].map(c=>c.textContent);for(const r of t.tBodies[0].rows)[...r.cells].forEach((c,i)=>c.dataset.l=H[i])});
+const list=()=>{const q=$('q').value.trim().toLowerCase(),k=$('kind').value,t=$('tool').value;
+  const f=R.filter(r=>(!k||r[0]===k)&&(!t||r[2].includes(t))&&(!q||r[1].toLowerCase().includes(q)));
+  $('count').textContent=f.length?`Showing ${f.length} of ${R.length} locations`:'No location matches. Clear a filter to see more.';
+  $('loc').tBodies[0].innerHTML=f.map(r=>`<tr><td>${r[0]}</td><td><code>${esc(r[1])}</code></td><td>${r[2].join(', ')}</td><td>${esc(r[3])}</td></tr>`).join('');label();syncs.forEach(f=>f())};
+for(const i of ['q','kind','tool'])$(i).addEventListener('input',list);
+$('q').addEventListener('input',()=>{if($('q').value&&$('kind').value==='Instructions'){$('kind').value='';list()}});
+list();
+addEventListener('claude:export',e=>e.detail.setRows('#loc',R.map(r=>({Kind:r[0],Path:r[1],'Read by':r[2].join(', '),Notes:r[3]}))));
+
+// Code blocks: a labelled bar with a Copy button
+document.querySelectorAll('section>pre').forEach(p=>{const d=document.createElement('div'),bar=document.createElement('div'),l=document.createElement('span'),b=document.createElement('button');
+  d.className='code';bar.className='bar';l.textContent=p.dataset.label||'Terminal';b.type='button';b.textContent='Copy';bar.append(l,b);p.before(d);p.tabIndex=0;d.append(bar,p);
+  b.onclick=()=>{navigator.clipboard.writeText(p.textContent).then(()=>b.textContent='Copied',()=>b.textContent='Press ⌘C');setTimeout(()=>b.textContent='Copy',2000)}});
+go(true);
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body></html>

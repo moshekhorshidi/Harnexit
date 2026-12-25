@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Check the static documentation site before it is published to GitHub Pages.
+
+Every local file a page uses must exist, every in-page link must name a section,
+and nothing may load over plain HTTP.
+"""
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlparse
+
+root = Path(sys.argv[1] if len(sys.argv) > 1 else "site").resolve()
+site_prefix = "/Harnexit/"  # GitHub Pages serves a project site under its repository name.
+
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids, self.refs = set(), []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if a.get("id"):
+            self.ids.add(a["id"])
+        for key in ("href", "src"):
+            if a.get(key):
+                self.refs.append((tag, key, a[key]))
+        if tag == "meta" and a.get("property") == "og:image":
+            self.refs.append((tag, "content", a.get("content", "")))
+        if tag == "img" and a.get("alt") is None:
+            self.refs.append((tag, "alt", None))
+
+
+problems = []
+pages = sorted(root.glob("*.html"))
+if not (root / "index.html").is_file():
+    problems.append(f"{root}: index.html is missing")
+for page in pages:
+    parsed = Page()
+    parsed.feed(page.read_text(encoding="utf-8"))
+    for tag, key, ref in parsed.refs:
+        where = f"{page.name}: <{tag} {key}>"
+        if ref is None:
+            problems.append(f"{where} is missing")
+            continue
+        url = urlparse(ref)
+        if url.scheme == "http" or ref.startswith("//"):
+            problems.append(f"{where} uses plain HTTP: {ref}")
+        elif url.scheme in ("mailto", "data"):
+            continue
+        elif url.scheme == "https":
+            # The share image must be one of the site's own files.
+            if key == "content":
+                name = url.path.rsplit("/", 1)[-1]
+                if not (root / name).is_file():
+                    problems.append(f"{where} names {name}, which is not in {root.name}/")
+        elif ref.startswith("#"):
+            if page.name == "index.html" and ref[1:] not in parsed.ids:
+                problems.append(f"{where} links to a missing section: {ref}")
+        else:
+            path = url.path
+            if path.startswith(site_prefix):
+                path = path[len(site_prefix):]
+            elif path.startswith("/"):
+                problems.append(f"{where} leaves the site: {ref}")
+                continue
+            target = root / (path or "index.html")
+            if not target.resolve().is_relative_to(root) or not target.is_file():
+                problems.append(f"{where} names a missing file: {ref}")
+
+for problem in problems:
+    print(problem, file=sys.stderr)
+if problems:
+    sys.exit(1)
+print(f"Checked {len(pages)} pages in {root.name}/")
