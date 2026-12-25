@@ -130,6 +130,7 @@ struct WorkspacePage: View {
     case .harnesses: HarnessesView()
     case .library: LibraryView(importSkill: {}, projects: {})
     case .projects: ProjectsView {}
+    case .doctor: DoctorView()
     case .search: WorkspaceSearch(query: .constant(""), open: { _ in })
     case .mcp: MCPView()
     case .repo: RepoView(openClone: {})

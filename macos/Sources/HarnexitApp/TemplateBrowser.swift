@@ -19,6 +19,11 @@ struct TemplateBrowser: View {
   @ViewState var selected: Set<Int> = [0, 1, 2, 3, 5]
   @ViewState var review: FileEditor?
   @ViewState var problem = ""
+  var changed: Bool {
+    name != "practices" || !description.isEmpty || !condition.isEmpty || !prompt.isEmpty
+      || !engine.isEmpty || limited || texts != Templates.practices.map { $0.1 }
+      || selected != [0, 1, 2, 3, 5]
+  }
   var agent: Bool { kind == .subagents }
   var global: Bool { ContextShare.userScope(home) }
   var targets: [ContextShare.Target] {
@@ -78,7 +83,7 @@ struct TemplateBrowser: View {
       }
       if !problem.isEmpty { Text(problem).foregroundStyle(Palette.warningInk) }
       HStack {
-        Button("Cancel") { dismiss() }
+        Button("Cancel") { if model.allowDiscard() { dismiss() } }
         Spacer()
         if review != nil || step > 0 {
           Button("Back") {
@@ -103,8 +108,9 @@ struct TemplateBrowser: View {
       }
     }.padding(22).frame(width: 610, height: 530).background(Palette.workspace).foregroundStyle(
       Palette.ink
-    ).tint(Palette.accent).disabled(model.busy).interactiveDismissDisabled(
-      model.busy)
+    ).tint(Palette.accent).disabled(model.busy).interactiveDismissDisabled(model.busy || changed)
+      .onChange(of: changed, initial: true) { _, value in model.dirtyEditor = value }
+      .onDisappear { model.dirtyEditor = false }
   }
   var destination: some View {
     Picker("Destination", selection: $index) {

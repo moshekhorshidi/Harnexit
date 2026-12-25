@@ -41,6 +41,10 @@ struct MCPView: View {
       return filter.map { item.readers.components(separatedBy: ", ").contains($0.rawValue) } ?? true
     }
   }
+  var unsaved: Bool {
+    editing
+      && (name != (selectedName ?? "") || endpoint != (file?.entries[selectedName ?? ""] ?? ""))
+  }
   var body: some View {
     Group {
       if editing {
@@ -74,16 +78,18 @@ struct MCPView: View {
         browser
       }
     }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      .onChange(of: unsaved, initial: true) { _, value in model.dirtyServer = value }
+      .onDisappear { model.dirtyServer = false }
       .task(id: model.contextVersion) {
         guard let home = model.home else {
           loaded = true
           return
         }
         let list = await Task.detached { ServerFile.discover(home) }.value
-        if !Task.isCancelled {
+        if !Task.isCancelled && !editing {
           files = list
           loaded = true
-          if !editing {
+          do {
             if let initialServer,
               let item = configured.first(where: { $0.id == initialServer.path })
             {
@@ -349,8 +355,10 @@ struct MCPView: View {
     }.safeAreaInset(edge: .bottom) {
       HStack {
         Button("Cancel") {
+          guard model.allowDiscard() else { return }
           editing = false
           chooseFirst()
+          model.refresh(localOnly: true)
         }.keyboardShortcut(.cancelAction)
         Spacer()
         Button(adding ? "Save server" : "Save address") { save(address) }.buttonStyle(

@@ -1,0 +1,25 @@
+# Harnexit roadmap
+
+Harnexit helps developers understand what their coding agents read and choose which changes to share. Local inspection, explicit approval for writes and recoverable changes guide the work.
+
+## Available in 0.4
+
+- Explore an isolated demo and navigate with the command palette.
+- Review Workspace Doctor findings locally and export anonymous counts.
+- Verify exported revisions before restoring a library.
+- Open workspace folders by dropping them into the window. Review an installed skill before importing it.
+
+## Next up
+
+- Validate installation and upgrades on additional Macs, including Intel hardware. Document the configurations that pass.
+- Review keyboard and VoiceOver workflows with contributors. Prioritize any path that blocks editing or recovery.
+- Improve Doctor's explanation of harness-specific configuration and link formats using small, reproducible examples.
+- Measure long sessions and larger workspaces. Publish coverage limits alongside timing results.
+
+## Toward 1.0
+
+- Provide a signed, notarized Mac download and a tested upgrade path.
+- Exercise recovery from interrupted operations, migrations and restores across supported versions.
+- Document compatibility guarantees for the CLI and library format.
+
+These priorities may change based on [community feedback](https://github.com/moshekhorshidi/Harnexit/discussions). Pick a [good first issue](https://github.com/moshekhorshidi/Harnexit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or read [Contributing](CONTRIBUTING.md).

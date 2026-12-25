@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.3.1 (local release build)
+## 0.4.0
+
+- Try a temporary demo, use ⌘K to navigate and opt into reopening the previous folder without Git Sync.
+- Review workspace findings, export counts and check library exports with Doctor.
+- Use Activity to monitor operations. Drop a workspace or review a recognized installed skill before importing it.
+- Added draft protection on quit, shortcut help and release highlights.
+
+## 0.3.1
 
 - External file changes refresh the workspace automatically. Search reuses unchanged filename groups.
 - Background Git fetches can be cancelled in Git Sync and no longer occupy the library queue.

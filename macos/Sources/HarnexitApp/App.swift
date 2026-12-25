@@ -6,12 +6,15 @@ import SwiftUI
 typealias ViewState<Value> = State<Value>
 
 @main struct HarnexitApp: App {
+  @NSApplicationDelegateAdaptor(QuitGuard.self) private var quitGuard
   @StateObject var model = Model()
   var body: some Scene {
     Window("Harnexit", id: "workspace") {
       // Tall enough to show all of Home without scrolling at the default text size.
-      Workspace().environmentObject(model).frame(minWidth: 820, minHeight: 660)
-        .displaySettings()
+      Workspace().onAppear { quitGuard.model = model }.environmentObject(model).frame(
+        minWidth: 820, minHeight: 660
+      )
+      .displaySettings()
     }.defaultSize(width: 1120, height: 780)
       .commands {
         TextSizeCommands()
@@ -19,6 +22,8 @@ typealias ViewState<Value> = State<Value>
           Button("Check for Updates…") { model.checkForUpdates() }
         }
         CommandGroup(replacing: .help) {
+          Button("Keyboard Shortcuts") { model.tool = .shortcuts }
+          Button("What’s New") { model.tool = .changes }
           Link("Harnexit Documentation", destination: UpdateCheck.documentation)
           Link("Release Notes", destination: UpdateCheck.releasesPage)
           Link("Contribute to Harnexit", destination: UpdateCheck.contributing)
@@ -31,16 +36,17 @@ typealias ViewState<Value> = State<Value>
 }
 
 enum SectionID: Hashable, Sendable {
-  case home, search, harnesses, library, projects, mcp, repo, trash, team
+  case home, doctor, search, harnesses, library, projects, mcp, repo, trash, team
   case context(ContextKind)
   /// Opens a web page; never selected.
   case link(AboutLink)
   static let workspace: [SectionID] = [
-    .harnesses, .library, .projects, .mcp, .repo, .search, .trash,
+    .doctor, .harnesses, .library, .projects, .mcp, .repo, .search, .trash,
   ]
   static let about: [SectionID] = AboutLink.allCases.map(SectionID.link) + [.team]
   var title: String {
     switch self {
+    case .doctor: return "Doctor"
     case .search: return "Search"
     case .home: return "Home"
     case .harnesses: return "Harnesses"
@@ -56,6 +62,7 @@ enum SectionID: Hashable, Sendable {
   }
   var workspacePrompt: String? {
     switch self {
+    case .doctor: return "Open a workspace to check skills, instructions and configuration files."
     case .search:
       return "Open a workspace to find agent files by name or path and choose where to open them."
     case .home, .team, .repo, .link: return nil
@@ -71,6 +78,7 @@ enum SectionID: Hashable, Sendable {
   }
   var icon: String {
     switch self {
+    case .doctor: return "stethoscope"
     case .search: return "magnifyingglass"
     case .home: return "house"
     case .harnesses: return "square.stack.3d.up"
@@ -109,7 +117,9 @@ struct Workspace: View {
   @AppStorage(AppInfo.automaticUpdatesKey) var automaticUpdates = true
   var body: some View {
     NavigationSplitView {
-      WorkspaceSidebar(section: $section)
+      WorkspaceSidebar(
+        section: Binding(
+          get: { section }, set: { if $0 == section || model.allowDiscard() { section = $0 } }))
     } detail: {
       VStack(alignment: .leading, spacing: 0) {
         let destination = section ?? .home
@@ -119,6 +129,7 @@ struct Workspace: View {
           Group {
             switch destination {
             case .home, .link: HomeView(section: $section, open: choose)
+            case .doctor: DoctorView()
             case .team: TeamView()
             case .harnesses:
               if case .harness(let harness, let path) = fileTarget {
@@ -170,7 +181,7 @@ struct Workspace: View {
               Text(model.message).textSelection(.enabled)
               if let item = model.undoTrash {
                 Button("Undo") { model.restoreFromTrash(item) }
-                Button("Show Trash") { section = .trash }
+                Button("Show Trash") { if model.allowDiscard() { section = .trash } }
               }
             }
           }.scaledFont(.callout).padding(10)
@@ -188,64 +199,86 @@ struct Workspace: View {
       )
       .toolbar {
         Button {
-          section = .search
-          searchFocus += 1
+          model.tool = .commands
         } label: {
-          Label("Search workspace", systemImage: SectionID.search.icon)
-        }.help("Search workspace files (⇧⌘F)").keyboardShortcut("f", modifiers: [.command, .shift])
-        Menu {
-          if !model.repos.isEmpty {
-            Section("Team repositories") {
-              ForEach(model.repos, id: \.self) { path in
-                Button {
-                  model.open(URL(fileURLWithPath: path))
-                  section = .repo
-                } label: {
-                  Text((path as NSString).lastPathComponent)
-                  Text((path as NSString).abbreviatingWithTildeInPath)
+          Label("Commands", systemImage: "command")
+        }.keyboardShortcut("k").help("Command palette (⌘K)")
+        Button {
+          model.tool = .activity
+        } label: {
+          Label(
+            "Activity",
+            systemImage: model.fetching || model.busy ? "hourglass" : "waveform.path.ecg")
+        }.help("Activity")
+        Group {
+          Button {
+            guard model.allowDiscard() else { return }
+            section = .search
+            searchFocus += 1
+          } label: {
+            Label("Search workspace", systemImage: SectionID.search.icon)
+          }.help("Search workspace files (⇧⌘F)").keyboardShortcut(
+            "f", modifiers: [.command, .shift])
+          Menu {
+            if !model.repos.isEmpty {
+              Section("Team repositories") {
+                ForEach(model.repos, id: \.self) { path in
+                  Button {
+                    model.open(URL(fileURLWithPath: path))
+                    if !model.dirtyServer { section = .repo }
+                  } label: {
+                    Text((path as NSString).lastPathComponent)
+                    Text((path as NSString).abbreviatingWithTildeInPath)
+                  }
                 }
               }
             }
-          }
-          Button("Open a clone…") { openClone() }
-          Button("Clone from URL…") { model.cloning = true }
-          if let path = model.home?.standardizedFileURL.path, model.repos.contains(path) {
-            Divider()
-            Button("Remove This Repository from the List") { model.forget(path) }
-          }
-        } label: {
-          Label("Team repositories", systemImage: SectionID.repo.icon)
-        }.help("Switch between team repositories, or open or clone one.")
-        if let home = model.home {
-          Menu {
-            Button("Export library backup…") {
-              guard let dest = folder(title: "Export backup here") else { return }
-              model.run({ try Library(home: home).backup(to: dest) }) {
-                model.message = "Exported " + $0
-              }
+            Button("Open a clone…") { openClone() }
+            Button("Clone from URL…") { if model.allowDiscard() { model.cloning = true } }
+            if let path = model.home?.standardizedFileURL.path, model.repos.contains(path) {
+              Divider()
+              Button("Remove This Repository from the List") { model.forget(path) }
             }
-            Button("Restore library backup…") {
-              guard let src = folder(title: "Restore this backup") else { return }
-              model.run({ try Library(home: home).restoreBackup(from: src) }) {
-                model.message = "Library and projects restored."
-                model.refresh()
+          } label: {
+            Label("Team repositories", systemImage: SectionID.repo.icon)
+          }.help("Switch between team repositories, or open or clone one.")
+          if let home = model.home {
+            Menu {
+              Button("Export library backup…") {
+                guard let dest = folder(title: "Export backup here") else { return }
+                model.run({ try Library(home: home).backup(to: dest) }) {
+                  model.message = "Exported " + $0
+                }
               }
-            }.disabled(model.library?.assets.isEmpty == false)
-          } label: {
-            Label("Library backups", systemImage: "externaldrive")
+              Button("Restore library backup…") {
+                guard let src = folder(title: "Restore this backup") else { return }
+                model.run({ try Library(home: home).restoreBackup(from: src) }) {
+                  model.message = "Library and projects restored."
+                  model.refresh()
+                }
+              }.disabled(model.library?.assets.isEmpty == false)
+            } label: {
+              Label("Library backups", systemImage: "externaldrive")
+            }
+            Button {
+              choose()
+            } label: {
+              Label("Change workspace", systemImage: "folder")
+            }
+            Button {
+              model.refresh()
+            } label: {
+              Label("Refresh", systemImage: "arrow.clockwise")
+            }.keyboardShortcut("r")
           }
-          Button {
-            choose()
-          } label: {
-            Label("Change workspace", systemImage: "folder")
-          }
-          Button {
-            model.refresh()
-          } label: {
-            Label("Refresh", systemImage: "arrow.clockwise")
-          }.keyboardShortcut("r")
-        }
-      }.disabled(model.busy)
+        }.disabled(model.busy)
+      }
+    }
+    .dropDestination(for: URL.self) { urls, _ in model.handleDrop(urls) }
+    .sheet(item: $model.tool) { tool in
+      WorkspaceToolSheet(tool: tool) { item in
+        if item == section || model.allowDiscard() { section = item }
+      }
     }
     .onChange(of: section) { _, tab in if tab != fileTarget?.tab { fileTarget = nil } }
     .onChange(of: model.home) { _, _ in
@@ -285,12 +318,25 @@ struct Workspace: View {
     }
     .sheet(isPresented: $model.cloning) { CloneSheet() }
     .onChange(of: model.cloning) { _, open in if open { section = .repo } }
-    .task { if automaticUpdates && AppInfo.isInstalledApp { model.checkForUpdates() } }
+    .task {
+      model.startSession()
+      if automaticUpdates && AppInfo.isInstalledApp { model.checkForUpdates() }
+    }
     .alert(
       "Harnexit",
       isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })
     ) {
-      Button("OK") { model.error = nil }
+      Button("OK") {
+        model.error = nil
+        model.retryFolder = nil
+      }
+      if let failed = model.retryFolder {
+        Button("Retry opening folder") { model.open(failed) }
+      }
+      if let home = model.home {
+        Button("Refresh workspace") { model.refresh() }
+        Button("Open workspace in Finder") { NSWorkspace.shared.open(home) }
+      }
     } message: {
       Text(model.error ?? "")
     }
@@ -299,7 +345,7 @@ struct Workspace: View {
   func openClone() {
     guard let url = folder(title: "Open clone") else { return }
     model.openClone(url)
-    section = .repo
+    if !model.dirtyServer { section = .repo }
   }
 }
 

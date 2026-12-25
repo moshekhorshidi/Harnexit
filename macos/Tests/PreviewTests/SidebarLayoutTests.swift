@@ -10,7 +10,8 @@ import Testing
     let sections = layout.sections
     #expect(sections.map(\.group) == [nil, .workspace, .context, .about])
     #expect(sections[0].tabs == [.home])
-    #expect(sections[1].tabs == [.harnesses, .library, .projects, .mcp, .repo, .search, .trash])
+    #expect(
+      sections[1].tabs == [.doctor, .harnesses, .library, .projects, .mcp, .repo, .search, .trash])
     #expect(sections[2].tabs == ContextKind.allCases.map(SectionID.context))
     #expect(
       sections[3].tabs == [.link(.documentation), .link(.releaseNotes), .link(.contribute), .team])
@@ -22,10 +23,10 @@ import Testing
 
   @Test func movingPastAGroupTitleChangesTheGroup() {
     var layout = SidebarLayout()
-    let harnesses = layout.entries.firstIndex(of: .tab(.harnesses))!
-    layout.move(harnesses, by: -1)
-    #expect(layout.sections[0].tabs == [.home, .harnesses])
-    #expect(layout.sections[1].tabs.first == .library)
+    let doctor = layout.entries.firstIndex(of: .tab(.doctor))!
+    layout.move(doctor, by: -1)
+    #expect(layout.sections[0].tabs == [.home, .doctor])
+    #expect(layout.sections[1].tabs.first == .harnesses)
     // Moving the Context title above Trash puts Trash at the top of Context.
     let context = layout.entries.firstIndex(of: .group(.context))!
     layout.move(context, by: -1)

@@ -32,6 +32,19 @@ struct FileEditor: Identifiable, Sendable {
     let message: String
     let share: Bool
   }
+  @Published var tool: WorkspaceTool?
+  @Published var activity = [String]()
+  @Published var doctorTask: Task<WorkspaceDoctor, Error>?
+  @Published var currentOperation = ""
+  @Published var retryFolder: URL?
+  var dirtyEditor = false
+  var dirtyServer = false
+  var started = false
+  var demo: URL?
+  func record(_ event: String) {
+    activity = Array(
+      ([Date().formatted(date: .omitted, time: .standard) + "  " + event] + activity).prefix(5))
+  }
   @Published var trustRequest: TrustRequest?
   @Published var home: URL?
   @Published var installations: [Installation] = []
@@ -87,10 +100,12 @@ struct FileEditor: Identifiable, Sendable {
 
   func run<T: Sendable>(
     _ operation: @escaping @Sendable () throws -> T,
+    label: String = "Workspace operation",
     failed: (@MainActor @Sendable (String) -> Void)? = nil,
     done: @escaping @MainActor @Sendable (T) -> Void
   ) {
     guard !busy else { return }
+    currentOperation = label
     busy = true
     undoTrash = nil
     worker.async {
@@ -98,8 +113,11 @@ struct FileEditor: Identifiable, Sendable {
       DispatchQueue.main.async {
         self.busy = false
         switch result {
-        case .success(let value): done(value)
+        case .success(let value):
+          self.record(label + " completed")
+          done(value)
         case .failure(let problem):
+          self.record(label + " failed")
           self.log.error("Workspace operation failed")
           if let failed {
             failed(problem.localizedDescription)
@@ -111,6 +129,7 @@ struct FileEditor: Identifiable, Sendable {
     }
   }
   func open(_ url: URL, successMessage: String = "", reviewShare: Bool = false) {
+    guard !busy, url == home || allowDiscard() else { return }
     if TeamRepo.isRepository(url) && (url != home || repo == nil) {
       trustRequest = TrustRequest(url: url, message: successMessage, share: reviewShare)
       return
@@ -133,8 +152,9 @@ struct FileEditor: Identifiable, Sendable {
       request.url, successMessage: request.message, reviewShare: request.share, enableGit: true)
   }
 
-  private func loadWorkspace(_ url: URL, successMessage: String, reviewShare: Bool, enableGit: Bool)
-  {
+  private func loadWorkspace(
+    _ url: URL, successMessage: String, reviewShare: Bool, enableGit: Bool, localOnly: Bool = false
+  ) {
     if url != home || !enableGit {
       cancelFetch()
       activeFetch = nil
@@ -142,53 +162,65 @@ struct FileEditor: Identifiable, Sendable {
     }
     let recent = fetched[url.path].map { Date().timeIntervalSince($0) < 300 } ?? false
     let fetch = url != home || !recent
-    run {
-      var repo: TeamRepo.Status?
-      var problem: String?
-      if TeamRepo.isRepository(url) {
-        if enableGit {
-          do {
-            try TeamRepo.connect(url)
-            repo = try TeamRepo.status(url)
-          } catch { problem = error.localizedDescription }
-        } else {
-          problem = "Git Sync is off for this workspace."
-        }
-      }
-      let rows = try discover(home: url)
-      let library = try Library(home: url).state()
-      let context = try discoverContext(home: url, installations: rows)
-      return (rows, library, context, repo, problem)
-    } done: { rows, state, context, repo, problem in
-      if self.home != url {
-        self.previousIndex = nil
-        self.pendingRefresh?.cancel()
-        self.monitor = WorkspaceMonitor(url) { [weak owner = self] skills in
-          Task { @MainActor in owner?.scheduleRefresh(url, skills: skills) }
-        }
-        if self.monitor == nil { self.log.error("File monitoring unavailable") }
-        self.message = successMessage
-        self.contextTool = nil
-      }
-      self.home = url
-      self.installations = rows
-      self.library = state
-      self.context = context
-      self.contextVersion += 1
-      self.repo = repo
-      self.repoProblem = problem
-      if let repo {
-        if reviewShare {
-          if let issue = repo.shareBlocker {
-            self.message = issue
+    retryFolder = nil
+    run(
+      {
+        var repo: TeamRepo.Status?
+        var problem: String?
+        if TeamRepo.isRepository(url) {
+          if enableGit {
+            do {
+              try TeamRepo.connect(url)
+              repo = try TeamRepo.status(url)
+            } catch { problem = error.localizedDescription }
           } else {
-            self.sharingWithTeam = true
+            problem = "Git Sync is off for this workspace."
           }
         }
-        self.remember(url)
-        if fetch { self.fetchTeam(quiet: true) }
-      }
-    }
+        let rows = try discover(home: url)
+        let library = try Library(home: url).state()
+        let context = try discoverContext(home: url, installations: rows)
+        return (rows, library, context, repo, problem)
+      }, label: "Workspace scan",
+      failed: { problem in
+        self.retryFolder = url
+        self.error = problem
+      },
+      done: { rows, state, context, repo, problem in
+        if self.home != url {
+          self.previousIndex = nil
+          self.pendingRefresh?.cancel()
+          self.monitor = WorkspaceMonitor(url) { [weak owner = self] skills in
+            Task { @MainActor in owner?.scheduleRefresh(url, skills: skills) }
+          }
+          if self.monitor == nil { self.log.error("File monitoring unavailable") }
+          self.message = successMessage
+          self.contextTool = nil
+        }
+        if AppInfo.isInstalledApp && self.demo != url
+          && UserDefaults.standard.bool(forKey: Self.resumeKey)
+        {
+          UserDefaults.standard.set(url.path, forKey: Self.lastKey)
+        }
+        self.home = url
+        self.installations = rows
+        self.library = state
+        self.context = context
+        self.contextVersion += 1
+        self.repo = repo
+        self.repoProblem = problem
+        if let repo {
+          if reviewShare {
+            if let issue = repo.shareBlocker {
+              self.message = issue
+            } else {
+              self.sharingWithTeam = true
+            }
+          }
+          self.remember(url)
+          if fetch && !localOnly { self.fetchTeam(quiet: true) }
+        }
+      })
   }
 
   // Do not clear Undo, reopen editors, request trust or initiate network traffic.
@@ -275,6 +307,7 @@ struct FileEditor: Identifiable, Sendable {
   }
 
   func cancelFetch() {
+    if activeFetch != nil { record("Git fetch cancelled") }
     activeFetch?.cancel()
   }
   func fetchTeam(quiet: Bool = false) {
@@ -301,6 +334,7 @@ struct FileEditor: Identifiable, Sendable {
           self.repo = status
           if changed { self.contextVersion += 1 }
           self.repoProblem = nil
+          self.record("Git fetch completed")
           self.fetched[home.path] = Date()
           if !quiet {
             self.message =
@@ -309,6 +343,7 @@ struct FileEditor: Identifiable, Sendable {
               : plural(status.incoming.count, "agent file") + " changed by the team."
           }
         case .failure(let problem):
+          self.record("Git fetch failed")
           self.log.error("Git refresh failed")
           let text = "Couldn't check for team updates. " + problem.localizedDescription
           self.repoProblem = text
@@ -467,9 +502,10 @@ struct FileEditor: Identifiable, Sendable {
       self.refresh()
     }
   }
-  func refresh() {
+  func refresh(localOnly: Bool = false) {
     guard let home else { return }
-    loadWorkspace(home, successMessage: "", reviewShare: false, enableGit: repo != nil)
+    loadWorkspace(
+      home, successMessage: "", reviewShare: false, enableGit: repo != nil, localOnly: localOnly)
   }
   func plan(_ names: [String], _ harness: Harness, _ deploy: Bool, source: SkillRoot? = nil) {
     guard let home else { return }

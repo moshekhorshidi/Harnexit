@@ -17,10 +17,23 @@ struct SettingsView: View {
 }
 
 struct UpdateSettings: View {
+  @EnvironmentObject var model: Model
+  @AppStorage(Model.resumeKey) var resume = false
   @AppStorage(AppInfo.automaticUpdatesKey) private var automaticUpdates = true
   var body: some View {
     Form {
       Section {
+        Toggle("Reopen the last workspace at launch", isOn: $resume).onChange(of: resume) {
+          _, enabled in
+          if enabled, let home = model.home, model.demo != home {
+            UserDefaults.standard.set(home.path, forKey: Model.lastKey)
+          } else {
+            UserDefaults.standard.removeObject(forKey: Model.lastKey)
+          }
+        }
+        Text(
+          "Remembers the folder path on this Mac. Git Sync stays off until you approve it again."
+        ).scaledFont(.caption)
         Toggle("Check for updates when Harnexit opens", isOn: $automaticUpdates)
         Text(
           "Asks GitHub for the latest published release. Nothing about you or your files is sent. You can also choose Harnexit ▸ Check for Updates…"

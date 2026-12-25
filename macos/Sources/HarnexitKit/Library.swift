@@ -136,7 +136,7 @@ public final class Library {
     try vault.atomic("library.json", data)
   }
 
-  private func validate(_ name: String) throws {
+  private static func validate(_ name: String) throws {
     try component(name)
     guard !name.hasPrefix(".") else { throw HubError("Hidden skill names cannot be managed.") }
   }
@@ -234,7 +234,7 @@ public final class Library {
   public func preview(name: String, harness: Harness, deploy: Bool, source: SkillRoot? = nil) throws
     -> Plan
   {
-    try validate(name)
+    try Self.validate(name)
     return try locked { state in
       let known = try asset(state, name)
       let physical: SkillRoot
@@ -316,7 +316,7 @@ public final class Library {
   }
 
   public func apply(_ plan: Plan, confirmOverlap: Bool = false) throws {
-    try validate(plan.name)
+    try Self.validate(plan.name)
     try locked { state in
       if plan.deploying {
         let choice = try destination(plan.name, plan.harness)
@@ -397,7 +397,7 @@ public final class Library {
     guard try vault.info("pending.json") != nil else { return }
     let txn = try JSONDecoder().decode(
       Transaction.self, from: vault.readFile("pending.json", limit: 8192).0)
-    try validate(txn.name)
+    try Self.validate(txn.name)
     // Legacy journals stored stages inside the live directory.
     let physical = txn.physicalRoot ?? (txn.harness.readRoots[0])
     guard txn.harness.readRoots.contains(physical), txn.stage.hasPrefix(".hub-"),
@@ -516,7 +516,7 @@ public final class Library {
     }
   }
   public func removeCopy(name: String, root: SkillRoot, expected: String) throws {
-    try validate(name)
+    try Self.validate(name)
     try locked { state in
       let id = key(root, name)
       guard state.ownedCopies?.contains(id) == true, state.deployments[id] == expected,
@@ -712,7 +712,7 @@ public final class Library {
 }
 
 extension Library {
-  private func checkedBackup(_ state: LibraryState) throws -> [String] {
+  private static func checkedBackup(_ state: LibraryState) throws -> [String] {
     guard state.version == 1, Set(state.assets.map(\.id)).count == state.assets.count,
       Set(state.assets.map { $0.name.lowercased() }).count == state.assets.count
     else {
@@ -720,7 +720,7 @@ extension Library {
     }
     var digests = Set<String>()
     for item in state.assets {
-      try validate(item.name)
+      try Self.validate(item.name)
       guard item.revisions.contains(item.current) else {
         throw HubError("Backup is missing a current revision.")
       }
@@ -740,6 +740,20 @@ extension Library {
     }
     return digests.sorted()
   }
+  /// Validate an export without installing its contents or changing the workspace.
+  public static func verifyBackup(at source: URL) throws -> Int {
+    let backup = try Directory(home: source)
+    let state = try JSONDecoder().decode(
+      LibraryState.self, from: backup.readFile("library.json", limit: 8_388_608).0)
+    let revisions = try backup.child("revisions")
+    for digest in try checkedBackup(state) {
+      try Task.checkCancellation()
+      guard try BundleData(revisions.child(digest)).digest == digest else {
+        throw HubError("Backup integrity check failed.")
+      }
+    }
+    return state.assets.count
+  }
   public func backup(to destination: URL) throws -> String {
     try locked { state in
       let parent = try Directory(home: destination)
@@ -748,7 +762,7 @@ extension Library {
       let stage = ".hub-backup-" + suffix
       let backup = try parent.child(stage, create: true)
       let revisions = try backup.child("revisions", create: true)
-      for digest in try checkedBackup(state) {
+      for digest in try Self.checkedBackup(state) {
         try revision(digest).materialize(in: revisions.child(digest, create: true))
       }
       var archived = state
@@ -775,7 +789,7 @@ extension Library {
       var archived = try JSONDecoder().decode(
         LibraryState.self, from: backup.readFile("library.json", limit: 8_388_608).0)
       let revisions = try backup.child("revisions")
-      for digest in try checkedBackup(archived) {
+      for digest in try Self.checkedBackup(archived) {
         let content = try BundleData(revisions.child(digest))
         guard content.digest == digest else { throw HubError("Backup integrity check failed.") }
         try remember(content)

@@ -467,3 +467,16 @@ extension WorkspaceTests {
   let file = ServerFile(target: .opencode, path: "opencode.jsonc", text: jsonc)
   #expect(throws: (any Error).self) { try file.changing("docs", to: "https://example.org") }
 }
+
+extension WorkspaceTests {
+  @Test func exportVerificationDetectsModifiedContentWithoutRestoring() throws {
+    try lib.apply(importPlan())
+    let asset = try #require(lib.state().assets.first)
+    let backup = path(try lib.backup(to: home))
+    #expect(try Library.verifyBackup(at: backup) == 1)
+    try Data("changed".utf8).write(
+      to: backup.appendingPathComponent("revisions/" + asset.current + "/SKILL.md"))
+    #expect(throws: (any Error).self) { try Library.verifyBackup(at: backup) }
+    #expect(try lib.state().assets.first?.current == asset.current)
+  }
+}

@@ -8,13 +8,17 @@ Find out which coding agents read a file, edit it once, and review what changes 
 
 Use macOS 14 or later, [Homebrew](https://brew.sh/) and Xcode Command Line Tools with Swift 6.1 or newer. Homebrew builds the Mac app and Terminal command together. No Docker setup is required.
 
-**Preview availability** · These commands require Git access to the Harnexit repository.
+[Getting started](docs/getting-started.md) · [Releases](https://github.com/moshekhorshidi/Harnexit/releases) · [Roadmap](ROADMAP.md) · [Discussions](https://github.com/moshekhorshidi/Harnexit/discussions)
 
 ```sh
 brew tap moshekhorshidi/harnexit https://github.com/moshekhorshidi/Harnexit.git
 brew install moshekhorshidi/harnexit/harnexit
 harnexit app
 ```
+
+### A first look without opening your files
+
+Choose **Try demo workspace**, then **Doctor**. Compare two copies of a sample skill, inspect a configuration and try an edit in the temporary folder. Press **⌘K** to jump between pages.
 
 ### Your first project
 
@@ -34,7 +38,7 @@ harnexit context .
 harnexit --help
 ```
 
-To try the app with sample files, copy the included example to a temporary folder. Choose the **workspace** folder shown in Finder.
+For a larger example, copy the Homebrew sample to a temporary folder and choose **workspace** in Finder.
 
 ```sh
 demo="$(mktemp -d)"
@@ -58,6 +62,7 @@ brew untap moshekhorshidi/harnexit
 
 | Task | Where to start |
 | --- | --- |
+| Check workspace health | **Doctor** flags duplicate skills, local link problems, Codex overrides and possible credentials. Export counts or verify a library backup. |
 | Find instructions, rules, hooks, subagents and settings | **Context** shows file paths, previews and the tools that read them. |
 | Reuse a setup across projects | **Projects** groups skills for a reviewed sync. |
 | Connect an MCP server | **MCP** previews the configuration and can test an HTTPS endpoint without sending stored credentials. |

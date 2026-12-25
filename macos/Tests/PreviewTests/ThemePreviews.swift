@@ -113,6 +113,11 @@ import Testing
         func render<V: View>(
           _ name: String, _ content: V, sheet: Bool = false, model: Model = model
         ) async throws {
+          if ProcessInfo.processInfo.environment["HARNEXIT_LAUNCH_ONLY"] != nil
+            && !["doctor", "welcome", "commands"].contains(name)
+          {
+            return
+          }
           if ProcessInfo.processInfo.environment["HARNEXIT_SEARCH_ONLY"] != nil
             && name != "project-search"
           {
@@ -204,6 +209,10 @@ import Testing
           sheet: true, model: live)
         if panel == .medium {
           try await render("welcome", Workspace(), model: welcome)
+          try await render("doctor", DoctorView(), model: live)
+          try await render(
+            "commands", WorkspaceToolSheet(tool: .commands, navigate: { _ in }), sheet: true,
+            model: live)
           try await render("home", Workspace())
         }
         do {

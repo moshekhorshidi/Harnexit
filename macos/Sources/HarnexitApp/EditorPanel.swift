@@ -49,6 +49,8 @@ struct EditorPanel<Content: View>: View {
       }
     }
     .padding(20).workspaceSheet(editor: true).disabled(model.busy)
+    .onChange(of: dirty, initial: true) { _, value in model.dirtyEditor = value }
+    .onDisappear { model.dirtyEditor = false }
     .interactiveDismissDisabled(dirty || model.busy)
     .alert("Discard unsaved changes?", isPresented: $confirming) {
       Button("Keep editing", role: .cancel) {}

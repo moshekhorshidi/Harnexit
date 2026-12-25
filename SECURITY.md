@@ -2,7 +2,7 @@
 
 ## Report a vulnerability privately
 
-Please keep security reports out of public issues and pull requests. If available, use **Report a vulnerability** in the [repository Security tab](https://github.com/moshekhorshidi/Harnexit/security). Otherwise use a private contact listed on the [maintainer’s profile](https://github.com/moshekhorshidi). If neither is available, open a public issue requesting a private contact method without describing the vulnerability.
+Use [Report a vulnerability](https://github.com/moshekhorshidi/Harnexit/security/advisories/new) for private reports. Keep sensitive details out of public issues, discussions and pull requests.
 
 Include the Harnexit version or commit, macOS version, affected operation, expected behavior and impact. Use minimal synthetic files for reproduction. Remove account names, paths, URLs with credentials, private prompts and real configuration values. Never send a live secret. If a credential was exposed, revoke or rotate it immediately.
 

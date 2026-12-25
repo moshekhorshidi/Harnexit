@@ -33,6 +33,9 @@ struct HomeEntry: Identifiable {
   ]
   static let workspaceTools = [
     HomeEntry(
+      section: .doctor, title: "Workspace Doctor", icon: "stethoscope",
+      summary: "Check files and verify a backup"),
+    HomeEntry(
       section: .projects, title: "Projects", icon: SectionID.projects.icon,
       summary: "Group skills and sync them together"),
     HomeEntry(
@@ -68,11 +71,29 @@ struct HomeView: View {
   }
 
   var welcome: some View {
-    WorkspaceStart(
-      destination: .home,
-      prompt:
-        "See the skills, instructions, rules and settings that your coding agents load. Harnexit keeps reviewed copies and history in the folder you open.",
-      open: open)
+    FirstSteps(
+      icon: "square.stack.3d.up", title: "Your coding agents in one place",
+      detail:
+        "Start with a project folder or explore a temporary demo. Harnexit keeps a local library in the folder you open.",
+      steps: [
+        (
+          "folder", "Choose your workspace",
+          "Open a project or drop its folder here. Git Sync is optional."
+        ),
+        (
+          "stethoscope", "Run Workspace Doctor",
+          "Review duplicate skills, configuration errors and instruction overrides."
+        ),
+        (
+          "magnifyingglass", "Find and edit a file",
+          "Press ⇧⌘F to find instructions. Review changes before you sync."
+        ),
+      ]
+    ) {
+      Button("Choose folder…", action: open).buttonStyle(HarnexitButtonStyle(primary: true))
+      Button("Try demo workspace") { model.tryDemo() }
+      Button("Use home folder") { model.open(FileManager.default.homeDirectoryForCurrentUser) }
+    }.disabled(model.busy)
   }
 
   var overview: some View {
