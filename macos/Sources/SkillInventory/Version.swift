@@ -1,4 +1,4 @@
 /// The release tag, CLI, packaged app and MCP client share this version.
 public enum HarnexitVersion {
-  public static let current = "0.5.1"
+  public static let current = "0.5.2"
 }

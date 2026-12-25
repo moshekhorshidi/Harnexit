@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2
+
+- Open a workspace, run Doctor or search a folder directly from the welcome screen.
+- Press ⌘K and use the arrow keys to navigate commands, with or without a search. Return opens the highlighted result.
+- View the developer profile and GitHub avatar offline in Team Harnexit.
+
 ## 0.5.1
 
 - Open Documentation from the sidebar, Help, About or ⌘K. If GitHub Pages is unavailable, the full guide opens from the app.

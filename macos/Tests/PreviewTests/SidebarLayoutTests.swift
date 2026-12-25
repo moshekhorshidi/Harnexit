@@ -87,3 +87,17 @@ import Testing
     #expect(tab.workspacePrompt == nil)
   }
 }
+
+@Test func paletteKeyboardNavigation() {
+  let items = PaletteCommand.filtered("", canRefresh: false, busy: false)
+  #expect(PaletteCommand.next(in: items, current: .page(.home), down: true) == .page(.doctor))
+  #expect(PaletteCommand.next(in: items, current: .page(.doctor), down: false) == .page(.home))
+  #expect(PaletteCommand.next(in: items, current: items.first, down: false) == items.first)
+  #expect(PaletteCommand.next(in: items, current: items.last, down: true) == .demo)
+  #expect(!items.contains(.refresh))
+  #expect(
+    PaletteCommand.filtered("workspace", canRefresh: true, busy: false).suffix(2) == [
+      .refresh, .demo,
+    ])
+  #expect(PaletteCommand.next(in: [], current: .demo, down: true) == nil)
+}

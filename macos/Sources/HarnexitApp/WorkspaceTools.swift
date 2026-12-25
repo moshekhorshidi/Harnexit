@@ -122,22 +122,104 @@ extension Model {
   }
 }
 
+enum PaletteCommand: Hashable {
+  case page(SectionID)
+  case refresh, demo
+
+  var title: String {
+    switch self {
+    case .page(let item): item.title
+    case .refresh: "Refresh workspace"
+    case .demo: "Try demo workspace"
+    }
+  }
+  var icon: String {
+    switch self {
+    case .page(let item): item.icon
+    case .refresh: "arrow.clockwise"
+    case .demo: "play.circle"
+    }
+  }
+  static func filtered(_ query: String, canRefresh: Bool, busy: Bool) -> [Self] {
+    let pages =
+      [SectionID.home] + SectionID.workspace + ContextKind.allCases.map(SectionID.context) + [
+        .link(.documentation)
+      ]
+    var commands = pages.map(Self.page)
+    if canRefresh && !busy { commands.append(.refresh) }
+    if !busy { commands.append(.demo) }
+    return commands.filter { query.isEmpty || $0.title.matchesSearch(query) }
+  }
+  static func next(in items: [Self], current: Self?, down: Bool) -> Self? {
+    guard let current, let i = items.firstIndex(of: current) else { return items.first }
+    return items[min(items.count - 1, max(0, i + (down ? 1 : -1)))]
+  }
+}
+
 struct WorkspaceToolSheet: View {
   @EnvironmentObject var model: Model
   let tool: WorkspaceTool
   let navigate: (SectionID) -> Void
   @ViewState private var query = ""
   @FocusState private var focused: Bool
-  var matches: [SectionID] {
-    ([SectionID.home] + SectionID.workspace + ContextKind.allCases.map(SectionID.context) + [
-      .link(.documentation)
-    ]).filter {
-      query.isEmpty || $0.title.matchesSearch(query)
+  @ViewState private var selection: PaletteCommand?
+  var matches: [PaletteCommand] {
+    PaletteCommand.filtered(query, canRefresh: model.home != nil && !model.busy, busy: model.busy)
+  }
+
+  func runCommand(_ command: PaletteCommand) {
+    model.tool = nil
+    switch command {
+    case .page(.link(let link)): link.open()
+    case .page(let item): navigate(item)
+    case .refresh: model.refresh()
+    case .demo: model.tryDemo()
     }
   }
-  func jump(_ item: SectionID) {
-    model.tool = nil
-    if case .link(let link) = item { link.open() } else { navigate(item) }
+
+  func selectedCommand(in items: [PaletteCommand]) -> PaletteCommand? {
+    selection.flatMap { items.contains($0) ? $0 : nil } ?? items.first
+  }
+
+  var commandList: some View {
+    let items = matches
+    let current = selectedCommand(in: items)
+    return ScrollViewReader { proxy in
+      VStack(alignment: .leading, spacing: 10) {
+        TextField("Go to a page or find an action", text: $query).workspaceField().focused($focused)
+          .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+            guard press.modifiers.intersection([.command, .control, .option, .shift]).isEmpty else {
+              return .ignored
+            }
+            selection = PaletteCommand.next(
+              in: items, current: selectedCommand(in: items), down: press.key == .downArrow)
+            if let selection { proxy.scrollTo(selection) }
+            return .handled
+          }
+          .onSubmit { if let command = selectedCommand(in: matches) { runCommand(command) } }
+          .onAppear { focused = true }
+        ScrollView {
+          VStack(alignment: .leading, spacing: 2) {
+            if items.isEmpty { Text("No matching commands.").foregroundStyle(Palette.detail) }
+            ForEach(items, id: \.self) { item in
+              WorkspaceChoice(
+                selected: item == current, icon: item.icon, action: { runCommand(item) }
+              ) {
+                Text(item.title)
+                Spacer()
+                if item == current { Image(systemName: "return").accessibilityHidden(true) }
+              }.id(item)
+            }
+          }.padding(.trailing, 8)
+        }.frame(height: 320)
+          .onChange(of: query) { _, _ in
+            selection = nil
+            if let first = items.first { proxy.scrollTo(first, anchor: .top) }
+          }
+        Text("↑ ↓  Navigate     Return  Open     Esc  Close").scaledFont(.caption).foregroundStyle(
+          Palette.detail)
+      }
+    }
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -147,48 +229,7 @@ struct WorkspaceToolSheet: View {
         Button("Done") { model.tool = nil }.keyboardShortcut(.cancelAction)
       }
       switch tool {
-      case .commands:
-        TextField("Go to a page or find an action", text: $query).workspaceField().focused($focused)
-          .onSubmit {
-            if let item = matches.first {
-              jump(item)
-            } else if "Refresh workspace".matchesSearch(query) && model.home != nil {
-              model.tool = nil
-              model.refresh()
-            } else if "Try demo workspace".matchesSearch(query) {
-              model.tool = nil
-              model.tryDemo()
-            }
-          }.onAppear { focused = true }
-        ScrollView {
-          VStack(alignment: .leading, spacing: 8) {
-            ForEach(matches, id: \.self) { item in
-              Button {
-                jump(item)
-              } label: {
-                Label(item.title, systemImage: item.icon).frame(
-                  maxWidth: .infinity, alignment: .leading)
-              }
-            }
-            if query.isEmpty || "Refresh workspace".matchesSearch(query) {
-              Button("Refresh workspace") {
-                model.tool = nil
-                model.refresh()
-              }.disabled(model.home == nil)
-            }
-            if query.isEmpty || "Try demo workspace".matchesSearch(query) {
-              Button("Try demo workspace") {
-                model.tool = nil
-                model.tryDemo()
-              }
-            }
-            if matches.isEmpty && !"Try demo workspace".matchesSearch(query)
-              && !"Refresh workspace".matchesSearch(query)
-            {
-              Text("No matching commands.")
-            }
-          }
-        }.frame(height: 320)
+      case .commands: commandList
       case .shortcuts:
         ForEach(
           [
@@ -201,15 +242,11 @@ struct WorkspaceToolSheet: View {
         }
       case .changes:
         Text("Harnexit " + AppInfo.version).bold()
+        Label("Open, scan or search a folder directly from Home.", systemImage: "folder")
         Label(
-          "Review managed settings and permission hints in Workspace Doctor.",
-          systemImage: "stethoscope")
-        Label(
-          "Find nested project instructions in Context.",
-          systemImage: "folder")
-        Label(
-          "Cancel Git transfers in Activity. Check for LFS and hook warnings before sharing.",
-          systemImage: "arrow.up.arrow.down")
+          "Press ⌘K, use ↑ and ↓ to choose a command, then press Return.",
+          systemImage: "command")
+        Label("Meet the developer in Team Harnexit.", systemImage: "person.crop.circle")
       case .activity:
         if model.busy {
           HStack {

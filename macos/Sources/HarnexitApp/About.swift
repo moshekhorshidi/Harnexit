@@ -88,6 +88,7 @@ struct TeamMember: Identifiable {
   }
   let name: String
   let role: String
+  var portrait: URL?
   var bio: String?
   var links: [Link] = []
   var id: String { name }
@@ -98,11 +99,19 @@ struct TeamMember: Identifiable {
 
   static let all = [
     TeamMember(
-      name: "Moshe Khorshidi", role: "Creator and developer",
+      name: "Moshe Khorshidi", role: "Creator and maintainer of Harnexit",
+      portrait: Bundle.main.url(
+        forResource: "developer", withExtension: "jpg", subdirectory: "Documentation"),
+      bio: """
+        Moshe is a Senior Data Engineer. He builds data platforms at terabyte scale and works with AI agents, retrieval systems and MCP.
+        """,
       links: [
         Link(
-          title: "GitHub", icon: "chevron.left.forwardslash.chevron.right",
-          url: URL(string: "https://github.com/moshekhorshidi")!)
+          title: "@moshekhorshidi", icon: "chevron.left.forwardslash.chevron.right",
+          url: URL(string: "https://github.com/moshekhorshidi")!),
+        Link(
+          title: "View project", icon: "arrow.up.right",
+          url: URL(string: "https://github.com/\(UpdateCheck.repository)")!),
       ])
   ]
 }
@@ -114,29 +123,40 @@ struct TeamView: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        HStack(alignment: .top, spacing: 16) {
-          AppIconImage(size: 56 * display.textScale)
-          VStack(alignment: .leading, spacing: 2) {
-            Text("Team Harnexit")
-              .font(
-                .system(
-                  size: (34 * display.textScale).rounded(),
-                  weight: display.boldText ? .heavy : .bold)
-              )
-              .accessibilityAddTraits(.isHeader)
-            Text("The people who make Harnexit.")
-              .scaledFont(.title3).foregroundStyle(Palette.detail)
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 16) {
+            teamTitle.fixedSize()
+            Spacer(minLength: 12)
+            AboutLinks()
           }
-          Spacer(minLength: 16)
-          AboutLinks()
+          VStack(alignment: .leading, spacing: 12) {
+            teamTitle
+            AboutLinks()
+          }
         }
-        heading("Developer").padding(.top, 24)
-        ForEach(TeamMember.all) { member in card(member).padding(.top, 10) }
+        ForEach(TeamMember.all) { member in card(member).padding(.top, 24) }
         heading("About Harnexit").padding(.top, 24)
         facts.padding(.top, 10)
       }
       .padding(.horizontal, 28).padding(.vertical, 22)
       .frame(maxWidth: 980, alignment: .leading)
+    }
+  }
+
+  var teamTitle: some View {
+    HStack(spacing: 16) {
+      AppIconImage(size: 56 * display.textScale)
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Team Harnexit")
+          .font(
+            .system(
+              size: (34 * display.textScale).rounded(),
+              weight: display.boldText ? .heavy : .bold)
+          )
+          .accessibilityAddTraits(.isHeader)
+        Text("Meet the developer behind Harnexit.")
+          .scaledFont(.title3).foregroundStyle(Palette.detail)
+      }
     }
   }
 
@@ -146,20 +166,28 @@ struct TeamView: View {
 
   func card(_ member: TeamMember) -> some View {
     HStack(alignment: .top, spacing: 16) {
-      Text(member.initials)
-        .font(.system(size: (24 * display.textScale).rounded(), weight: .semibold))
-        .foregroundStyle(Palette.accent)
-        .frame(width: 64 * display.textScale, height: 64 * display.textScale)
-        .background(Palette.control, in: Circle())
-        .accessibilityHidden(true)
+      Group {
+        if let url = member.portrait, let image = NSImage(contentsOf: url) {
+          Image(nsImage: image).resizable().scaledToFill()
+        } else {
+          Text(member.initials)
+            .font(.system(size: (24 * display.textScale).rounded(), weight: .semibold))
+            .foregroundStyle(Palette.accent)
+        }
+      }
+      .frame(width: 88 * display.textScale, height: 88 * display.textScale)
+      .background(Palette.control).clipShape(Circle())
+      .overlay(Circle().strokeBorder(Palette.border))
+      .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 4) {
-        Text(member.name).scaledFont(.title3, weight: .bold)
+        Text(member.name).scaledFont(.title2, weight: .bold).accessibilityAddTraits(.isHeader)
         Text(member.role).scaledFont(.callout).foregroundStyle(Palette.detail)
         if let bio = member.bio {
-          Text(bio).scaledFont(.body).padding(.top, 4)
+          Text(bio).scaledFont(.body).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 8)
         }
         if !member.links.isEmpty {
-          HStack(spacing: 6) {
+          ActionRow {
             ForEach(member.links, id: \.url) { link in
               Button {
                 openURL(link.url)
@@ -168,7 +196,7 @@ struct TeamView: View {
               }
             }
           }
-          .buttonStyle(HarnexitButtonStyle(compact: true)).fixedSize().padding(.top, 6)
+          .buttonStyle(HarnexitButtonStyle(compact: true)).padding(.top, 10)
         }
       }
       Spacer(minLength: 0)

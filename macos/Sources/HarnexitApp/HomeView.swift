@@ -20,6 +20,18 @@ struct HomeEntry: Identifiable {
   let summary: String
   var id: String { title }
 
+  static let welcome = [
+    HomeEntry(
+      section: .home, title: "Open a workspace…", icon: "folder",
+      summary: "Choose a project folder or drop it here. Git Sync is optional."),
+    HomeEntry(
+      section: .doctor, title: "Run Workspace Doctor…", icon: SectionID.doctor.icon,
+      summary: "Choose a folder to check for duplicate skills and configuration errors."),
+    HomeEntry(
+      section: .search, title: "Find and edit a file…", icon: SectionID.search.icon,
+      summary: "Choose a folder, then search for an agent file by name or path."),
+  ]
+
   static let agentSetup = [
     HomeEntry(
       section: .harnesses, title: "Harnesses", icon: SectionID.harnesses.icon,
@@ -71,28 +83,34 @@ struct HomeView: View {
   }
 
   var welcome: some View {
-    FirstSteps(
+    WelcomeLayout(
       icon: "square.stack.3d.up", title: "Your coding agents in one place",
-      detail:
-        "Start with a project folder or explore a temporary demo. Harnexit keeps a local library in the folder you open.",
-      steps: [
-        (
-          "folder", "Choose your workspace",
-          "Open a project or drop its folder here. Git Sync is optional."
-        ),
-        (
-          "stethoscope", "Run Workspace Doctor",
-          "Review duplicate skills, configuration errors and instruction overrides."
-        ),
-        (
-          "magnifyingglass", "Find and edit a file",
-          "Press ⇧⌘F to find instructions. Review changes before you sync."
-        ),
-      ]
+      detail: "Choose what to do first. Harnexit keeps a local library in the folder you open."
     ) {
-      Button("Choose folder…", action: open).buttonStyle(HarnexitButtonStyle(primary: true))
-      Button("Try demo workspace") { model.tryDemo() }
-      Button("Use home folder") { model.open(FileManager.default.homeDirectoryForCurrentUser) }
+      VStack(spacing: 0) {
+        ForEach(HomeEntry.welcome) { entry in
+          if entry.section != .home { Divider().padding(.horizontal, 12) }
+          HomeRow(entry: entry, count: nil, welcomeAction: true) {
+            if entry.section == .home {
+              open()
+            } else if let url = folder(
+              title: entry.section == .doctor ? "Scan folder" : "Search folder")
+            {
+              section = entry.section
+              model.open(url)
+            }
+          }
+        }
+      }
+      .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12))
+      .overlay(
+        RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.border).allowsHitTesting(false)
+      )
+      .clipShape(RoundedRectangle(cornerRadius: 12))
+      ActionRow {
+        Button("Try demo workspace") { model.tryDemo() }
+        Button("Use home folder") { model.open(FileManager.default.homeDirectoryForCurrentUser) }
+      }
     }.disabled(model.busy)
   }
 
@@ -100,7 +118,7 @@ struct HomeView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         header
-        folder.padding(.top, 20)
+        workspaceFolder.padding(.top, 20)
         group("Agent setup", HomeEntry.agentSetup).padding(.top, 22)
         group("Workspace tools", HomeEntry.workspaceTools).padding(.top, 20)
       }
@@ -135,7 +153,7 @@ struct HomeView: View {
     }
   }
 
-  @ViewBuilder var folder: some View {
+  @ViewBuilder var workspaceFolder: some View {
     if let home = model.home {
       HStack(spacing: 12) {
         Image(systemName: "folder").scaledFont(.title3).foregroundStyle(Palette.accent)
@@ -217,6 +235,7 @@ struct HomeRow: View {
   @Environment(\.display) var display
   let entry: HomeEntry
   let count: String?
+  var welcomeAction = false
   let action: () -> Void
   @ViewState private var hovered = false
 
@@ -228,7 +247,8 @@ struct HomeRow: View {
           .background(Palette.control, in: RoundedRectangle(cornerRadius: 8))
         VStack(alignment: .leading, spacing: 1) {
           Text(entry.title).scaledFont(.headline)
-          Text(entry.summary).scaledFont(.callout).foregroundStyle(Palette.detail)
+          Text(entry.summary).scaledFont(.callout).foregroundStyle(Palette.detail).fixedSize(
+            horizontal: false, vertical: true)
         }
         Spacer(minLength: 12)
         if let count {
@@ -237,14 +257,14 @@ struct HomeRow: View {
         Image(systemName: "chevron.right").scaledFont(.callout, weight: .semibold)
           .foregroundStyle(Palette.detail)
       }
-      .padding(.horizontal, 12).padding(.vertical, 7)
+      .padding(.horizontal, welcomeAction ? 16 : 12).padding(.vertical, welcomeAction ? 14 : 7)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(hovered ? Palette.control.opacity(0.45) : Color.clear)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain).textSelection(.disabled)
     .onHover { hovered = $0 }
-    .help("Show " + entry.title)
+    .help(welcomeAction ? entry.summary : "Show " + entry.title)
     .accessibilityLabel(entry.title + (count.map { ", " + $0 } ?? ""))
     .accessibilityHint(entry.summary)
   }

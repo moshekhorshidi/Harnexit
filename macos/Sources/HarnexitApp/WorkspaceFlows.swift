@@ -17,6 +17,34 @@ struct FirstSteps<Actions: View>: View {
   let steps: [(String, String, String)]
   @ViewBuilder var actions: Actions
   var body: some View {
+    WelcomeLayout(icon: icon, title: title, detail: detail) {
+      VStack(alignment: .leading, spacing: 14) {
+        ForEach(steps.indices, id: \.self) { i in
+          let step = steps[i]
+          if i > 0 { Divider() }
+          HStack(spacing: 14) {
+            Image(systemName: step.0).scaledFont(.title2).frame(width: 38, height: 38)
+              .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 4) {
+              Text(step.1).scaledFont(.headline)
+              Text(step.2).scaledFont(.callout).foregroundStyle(Palette.detail).fixedSize(
+                horizontal: false, vertical: true)
+            }
+          }
+        }
+      }.flowPanel()
+      ActionRow { actions }
+    }
+  }
+}
+
+struct WelcomeLayout<Content: View>: View {
+  let icon: String
+  let title: String
+  let detail: String
+  @ViewBuilder var content: Content
+
+  var body: some View {
     GeometryReader { geometry in
       ScrollView {
         VStack(spacing: 20) {
@@ -29,22 +57,7 @@ struct FirstSteps<Actions: View>: View {
             Text(title).scaledFont(.largeTitle, weight: .bold)
             Text(detail).scaledFont(.body).foregroundStyle(Palette.detail).frame(maxWidth: 465)
           }.multilineTextAlignment(.center)
-          VStack(alignment: .leading, spacing: 14) {
-            ForEach(steps.indices, id: \.self) { i in
-              let step = steps[i]
-              if i > 0 { Divider() }
-              HStack(spacing: 14) {
-                Image(systemName: step.0).scaledFont(.title2).frame(width: 38, height: 38)
-                  .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10))
-                VStack(alignment: .leading, spacing: 4) {
-                  Text(step.1).scaledFont(.headline)
-                  Text(step.2).scaledFont(.callout).foregroundStyle(Palette.detail).fixedSize(
-                    horizontal: false, vertical: true)
-                }
-              }
-            }
-          }.flowPanel()
-          ActionRow { actions }
+          content
         }.frame(maxWidth: 540).padding(28).frame(
           maxWidth: .infinity, minHeight: geometry.size.height)
       }
