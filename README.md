@@ -4,34 +4,55 @@
 
 Find out which coding agents read a file, edit it once, and review what changes before you share it. Harnexit is a native Mac app with a companion CLI.
 
-![Harnexit showing the workspace sidebar and agent configuration tools with sample data](docs/images/workspace.png)
+## Install on macOS
 
-## Try it from source
+Use macOS 14 or later, [Homebrew](https://brew.sh/) and Xcode Command Line Tools with Swift 6.1 or newer. Homebrew builds the Mac app and Terminal command together. No Docker setup is required.
 
-**Developer preview.** The current release is available as source. A notarized download and Homebrew cask are pending. Use macOS 14 or later with Git and a Swift 6.1 or newer toolchain. The first build downloads the pinned YAML dependency.
+**Preview availability** · These commands require Git access to the Harnexit repository.
 
 ```sh
-git clone https://github.com/moshekhorshidi/Harnexit.git
-cd Harnexit
-HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos
-open build/Harnexit.app
+brew tap moshekhorshidi/harnexit https://github.com/moshekhorshidi/Harnexit.git
+brew install moshekhorshidi/harnexit/harnexit
+harnexit app
 ```
 
-To keep the app, quit it and copy `build/Harnexit.app` into Applications. See [distribution](docs/distribution.md) for signing and release checks.
+### Your first project
 
-## Explore a sample workspace
+1. Click **Choose folder…** and select your project. Choose **Open without Git Sync** to explore a repository without connecting to its remote.
+2. Press **⇧⌘F** and find a file such as `AGENTS.md` or `SKILL.md`. Choose a destination to see which tools use it.
+3. Open **Skill library** to import a skill. Save a revision and choose **Sync to** to review changes before applying them.
 
-Try the sample files before opening a real project. Run these commands from the checkout to create a disposable copy and reveal it in Finder.
+![Harnexit showing the workspace sidebar and agent configuration tools with sample data](docs/images/workspace.png)
+
+### Use Terminal
+
+From your project folder, list installed skills or inspect the context files your agents read.
+
+```sh
+harnexit discover .
+harnexit context .
+harnexit --help
+```
+
+To try the app with sample files, copy the included example to a temporary folder. Choose the **workspace** folder shown in Finder.
 
 ```sh
 demo="$(mktemp -d)"
-cp -R tests/fixtures/home "$demo/workspace"
+cp -R "$(brew --prefix harnexit)/share/harnexit/example" "$demo/workspace"
 open "$demo"
+harnexit app
 ```
 
-1. Open the **workspace** folder in Harnexit. In **Harnesses**, see which agents share a skill directory.
-2. Press **⇧⌘F** and search for `SKILL.md`. If several tools use a file, choose the destination that matches your project.
-3. Import a skill into **Skill library**, make an edit and save a revision. Choose **Sync to** to inspect the proposed changes before updating an installed copy.
+### Update or uninstall
+
+Quit Harnexit before updating. Run `brew update` followed by `brew upgrade moshekhorshidi/harnexit/harnexit`. The app lives at `$(brew --prefix harnexit)/Harnexit.app`. If another copy opens, check `which -a harnexit` for an older shortcut.
+
+To remove the Homebrew app and command, keeping your project files and local libraries, run
+
+```sh
+brew uninstall moshekhorshidi/harnexit/harnexit
+brew untap moshekhorshidi/harnexit
+```
 
 ## What you can manage
 
@@ -51,11 +72,13 @@ Opening a workspace can create a local `.harnexit/` library. Revisions, replaced
 
 Choose **Open without Git Sync** for unfamiliar folders. Trusted repositories can fetch automatically. Review scripts, hooks and credentials before sharing. Read the [security policy](SECURITY.md) for network activity, scanner limits and private reporting.
 
-## Use the CLI
+## Run from a checkout
 
-After building, inspect the sample inventory and context files without installing a global command.
+For development, build the app from the current checkout and inspect the sample workspace. See [distribution](docs/distribution.md) for packaging and release checks.
 
 ```sh
+HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos
+open build/Harnexit.app
 cli=build/Harnexit.app/Contents/Helpers/harnexit
 "$cli" discover --json tests/fixtures/home
 "$cli" context --json tests/fixtures/home
