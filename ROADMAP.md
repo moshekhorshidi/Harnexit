@@ -2,7 +2,9 @@
 
 Harnexit helps developers understand what their coding agents read and choose which changes to share. Local inspection, explicit approval for writes and recoverable changes guide the work.
 
-## Available in 0.6
+## Available in 0.7
+
+- Sync an HTTPS MCP server across tools with a preview, backups and undo.
 
 - Explore an isolated demo and navigate with the command palette.
 - Review Workspace Health findings and prepare selected copies for AI-assisted repairs.

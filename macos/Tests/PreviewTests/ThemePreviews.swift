@@ -185,6 +185,13 @@ import Testing
           let png = try #require(bitmap.representation(using: .png, properties: [:]))
           try png.write(to: output.appendingPathComponent("\(name)-\(suffix).png"))
         }
+        if ProcessInfo.processInfo.environment["HARNEXIT_MCP_ONLY"] != nil {
+          let source = try #require(ServerFile.discover(home).first { $0.id == ".mcp.json" })
+          let plan = try MCPSync(home: home, file: source, name: "microsoft-learn")
+          try await render(
+            "mcp-sync", MCPSyncSheet(plan: plan, refresh: {}), sheet: true, model: live)
+          continue
+        }
         if panel == .large && scale == 1 {
           try await render(
             "first-project", Workspace(section: .projects).frame(width: 1512, height: 892),

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Sync an HTTPS MCP server to multiple tools in the same workspace. Preview each generated entry and review address conflicts before applying.
+- Shared configuration files appear once. Existing files are backed up, and Undo sync checks for later edits before restoring files.
+
 ## 0.6.0
 
 - Use `brew harnexit install` to add Harnexit to Finder and `brew harnexit uninstall` to remove it. Building a Git clone now installs an independent copy when Applications has no Harnexit app.

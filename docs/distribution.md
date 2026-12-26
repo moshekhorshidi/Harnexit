@@ -1,6 +1,6 @@
 # Distribution
 
-Harnexit 0.6 is distributed through a Homebrew source formula. Keep Gatekeeper enabled. Publish a cask only after validating the exact signed release on clean Macs.
+Harnexit 0.7 is distributed through a Homebrew source formula. Keep Gatekeeper enabled. Publish a cask only after validating the exact signed release on clean Macs.
 
 ## Local and source builds
 

@@ -267,12 +267,13 @@ struct WorkspaceToolSheet: View {
         }
       case .changes:
         Text("Harnexit " + AppInfo.version).bold()
-        Label("Review local scans from Home or Workspace Health.", systemImage: "heart.text.square")
         Label(
-          "Export findings and prepare private text copies for AI review.",
+          "Choose an HTTPS server in MCP servers, then select Sync to…", systemImage: "server.rack")
+        Label(
+          "Review new and conflicting addresses across harnesses.",
           systemImage: "doc.on.doc")
         Label(
-          "Compare, approve and undo repairs one file at a time.",
+          "Undo a sync before closing its summary.",
           systemImage: "arrow.uturn.backward")
       case .activity:
         if model.busy {

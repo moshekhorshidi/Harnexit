@@ -12,7 +12,7 @@ For an independent copy, [build from a clone](../README.md#run-from-a-checkout).
 
 ## Verify installation
 
-Run these commands after a source install. The Homebrew revision and the app version are separate. For example, `0.6.0_2` is the updated installer for Harnexit `0.6.0`.
+Run these commands after a source install. For MCP sync, verify that the CLI reports `harnexit 0.7.0`.
 
 ```sh
 brew list --versions harnexit
@@ -34,6 +34,16 @@ harnexit app
 3. Press **⇧⌘F**, type `AGENTS.md` and open the Instructions result. Edit and save a line. The editor checks whether the original changed during editing.
 4. In **Harnesses**, select a skill and review the import. Importing into the library and syncing to another agent are separate decisions.
 5. Click the folder in the toolbar and choose your own project. For unfamiliar repositories, choose **Open without Git Sync**.
+
+## Sync an MCP server
+
+1. In a disposable project, open **MCP servers**. Select a saved HTTPS server. To try a sample, choose Microsoft Learn and save it for Claude Code.
+2. Choose **Sync to…**. Select **Codex** and **Cursor**. Each row shows the file that would change. Claude Code and GitHub Copilot share one destination. Antigravity and Antigravity CLI share another.
+3. Choose **Review changes…**. Inspect each proposed entry and the address it would replace. Check that the URL itself contains no secrets. **Back** changes your selection. **Cancel** writes nothing.
+4. Choose **Apply changes**. The summary lists updated files and backups. **Undo sync** restores replaced files and removes newly created configurations if they still match the sync. Use it before closing the summary.
+5. After choosing **Done**, reload the receiving tools if needed and configure authentication separately.
+
+Sync is a one-time local copy. It does not start a server, transfer headers, tokens, environment variables or local commands, or push a Git commit. Review shared project files before committing them. JSON formatting may change. Custom authentication on an existing destination entry, comments, unsupported tables, case conflicts and links may require manual review. If another editor changes a file during review, reopen the dialog.
 
 ## Understand Workspace Health
 

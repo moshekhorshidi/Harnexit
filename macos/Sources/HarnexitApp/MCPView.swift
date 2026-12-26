@@ -14,6 +14,7 @@ struct MCPView: View {
   @ViewState var selectedPath: String?
   @ViewState var selectedName: String?
   @ViewState var removing = false
+  @ViewState var syncPlan: MCPSync?
   var file: ServerFile? {
     if harness == .opencode && selectedPath == nil
       && !files.contains(where: { $0.id == harness.configurationPath })
@@ -106,6 +107,12 @@ struct MCPView: View {
           }
         }
       }
+      .sheet(item: $syncPlan) { plan in
+        MCPSyncSheet(plan: plan) {
+          savedServer = (plan.source, plan.name)
+          model.refresh(localOnly: true)
+        }
+      }
       .confirmationDialog("Remove this server?", isPresented: $removing) {
         Button("Remove " + name, role: .destructive) { save(nil) }
       } message: {
@@ -177,7 +184,13 @@ struct MCPView: View {
                   Divider()
                   connection
                 }.flowPanel()
-                if !item.manual { Button("Edit address…") { editing = true } }
+                if !item.manual {
+                  ActionRow {
+                    Button("Sync to…") { planSync(item) }
+                      .buttonStyle(HarnexitButtonStyle(primary: true)).disabled(model.busy)
+                    Button("Edit address…") { editing = true }
+                  }
+                }
               } else {
                 Label("Local or custom server", systemImage: "terminal").scaledFont(.headline)
                 Text(
@@ -410,6 +423,15 @@ struct MCPView: View {
       model.refresh()
     }
   }
+  func planSync(_ item: ServerFile) {
+    guard let home = model.home, let key = selectedName else { return }
+    model.run(
+      {
+        try MCPSync(home: home, file: item, name: key)
+      }, label: "Review MCP destinations", done: { plan in syncPlan = plan }
+    )
+  }
+
   func test() {
     let address = self.address
     testing = true
