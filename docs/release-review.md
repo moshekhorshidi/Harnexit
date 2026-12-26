@@ -1,4 +1,4 @@
-# Harnexit 0.3 desktop review
+# Harnexit desktop release checks
 
 The working tree builds a local Apple silicon candidate. Public binary distribution still requires the checks in [Distribution](distribution.md). Check the version with the packaged CLI.
 
@@ -7,6 +7,8 @@ The working tree builds a local Apple silicon candidate. Public binary distribut
 | Area | Primary workflow | Check before shipping |
 | --- | --- | --- |
 | Home and sidebar | Choose a home folder or project. Navigate by section and count. | Switch between two folders containing identically named files. Confirm selections, messages and filters belong to the current folder. |
+| Health | Open a disposable project with a broken Markdown link. | Compare the counts in Home, Health and `harnexit health .`. Confirm `health --check` exits with 2. |
+| AI Repair Workspace | Stage a copy, paste a correction and inspect the diff. | Verify no original changes before approval. Apply, rescan, undo and end the session. Confirm the backup remains and staged copies are gone. |
 | Harnesses | Find an installed skill and review its origin before import. | Check duplicate names, linked skills and partial discovery. |
 | Skill library | Search, edit a revision, then review sync separately. | Edit a skill externally during a review. Verify that the app refuses a stale write. Restore a previous revision. |
 | Projects | Choose a name and skills in a dedicated editor. Review sync for one destination. | Filter the list and verify hidden selections survive. Cause a conflict midway through a batch. Check the completed count and refreshed inventory. |

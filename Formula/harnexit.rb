@@ -43,6 +43,7 @@ class Harnexit < Formula
     assert_match "harnexit app", shell_output("#{bin}/harnexit --help")
     assert_match "review", shell_output("#{bin}/harnexit discover #{pkgshare}/example")
     assert_match "AGENTS.md", shell_output("#{bin}/harnexit context #{pkgshare}/example")
+    assert_match "Files inspected:", shell_output("#{bin}/harnexit health #{pkgshare}/example")
     system "/usr/bin/codesign", "--verify", "--deep", "--strict", prefix/"Harnexit.app"
   end
 end
