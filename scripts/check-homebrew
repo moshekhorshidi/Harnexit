@@ -9,13 +9,29 @@ if brew list --formula | grep -qx harnexit || brew list --cask | grep -qx harnex
     echo "Use a clean runner without Harnexit installed." >&2
     exit 1
 fi
-brew tap-new "$tap"
+cli="$(brew --prefix)/bin/harnexit"
+if [[ -e "$cli" || -L "$cli" ]]; then
+    echo "An existing executable owns $cli. Use a clean runner." >&2
+    exit 1
+fi
+brew tap-new --no-git "$tap"
 trap 'brew uninstall --formula "$formula" 2>/dev/null || true; brew untap "$tap"' EXIT
-cp Formula/harnexit.rb "$(brew --repo "$tap")/Formula/"
-brew install --formula "$formula"
+candidate="$(brew --repo "$tap")/Formula/harnexit.rb"
+if [[ -n "${1:-}" ]]; then
+    # Use only a reviewed release tag from this repository.
+    [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+    git show "refs/tags/$1:Formula/harnexit.rb" > "$candidate"
+    brew install --formula "$formula"
+    test "$("$cli" --version)" = "harnexit ${1#v}"
+    cp Formula/harnexit.rb "$candidate"
+    brew upgrade --formula "$formula"
+else
+    cp Formula/harnexit.rb "$candidate"
+    brew install --formula "$formula"
+fi
 brew test "$formula"
-test "$(harnexit --version)" = "harnexit $(sed -n 's/^  version "\(.*\)"/\1/p' Formula/harnexit.rb)"
+test "$("$cli" --version)" = "harnexit $(sed -n 's/^  version "\(.*\)"/\1/p' Formula/harnexit.rb)"
 brew uninstall "$formula"
-if command -v harnexit; then exit 1; fi
+[[ ! -e "$cli" && ! -L "$cli" ]]
 brew install --formula "$formula"
 brew test "$formula"
