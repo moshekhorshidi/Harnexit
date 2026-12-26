@@ -1,10 +1,18 @@
 # Get started with Harnexit
 
-[Install with Homebrew](../README.md#install-on-macos) and launch with `harnexit app`. The app runs locally. You can use it without connecting a repository or testing a server.
+[Install with Homebrew](../README.md#install-on-macos) and open **Harnexit** in Finder → Applications. The app runs locally. You can use it without connecting a repository or testing a server.
+
+## Find Harnexit
+
+Use `brew harnexit install` after tapping the repository. This command installs the source formula and adds a Finder shortcut that follows upgrades. Plain `brew install` installs only the formula. Run `brew update` and then `brew harnexit install` if the shortcut is missing. If your organization restricts /Applications, use Finder → Go → Go to Folder and enter `~/Applications`.
+
+On Homebrew versions with tap trust, check that the source is `https://github.com/moshekhorshidi/Harnexit.git`. If Homebrew refuses the command and you trust that source, run `brew trust --command moshekhorshidi/harnexit/harnexit` and retry.
+
+For an independent copy, [build from a clone](../README.md#run-from-a-checkout). Choose one installation method to avoid opening an older copy.
 
 ## Verify installation
 
-Run these commands after a source install. The Homebrew revision and the app version are separate. For example, `0.6.0_1` is the updated installer for Harnexit `0.6.0`.
+Run these commands after a source install. The Homebrew revision and the app version are separate. For example, `0.6.0_2` is the updated installer for Harnexit `0.6.0`.
 
 ```sh
 brew list --versions harnexit
@@ -17,7 +25,7 @@ harnexit app
 - **Compiler timeout in MCPView.swift**. Run `brew update` and retry the install. The revised formula simplifies the two server prompts. If it still fails, report the first error, macOS version, processor and Swift version. Remove personal paths and secrets first.
 - **Wrong app opens**. Check `which -a harnexit`. The source formula leaves existing copies in Applications alone. Launch the installed copy with `"$(brew --prefix)/bin/harnexit" app`.
 - **Upgrading**. Back up the workspace and export the library. Quit Harnexit, run `brew update` and then `brew upgrade moshekhorshidi/harnexit/harnexit`. Check the version again. In-app update checks report GitHub releases, so formula-only revisions may appear only in Homebrew.
-- **Removing the app**. Quit and run `brew uninstall moshekhorshidi/harnexit/harnexit`. Project files and local libraries remain in place. To recover, restore your previous app from a trusted backup and verify your workspace on a copy before writing changes.
+- **Removing the app**. Quit and run `brew harnexit uninstall` before `brew untap moshekhorshidi/harnexit`. The uninstall command removes the Homebrew shortcut and leaves independent copies alone. Project files and local libraries remain in place. To recover, restore your previous app from a trusted backup and verify your workspace on a copy before writing changes.
 
 ## Try a safe first change
 

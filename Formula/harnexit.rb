@@ -38,7 +38,7 @@ class Harnexit < Formula
 
   def caveats
     <<~EOS
-      Open Harnexit with 'harnexit app' and choose a project folder.
+      Open Harnexit with 'harnexit app'. To add a Finder shortcut, run 'brew harnexit install'.
       In Terminal, run 'harnexit context .' inside a project.
       Try sample data with 'harnexit discover #{opt_pkgshare}/example'.
     EOS

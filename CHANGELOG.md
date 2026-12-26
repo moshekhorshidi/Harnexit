@@ -2,6 +2,8 @@
 
 ## 0.6.0
 
+- Use `brew harnexit install` to add Harnexit to Finder and `brew harnexit uninstall` to remove it. Building a Git clone now installs an independent copy when Applications has no Harnexit app.
+
 - Homebrew revision 1 simplifies two MCP server prompts that caused Swift 6.3.3 to time out during compilation. Existing workspaces need no migration.
 
 - Workspace Health replaces Doctor in the sidebar as Health. Home and the toolbar share a background scan. Compare skill copies and instruction overrides side by side.
