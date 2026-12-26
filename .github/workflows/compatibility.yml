@@ -1,0 +1,48 @@
+name: Mac compatibility
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            check: universal
+          - runner: macos-26
+            check: source
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Use Swift 6.1 for the minimum toolchain check
+        if: matrix.check == 'universal'
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app
+          swift --version | grep 'Swift version 6.1'
+      - run: swift --version && sw_vers && uname -m
+      - run: ./scripts/check-site
+      - name: Verify both architectures and local release artifacts
+        if: matrix.check == 'universal'
+        run: |
+          ./scripts/package-release --unsigned
+          (cd build && shasum -a 256 -c *.sha256)
+          ditto -x -k build/*-local-adhoc.zip "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/Harnexit.app"
+          codesign --verify --deep --strict "$app"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/Harnexit"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/Helpers/harnexit"
+          python3 scripts/check-cli "$app/Contents/Helpers/harnexit"
+      - name: Test current source and Homebrew installation lifecycle
+        if: matrix.check == 'source'
+        run: |
+          ./scripts/test-macos
+          ./scripts/build-macos
+          ./scripts/check-homebrew
