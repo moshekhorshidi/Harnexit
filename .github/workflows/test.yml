@@ -21,4 +21,5 @@ jobs:
       - run: xcrun swift-format lint --strict --recursive macos/Sources macos/Tests
       - run: ./scripts/test-macos
       - run: ./scripts/build-macos
+      - run: ./scripts/check-finder-install
       - run: python3 scripts/check-cli "build/Harnexit.app/Contents/Helpers/harnexit"

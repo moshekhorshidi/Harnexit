@@ -1,0 +1,65 @@
+#!/usr/bin/python3
+"""Publish a verified app without replacing a user's existing installation."""
+import ctypes
+import errno
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+def verify(bundle):
+    subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict",
+                    "-R", '=identifier "io.github.moshekhorshidi.harnesshub"', bundle], check=True)
+
+
+def copy_exclusive(source, target):
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".harnexit-") as tmp:
+        staged = Path(tmp) / target.name
+        subprocess.run(["/usr/bin/ditto", source, staged], check=True)
+        verify(staged)
+        # RENAME_EXCL refuses a destination created while the copy was staged.
+        libc = ctypes.CDLL(None, use_errno=True)
+        if libc.renamex_np(os.fsencode(staged), os.fsencode(target), 4):
+            code = ctypes.get_errno()
+            raise OSError(code, os.strerror(code), str(target))
+
+
+def publish(mode, source, directories):
+    targets = [folder / "Harnexit.app" for folder in directories]
+    if mode == "unlink":
+        for target in targets:
+            if target.is_symlink() and os.readlink(target) == str(source):
+                target.unlink()
+                print(f"Removed Finder shortcut {target}")
+        return
+    verify(source)
+    for target in targets:
+        if os.path.lexists(target):
+            if mode == "link" and target.is_symlink() and os.readlink(target) == str(source):
+                print(f"Already linked in Finder at {target}")
+            else:
+                print(f"Kept existing {target}. To use this build, open {source}.", file=sys.stderr)
+            return
+    for target in targets:
+        try:
+            target.parent.mkdir(exist_ok=True)
+            if mode == "link":
+                target.symlink_to(source)
+            else:
+                copy_exclusive(source, target)
+        except OSError as error:
+            if error.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+                continue
+            raise
+        print(f"Installed in Finder at {target}")
+        return
+    sys.exit(f"Applications folders are not writable. Open {source} directly.")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] not in ("copy", "link", "unlink"):
+        sys.exit("Usage: finder-install copy|link|unlink /path/to/Harnexit.app")
+    publish(sys.argv[1], Path(sys.argv[2]).absolute(),
+            [Path("/Applications"), Path.home() / "Applications"])
