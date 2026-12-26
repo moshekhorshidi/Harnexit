@@ -37,8 +37,8 @@ jobs:
           ditto -x -k build/*-local-adhoc.zip "$RUNNER_TEMP/unpacked"
           app="$RUNNER_TEMP/unpacked/Harnexit.app"
           codesign --verify --deep --strict "$app"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/Harnexit"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/Helpers/harnexit"
+          ./scripts/check-universal "$app/Contents/MacOS/Harnexit"
+          ./scripts/check-universal "$app/Contents/Helpers/harnexit"
           python3 scripts/check-cli "$app/Contents/Helpers/harnexit"
       - name: Test current source and Homebrew installation lifecycle
         if: matrix.check == 'source'
