@@ -26,6 +26,14 @@ enum SidebarEntry: Hashable, Identifiable {
 }
 
 extension SectionID {
+  var sidebarTitle: String {
+    switch self {
+    case .doctor: return "Health"
+    case .repo: return "Git Sync"
+    default: return title
+    }
+  }
+
   /// A stable name for Settings, independent of the title shown.
   var key: String {
     switch self {
@@ -57,7 +65,8 @@ struct SidebarLayout: Equatable {
   static let hiddenKey = "sidebar.hidden"
   static let collapsedKey = "sidebar.collapsed"
   static let standard: [SidebarEntry] =
-    [.tab(.home), .group(.workspace)] + SectionID.workspace.map(SidebarEntry.tab)
+    [.tab(.home), .tab(.doctor), .group(.workspace)]
+    + SectionID.workspace.filter { $0 != .doctor }.map(SidebarEntry.tab)
     + [.group(.context)] + ContextKind.allCases.map { .tab(.context($0)) }
     + [.group(.about)] + SectionID.about.map(SidebarEntry.tab)
 
@@ -146,6 +155,7 @@ struct WorkspaceSidebar: View {
 
   func badge(_ item: SectionID) -> Int {
     switch item {
+    case .doctor: return model.healthReport?.findings.count ?? 0
     case .trash: return model.library?.trash?.count ?? 0
     case .repo: return (model.repo?.incoming.count ?? 0) + (model.repo?.shareable.count ?? 0)
     case .context(let kind): return model.context?.items.filter { $0.kind == kind }.count ?? 0
@@ -160,7 +170,7 @@ struct WorkspaceSidebar: View {
         link.open()
       } label: {
         HStack {
-          Label(item.title, systemImage: item.icon).scaledFont(.body).lineLimit(1)
+          Label(item.sidebarTitle, systemImage: item.icon).scaledFont(.body).lineLimit(1)
           Spacer(minLength: 4)
           Image(systemName: "arrow.up.right").scaledFont(.caption)
             .foregroundStyle(.secondary)
@@ -168,7 +178,7 @@ struct WorkspaceSidebar: View {
       }
       .buttonStyle(.plain).help(link.help)
     } else {
-      Label(item.title, systemImage: item.icon)
+      Label(item.sidebarTitle, systemImage: item.icon)
         .scaledFont(.body).lineLimit(1)
         .tag(item).badge(badge(item))
     }
@@ -212,7 +222,7 @@ struct SidebarSettings: View {
           .foregroundStyle(Palette.detail)
       case .tab(let tab):
         Toggle(
-          "Show " + tab.title,
+          "Show " + tab.sidebarTitle,
           isOn: Binding {
             !layout.hidden.contains(tab.key)
           } set: { show in
@@ -222,7 +232,7 @@ struct SidebarSettings: View {
           }
         ).toggleStyle(.checkbox).labelsHidden().disabled(tab == .home)
           .help(tab == .home ? "Home is always shown." : "Show this tab in the sidebar.")
-        Label(tab.title, systemImage: tab.icon).scaledFont(.body)
+        Label(tab.sidebarTitle, systemImage: tab.icon).scaledFont(.body)
           .foregroundStyle(layout.hidden.contains(tab.key) ? Palette.detail : Palette.ink)
       }
       Spacer()
@@ -235,7 +245,7 @@ struct SidebarSettings: View {
     let name: String
     switch entry {
     case .group(let group): name = group.title + " group"
-    case .tab(let tab): name = tab.title
+    case .tab(let tab): name = tab.sidebarTitle
     }
     return Button {
       var next = layout

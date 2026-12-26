@@ -2,10 +2,10 @@
 
 Harnexit helps developers understand what their coding agents read and choose which changes to share. Local inspection, explicit approval for writes and recoverable changes guide the work.
 
-## Available in 0.4
+## Available in 0.6
 
 - Explore an isolated demo and navigate with the command palette.
-- Review Workspace Doctor findings locally and export anonymous counts.
+- Review Workspace Health findings and prepare selected copies for AI-assisted repairs.
 - Verify exported revisions before restoring a library.
 - Open workspace folders by dropping them into the window. Review an installed skill before importing it.
 
@@ -13,7 +13,7 @@ Harnexit helps developers understand what their coding agents read and choose wh
 
 - Validate installation and upgrades on additional Macs, including Intel hardware. Document the configurations that pass.
 - Review keyboard and VoiceOver workflows with contributors. Prioritize any path that blocks editing or recovery.
-- Improve Doctor's explanation of harness-specific configuration and link formats using small, reproducible examples.
+- Improve Workspace Health guidance on harness-specific configuration and link formats using small, reproducible examples.
 - Measure long sessions and larger workspaces. Publish coverage limits alongside timing results.
 
 ## Toward 1.0

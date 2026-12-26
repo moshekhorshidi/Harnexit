@@ -5,8 +5,8 @@ import UniformTypeIdentifiers
 
 struct DoctorView: View {
   @EnvironmentObject var model: Model
-  @ViewState private var report: WorkspaceDoctor?
-  @ViewState private var failure = false
+  @ViewState private var repairs = false
+  @ViewState private var comparison: HealthComparison?
   @ViewState private var category: WorkspaceDoctor.Category?
   @ViewState private var backup = ""
   @ViewState private var checking = false
@@ -16,40 +16,53 @@ struct DoctorView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
         HStack {
-          Label("Workspace Doctor", systemImage: "stethoscope").scaledFont(.title, weight: .bold)
+          Label("Workspace Health", systemImage: SectionID.doctor.icon).scaledFont(
+            .title, weight: .bold)
           Spacer()
-          Button("Scan again") { model.refresh(localOnly: true) }.disabled(model.busy)
+          Button("Scan again") { model.refresh(localOnly: true) }.disabled(
+            model.busy || model.doctorTask != nil)
         }
         Text(
           "Local checks only. Review findings before editing. No files are changed or sent to a service."
         ).foregroundStyle(Palette.detail)
-        if let report {
+        Button(
+          model.repairSession == nil ? "Export report or prepare AI repairs…" : "Resume AI repairs…"
+        ) { repairs = true }
+        .disabled(model.busy || (model.healthReport == nil && model.repairSession == nil))
+        .sheet(isPresented: $repairs) { RepairsView().environmentObject(model) }
+        if let report = model.healthReport {
           overview(report)
+          findings(report)
           if !report.managed.isEmpty { managed(report.managed) }
           backupPanel
-          findings(report)
-        } else if failure {
+        } else if let failure = model.healthProblem {
           Label(
-            "Scan stopped. Check folder access or scan again.",
+            failure,
             systemImage: "exclamationmark.triangle")
         } else {
           ProgressView("Checking workspace…")
         }
-      }.padding(24).frame(maxWidth: 980, alignment: .leading).frame(maxWidth: .infinity)
-    }.task(id: model.contextVersion) { await scan() }
+      }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+    }.onChange(of: model.contextVersion) { _, _ in
+      category = nil
+      limit = 50
+      comparison = nil
+    }.sheet(item: $comparison) { HealthComparisonView(pair: $0) }
   }
 
   func overview(_ report: WorkspaceDoctor) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      Label(
-        report.findings.isEmpty
-          ? "No findings in checked files"
-          : plural(report.findings.count, "finding") + " to review",
-        systemImage: report.findings.isEmpty
-          ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-      )
-      .scaledFont(.headline).foregroundStyle(
-        report.findings.isEmpty ? Palette.added : Palette.warningInk)
+      Label(model.healthStatus, systemImage: model.healthIcon).scaledFont(.headline)
+        .foregroundStyle(model.healthColor)
+      if !report.findings.isEmpty {
+        HStack(spacing: 16) {
+          ForEach(WorkspaceDoctor.Priority.allCases, id: \.self) { priority in
+            let count = report.findings.filter { $0.category.priority == priority }.count
+            Label(priority.label + " · \(count)", systemImage: priority.icon).foregroundStyle(
+              count > 0 ? priority.color : Palette.detail)
+          }
+        }
+      }
       Text(
         "\(report.skills) skill locations  ·  \(report.inspected) text files checked  ·  \(report.servers) MCP entries"
       )
@@ -119,7 +132,9 @@ struct DoctorView: View {
     }.flowPanel()
   }
   func findings(_ report: WorkspaceDoctor) -> some View {
-    let rows = report.findings.filter { category == nil || $0.category == category }
+    let rows = report.findings.filter {
+      !model.dismissedFindings.contains($0) && (category == nil || $0.category == category)
+    }
     return LazyVStack(alignment: .leading, spacing: 12) {
       if !report.findings.isEmpty {
         Picker("Show", selection: $category) {
@@ -130,46 +145,116 @@ struct DoctorView: View {
           }
         }.frame(maxWidth: 380).onChange(of: category) { _, _ in limit = 50 }
       }
+      if !model.dismissedFindings.isEmpty {
+        Button("Restore dismissed findings (\(model.dismissedFindings.count))") {
+          model.dismissedFindings.removeAll()
+        }
+      }
       ForEach(rows.prefix(limit), id: \.self) { item in
         VStack(alignment: .leading, spacing: 7) {
           HStack {
-            Text(item.category.rawValue).scaledFont(.headline)
+            Label(item.category.rawValue, systemImage: item.category.priority.icon).scaledFont(
+              .headline)
+            Text(item.category.priority.label).foregroundStyle(item.category.priority.color)
             Spacer()
-            if item.category != .skipped && ContextShare.editable(item.path) {
-              Button("Review file…") { model.editFile(item.path) }.disabled(model.busy)
-            }
+            Button("Dismiss") { model.dismissedFindings.insert(item) }.help(
+              "Hide until the next scan. The report count stays unchanged.")
           }
           Text(item.path).font(.system(.body, design: .monospaced))
           if !item.detail.isEmpty { Text(item.detail).bold() }
+          Text(item.category.impact)
           Text(item.category.advice).foregroundStyle(Palette.detail)
+          ActionRow {
+            if item.category != .skipped && !(item.category == .missing && item.detail.isEmpty)
+              && ContextShare.editable(item.path)
+            {
+              Button("Open file…") { model.editFile(item.path) }.disabled(model.busy)
+            }
+            if item.category == .duplicate || item.category == .override {
+              Button("Compare versions…") {
+                if let home = model.home {
+                  comparison = HealthComparison(home: home, item: item, findings: report.findings)
+                }
+              }
+            }
+          }
         }.flowPanel()
       }
       if rows.count > limit { Button("Show more") { limit += 50 } }
     }
   }
-  func scan() async {
-    guard let home = model.home, let context = model.context else {
-      failure = true
-      return
-    }
-    let rows = model.installations
-    report = nil
-    failure = false
-    category = nil
-    limit = 50
-    let task = Task.detached(priority: .userInitiated) {
-      try WorkspaceDoctor.scan(home: home, installations: rows, context: context)
-    }
-    model.doctorTask = task
-    defer { if model.doctorTask == task { model.doctorTask = nil } }
-    do {
-      let result = try await withTaskCancellationHandler {
-        try await task.value
-      } onCancel: {
-        task.cancel()
+}
+
+struct HealthComparison: Identifiable {
+  let home: URL
+  let id: String
+  let alternatives: [String]
+
+  init(home: URL, item: WorkspaceDoctor.Finding, findings: [WorkspaceDoctor.Finding]) {
+    self.home = home
+    id = item.path
+    if item.category == .override {
+      alternatives = [String(item.path.dropLast("AGENTS.md".count)) + "AGENTS.override.md"]
+    } else {
+      func name(_ path: String) -> String? {
+        path.split(separator: "/").dropLast().last?.lowercased()
       }
-      try Task.checkCancellation()
-      report = result
-    } catch { if !Task.isCancelled { failure = true } }
+      alternatives = findings.filter {
+        $0.category == .duplicate && $0.path != item.path && name($0.path) == name(item.path)
+      }.map(\.path)
+    }
+  }
+}
+
+struct HealthComparisonView: View {
+  let pair: HealthComparison
+  @Environment(\.dismiss) private var dismiss
+  @ViewState private var choice = 0
+  @ViewState private var contents: [String] = []
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      HStack {
+        Text("Compare versions").scaledFont(.title2, weight: .bold)
+        Spacer()
+        Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+      }
+      if pair.alternatives.indices.contains(choice) {
+        if pair.alternatives.count > 1 {
+          Picker("Compare with", selection: $choice) {
+            ForEach(pair.alternatives.indices, id: \.self) { i in Text(pair.alternatives[i]).tag(i)
+            }
+          }
+        }
+        let paths = [pair.id, pair.alternatives[choice]]
+        HStack(alignment: .top, spacing: 12) {
+          ForEach(paths.indices, id: \.self) { i in
+            VStack(alignment: .leading) {
+              Text(paths[i]).bold().textSelection(.enabled)
+              if contents.indices.contains(i) {
+                ScrollView {
+                  Text(verbatim: contents[i]).codePreview().textSelection(.enabled).frame(
+                    maxWidth: .infinity, alignment: .leading)
+                }
+              } else {
+                ProgressView()
+              }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+          }
+        }.task(id: paths) {
+          contents = []
+          let root = pair.home
+          let result = await Task.detached {
+            paths.map { path in
+              (try? ContextShare.read(home: root, path: path))
+                ?? "Unable to read this file. Check access and scan again."
+            }
+          }.value
+          if !Task.isCancelled { contents = result }
+        }
+      } else {
+        Text("No other copy is available. Scan again.")
+      }
+    }.padding(20).frame(width: 760, height: 480).workspaceSurface()
   }
 }

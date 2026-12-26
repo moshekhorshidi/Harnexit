@@ -25,7 +25,7 @@ struct HomeEntry: Identifiable {
       section: .home, title: "Open a workspace…", icon: "folder",
       summary: "Choose a project folder or drop it here. Git Sync is optional."),
     HomeEntry(
-      section: .doctor, title: "Run Workspace Doctor…", icon: SectionID.doctor.icon,
+      section: .doctor, title: "Check workspace health…", icon: SectionID.doctor.icon,
       summary: "Choose a folder to check for duplicate skills and configuration errors."),
     HomeEntry(
       section: .search, title: "Find and edit a file…", icon: SectionID.search.icon,
@@ -44,9 +44,6 @@ struct HomeEntry: Identifiable {
       summary: "Manage and reuse skills"),
   ]
   static let workspaceTools = [
-    HomeEntry(
-      section: .doctor, title: "Workspace Doctor", icon: "stethoscope",
-      summary: "Check files and verify a backup"),
     HomeEntry(
       section: .projects, title: "Projects", icon: SectionID.projects.icon,
       summary: "Group skills and sync them together"),
@@ -119,11 +116,14 @@ struct HomeView: View {
       VStack(alignment: .leading, spacing: 0) {
         header
         workspaceFolder.padding(.top, 20)
+        HealthSummary {
+          if model.allowDiscard() { section = .doctor }
+        }.padding(.top, 16)
         group("Agent setup", HomeEntry.agentSetup).padding(.top, 22)
         group("Workspace tools", HomeEntry.workspaceTools).padding(.top, 20)
       }
       .padding(.horizontal, 28).padding(.vertical, 22)
-      .frame(maxWidth: 980, alignment: .leading)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 

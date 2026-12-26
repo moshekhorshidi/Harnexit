@@ -24,6 +24,7 @@ private func scan(_ root: URL) throws -> WorkspaceDoctor {
   try Data("Override".utf8).write(to: root.appendingPathComponent("AGENTS.override.md"))
   try Data("{".utf8).write(to: root.appendingPathComponent(".mcp.json"))
   let report = try scan(root)
+  #expect(report.priority == .critical)
   let kinds = Set(report.findings.map(\.category))
   #expect(kinds.isSuperset(of: [.credentials, .missing, .override, .invalid, .duplicate]))
   #expect(!report.summary.contains(root.path))
@@ -114,4 +115,31 @@ private func scan(_ root: URL) throws -> WorkspaceDoctor {
   }
   #expect(!model.busy && model.cancellable == nil && !model.cancelRequested)
   #expect(model.error == nil && model.message == "Test transfer cancelled.")
+}
+
+@Test @MainActor func healthSummaryAndComparison() async throws {
+  let root = try Model.createDemo()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let model = Model()
+  model.home = root
+  model.installations = try discover(home: root)
+  model.context = try discoverContext(home: root, installations: model.installations)
+  await model.scanHealth()
+  let report = try #require(model.healthReport)
+  #expect(report.needsAttention)
+  let duplicate = try #require(report.findings.first { $0.category == .duplicate })
+  let pair = HealthComparison(home: root, item: duplicate, findings: report.findings)
+  #expect(pair.alternatives.count == 1)
+  #expect(pair.alternatives.first != pair.id)
+  model.dismissedFindings.insert(duplicate)
+  model.contextVersion += 1
+  #expect(model.dismissedFindings.isEmpty)
+  #expect(model.healthReport == nil)
+  #expect(model.doctorTask == nil)
+}
+
+@Test func healthSearchAliases() {
+  for key in ["doctor", "Health", "audit", "diagnostics"] {
+    #expect(PaletteCommand.filtered(key, canRefresh: false, busy: false).contains(.page(.doctor)))
+  }
 }

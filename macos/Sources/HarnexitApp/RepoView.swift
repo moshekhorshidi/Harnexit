@@ -120,7 +120,8 @@ struct RepoView: View {
             }
           }
         }
-      }.padding(.horizontal, 28).padding(.vertical, 22).frame(maxWidth: 980, alignment: .leading)
+      }.padding(.horizontal, 28).padding(.vertical, 22).frame(
+        maxWidth: .infinity, alignment: .leading)
     }
   }
 

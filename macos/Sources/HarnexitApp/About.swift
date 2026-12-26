@@ -29,29 +29,11 @@ enum AboutLink: String, CaseIterable {
     case .contribute: return UpdateCheck.contributing
     }
   }
-  static func documentationURL(status: Int?, bundled: URL?) -> URL {
-    if status == 200 { return UpdateCheck.documentation }
-    return bundled ?? UpdateCheck.documentation
-  }
+  static let offlineGuide = Bundle.main.url(
+    forResource: "index", withExtension: "html", subdirectory: "Documentation")
 
   @MainActor func open() {
-    guard self == .documentation else {
-      NSWorkspace.shared.open(url)
-      return
-    }
-    Task {
-      let bundled = Bundle.main.url(
-        forResource: "index", withExtension: "html", subdirectory: "Documentation")
-      var request = URLRequest(url: url, timeoutInterval: 3)
-      request.httpMethod = "HEAD"
-      let configuration = URLSessionConfiguration.ephemeral
-      configuration.timeoutIntervalForResource = 3
-      let session = URLSession(configuration: configuration)
-      defer { session.invalidateAndCancel() }
-      let response = try? await session.data(for: request).1 as? HTTPURLResponse
-      let status = response?.url == url ? response?.statusCode : nil
-      NSWorkspace.shared.open(Self.documentationURL(status: status, bundled: bundled))
-    }
+    NSWorkspace.shared.open(url)
   }
 
   var help: String {
@@ -139,7 +121,7 @@ struct TeamView: View {
         facts.padding(.top, 10)
       }
       .padding(.horizontal, 28).padding(.vertical, 22)
-      .frame(maxWidth: 980, alignment: .leading)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 

@@ -30,6 +30,6 @@ Before tagging, verify that the source checkout includes the new Swift files, ic
 
 - Review the history for private data, including author addresses, before changing repository visibility. Changing future commit metadata does not change existing commits.
 - Require passing Verify jobs for the release commit. Verify public access to the README, download and release notes while signed out.
-- Use docs/images/social-preview.png for the repository preview. Suggested description is “Local macOS app and CLI for managing coding agent skills, instructions and MCP settings.” Suggested topics include macos, swiftui, developer-tools, coding-agents and mcp.
+- Use site/social-preview.png for the repository preview. Suggested description is “Local macOS app and CLI for managing coding agent skills, instructions and MCP settings.” Suggested topics include macos, swiftui, developer-tools, coding-agents and mcp.
 - Record the current Harnexit build with fixture data. Verify captions, title, links and the final frame before publishing.
 - Follow the notarization and clean-Mac checks in [Distribution](distribution.md) before publishing a download or Homebrew cask.

@@ -1,6 +1,6 @@
 # Distribution
 
-Harnexit 0.5 is distributed through a Homebrew source formula. The old v0.2.0 archive used an ad-hoc signature. The cask was withdrawn from this branch. Preserve Gatekeeper when evaluating releases.
+Harnexit 0.6 is distributed through a Homebrew source formula. The old v0.2.0 archive used an ad-hoc signature. The cask was withdrawn from this branch. Preserve Gatekeeper when evaluating releases.
 
 ## Local and source builds
 
