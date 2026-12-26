@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-15-intel
             check: universal
           - runner: macos-26
             check: source
@@ -28,7 +28,7 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_16.4.app
           swift --version | grep 'Swift version 6.1'
       - run: swift --version && sw_vers && uname -m
-      - run: ./scripts/check-site
+      - run: python3 scripts/check-site
       - name: Verify both architectures and local release artifacts
         if: matrix.check == 'universal'
         run: |
@@ -46,3 +46,12 @@ jobs:
           ./scripts/test-macos
           ./scripts/build-macos
           ./scripts/check-homebrew
+  swift-regression:
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: ./scripts/check-swift-compatibility 6.3.3

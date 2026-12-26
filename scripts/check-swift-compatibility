@@ -1,0 +1,19 @@
+#!/bin/bash
+# Run on a Mac with the requested Apple Swift toolchain installed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+wanted=${1:-6.3.3}
+for dev in "$(xcode-select -p)" /Applications/Xcode*.app/Contents/Developer /Library/Developer/CommandLineTools; do
+    [[ -d "$dev" ]] || continue
+    export DEVELOPER_DIR="$dev"
+    version=$(xcrun swift --version | awk '/Apple Swift version/{print $4}')
+    if [[ "$version" == "$wanted" ]]; then
+        xcrun swift --version
+        export HARNEXIT_SKIP_INSTALL=1
+        ./scripts/build-macos
+        python3 scripts/check-cli build/Harnexit.app/Contents/Helpers/harnexit
+        exec ./scripts/test-macos
+    fi
+done
+echo "Apple Swift $wanted unavailable. Run this check on a Mac with that toolchain." >&2
+exit 1

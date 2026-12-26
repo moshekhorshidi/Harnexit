@@ -1,6 +1,6 @@
 # Distribution
 
-Harnexit 0.6 is distributed through a Homebrew source formula. The old v0.2.0 archive used an ad-hoc signature. The cask was withdrawn from this branch. Preserve Gatekeeper when evaluating releases.
+Harnexit 0.6 is distributed through a Homebrew source formula. Keep Gatekeeper enabled. Publish a cask only after validating the exact signed release on clean Macs.
 
 ## Local and source builds
 
@@ -19,6 +19,15 @@ This repository doubles as the tap. The source formula builds on the user's Mac,
 
 ## Binary distribution
 
-Set `DEVELOPER_ID_APPLICATION` and `NOTARY_PROFILE` to your Apple signing identity and notarytool Keychain profile, then run `./scripts/package-release`. The script signs with the hardened runtime, submits to Apple, staples, checks Gatekeeper, and produces an architecture-specific ZIP with its checksum. The optional `--unsigned` mode is for local packaging checks.
+Set `DEVELOPER_ID_APPLICATION` and `NOTARY_PROFILE` to your Apple signing identity and notarytool Keychain profile, then run `./scripts/package-release`. The script signs with the hardened runtime, submits to Apple, staples, checks Gatekeeper, and produces a universal ZIP and DMG with individual checksums. Both the app and CLI must contain arm64 and x86_64. Use an Xcode toolchain that ships Intel Swift compatibility libraries, such as Xcode 16.4. The optional `--unsigned` mode produces local ad hoc test files only. Never attach these files to a release.
+
+### Release gates
+
+1. Check out the exact release commit. Require passing Verify, Security, Pages checks and Mac compatibility results. Test the specific compiler regression with `scripts/check-swift-compatibility 6.3.3`. An unavailable compiler is a missing result. Use a Mac with the matching Apple toolchain if the hosted image lacks it.
+2. Run `scripts/test-performance --quick` on a consistent machine. Investigate missed targets. Run `scripts/check-homebrew` on a clean runner to exercise a temporary tap. Separately test upgrading a previous Homebrew installation and verify workspace files and backups.
+3. Set the signing variables above. Run `scripts/package-release` on the signing Mac. Verify both checksums and run `scripts/prepare-cask`. This checks the stapled ZIP contents and writes a candidate under `build/Casks/`. Keep it out of the public tap until the release URL works.
+4. Test the DMG and ZIP on macOS 14 and the latest macOS, including an M1 and a supported Intel Mac. Record results in the release review. Verify both processors on real hardware before advertising support.
+5. After approval, publish the exact signed archives and their checksums on the matching GitHub release. Test the candidate in an isolated tap with `brew install --cask`, launch the app and CLI, then uninstall and reinstall. Confirm the downloaded digest. Submit the reviewed file under `Casks/harnexit.rb` and update the installation guides together. Keep the source formula available via `--formula`. Never install both providers of the same CLI together.
+6. If installation regresses, withdraw the affected cask or revert its pin and digest to the last verified release. Preserve workspace backups. Never reuse a published tag for new bytes.
 
 Test the downloaded archive on a clean Mac of the advertised architecture. Verify launch, discovery, import, sync, rollback and uninstall. Record the macOS version, architecture, Gatekeeper assessment and workflow result for each supported build. Test an upgrade with an existing vault and restore a backup. For a managed deployment, exercise install, upgrade and removal through the intended device-management system on a pilot group. Only then attach the notarized archive, publish its checksum and provide a cask. An App Store distribution would also require a sandboxed folder picker, persistent security-scoped bookmarks, App Store provisioning, and separate end-to-end tests. Draft entitlements live in `macos/AppStore`.

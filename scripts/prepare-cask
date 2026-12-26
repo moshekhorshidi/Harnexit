@@ -1,0 +1,38 @@
+#!/bin/bash
+# Generate a candidate only from a stapled, signed release ZIP.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(sed -n 's/.*static let current = "\(.*\)"/\1/p' macos/Sources/SkillInventory/Version.swift)
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+archive="Harnexit-$version-universal.zip"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+(cd build && shasum -a 256 -c "$archive.sha256")
+ditto -x -k "build/$archive" "$stage"
+app="$stage/Harnexit.app"
+codesign --verify --deep --strict "$app"
+xcrun stapler validate "$app"
+spctl --assess --type execute --verbose "$app"
+lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/Harnexit"
+lipo -verify_arch arm64 x86_64 "$app/Contents/Helpers/harnexit"
+test "$("$app/Contents/Helpers/harnexit" --version)" = "harnexit $version"
+digest=$(shasum -a 256 "build/$archive" | cut -d ' ' -f 1)
+mkdir -p build/Casks
+cat > build/Casks/harnexit.rb <<RUBY
+cask "harnexit" do
+  version "$version"
+  sha256 "$digest"
+
+  url "https://github.com/moshekhorshidi/Harnexit/releases/download/v#{version}/Harnexit-#{version}-universal.zip"
+  name "Harnexit"
+  desc "Manage coding agent skills, instructions and MCP servers"
+  homepage "https://moshekhorshidi.github.io/Harnexit/"
+
+  conflicts_with formula: "harnexit"
+  depends_on macos: ">= :sonoma"
+
+  app "Harnexit.app"
+  binary "#{appdir}/Harnexit.app/Contents/Helpers/harnexit"
+end
+RUBY
+echo "Review build/Casks/harnexit.rb before publishing."

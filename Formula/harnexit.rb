@@ -16,6 +16,11 @@ class Harnexit < Formula
   end
 
   def install
+    swift = Utils.safe_popen_read("swift", "--version")[/Swift version (\d+\.\d+)/, 1]
+    unless swift && Version.new(swift) >= Version.new("6.1")
+      odie "Harnexit needs Swift 6.1 or newer. Update Xcode Command Line Tools and run swift --version."
+    end
+
     # Homebrew fetches dependencies before entering the offline build sandbox.
     (buildpath/"macos/Yams").install resource("Yams")
     inreplace "macos/Package.swift",
