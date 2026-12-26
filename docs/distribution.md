@@ -12,7 +12,7 @@ The source-tag workflow verifies the packaged CLI version against the tag. Repos
 
 This repository doubles as the tap. The source formula builds on the user's Mac, includes a sample workspace and adds the bundled CLI to Homebrew's bin directory. It leaves any existing Applications copy untouched. Homebrew fetches the pinned Yams source before the sandboxed build. SwiftPM's nested sandbox is disabled only inside that build.
 
-1. Push the reviewed app source first. Set the top-level revision in `Formula/harnexit.rb` to that exact commit and the version to the CLI version. If replacing a build at the same version, increment the formula's numeric `revision`. Match the Yams resource to `macos/Package.resolved`.
+1. Push the reviewed app source first. Pin the archive URL in `Formula/harnexit.rb` to that commit, verify the downloaded archive against the reviewed source, and set its SHA-256 checksum and CLI version. If replacing a build at the same version, increment the formula's numeric `revision`. Match the Yams resource to `macos/Package.resolved`.
 2. Merge the formula into the default branch. Confirm that a fresh account can clone the repository before announcing public availability.
 3. On a clean Mac, follow the README tap and install commands, then run `brew test moshekhorshidi/harnexit/harnexit`. Check `harnexit app`, open a disposable copy of the sample and verify Search. Check upgrade and uninstall separately. A previous manual CLI shortcut can take precedence in PATH.
 4. For a prepublication check, use a temporary local tap with the same formula and run its install and test. This verifies the pinned source with your current Git permissions, not anonymous access.
