@@ -109,9 +109,10 @@ struct MCPView: View {
       .confirmationDialog("Remove this server?", isPresented: $removing) {
         Button("Remove " + name, role: .destructive) { save(nil) }
       } message: {
-        Text(
-          "Remove " + name + " from " + (file?.id ?? "") + " for " + (file?.readers ?? "")
-            + "? Other servers stay in place.")
+        let target = file
+        let path = target?.id ?? ""
+        let readers = target?.readers ?? ""
+        Text(verbatim: "Remove \(name) from \(path) for \(readers)? Other servers stay in place.")
       }
   }
   func chooseFirst() {
@@ -318,9 +319,9 @@ struct MCPView: View {
         VStack(alignment: .leading, spacing: 12) {
           Text("3. Review and save").scaledFont(.headline)
           if let config {
-            Text(
-              (adding ? "Add " : "Update ") + key + " in " + (file?.id ?? config.relativePath)
-                + ".")
+            let action = adding ? "Add" : "Update"
+            let path = file?.id ?? config.relativePath
+            Text(verbatim: "\(action) \(key) in \(path).")
             Text(address).foregroundStyle(Palette.detail)
             if duplicate {
               Text(
