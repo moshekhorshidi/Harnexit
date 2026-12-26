@@ -40,6 +40,12 @@ Choose **Try demo workspace**, then **Health**. Compare two copies of a sample s
 2. Press **⇧⌘F** and find a file such as `AGENTS.md` or `SKILL.md`. Choose a destination to see which tools use it.
 3. Open **Skill library** to import a skill. Save a revision and choose **Sync to** to review changes before applying them.
 
+## Sync an MCP server across tools
+
+Open **MCP servers**, select an HTTPS server and choose **Sync to…**. Pick one or more destinations, review the address and file for each, then apply. Harnexit converts the entry to the destination format. You can undo the sync before closing the summary.
+
+Only the name and HTTPS address travel between tools. Configure authentication separately. [See supported destinations and limits](https://moshekhorshidi.github.io/Harnexit/#mcp).
+
 ## Review an AI repair
 
 Open **Health → Export report or prepare AI repairs**. Export the findings or select files to copy into a temporary folder. Harnexit sends nothing to an AI service.
@@ -89,7 +95,7 @@ brew untap moshekhorshidi/harnexit
 | Check workspace health | **Workspace Health** flags duplicate skills, local link problems, Codex overrides and possible credentials. Export counts or verify a library backup. |
 | Find instructions, rules, hooks, subagents and settings | **Context** shows file paths, previews and the tools that read them. |
 | Reuse a setup across projects | **Projects** groups skills for a reviewed sync. |
-| Connect an MCP server | **MCP** previews the configuration and can test an HTTPS endpoint without sending stored credentials. |
+| Connect and sync an MCP server | **MCP servers** tests HTTPS endpoints and previews changes across tools. |
 | Share a change with teammates | **Harnexit Git Sync** shows diffs and can push selected files to a review branch. |
 | Undo a change | **Skill library** restores earlier revisions. **Trash** restores removed library entries. |
 
