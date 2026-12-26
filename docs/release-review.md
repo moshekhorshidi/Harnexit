@@ -26,7 +26,7 @@ Automated tests exercise the model and filesystem. Rendered previews cover layou
 
 Context file validation checks supported syntax. It does not verify every tool's schema. Keep a separate backup of the workspace. Saved file copies live in the local vault and can contain sensitive settings.
 
-Before tagging, verify that the source checkout includes the new Swift files, icon resources, test fixtures and tests. Run both CI jobs from that checkout. A local build includes untracked files that a tag would omit.
+Before tagging, verify that the source checkout includes the new Swift files, icon resources, test fixtures and tests. Run the [distribution checks](distribution.md#release-gates) from that checkout. On a Mac without a Homebrew installation of Harnexit, run `scripts/check-homebrew v0.5.2` to install the reviewed previous formula, upgrade, uninstall and reinstall. Use the previous stable tag for later releases. A local build includes untracked files that a tag would omit.
 
 ## Public launch checklist
 

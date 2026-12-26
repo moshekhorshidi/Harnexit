@@ -10,7 +10,14 @@ Harnexit is a native macOS app and CLI for managing the skills, instructions and
 
 ## Install on macOS
 
-Use macOS 14 or later, [Homebrew](https://brew.sh/) and Xcode Command Line Tools with Swift 6.1 or newer. Homebrew builds the Mac app and Terminal command together. No Docker setup is required.
+Use [Homebrew](https://brew.sh/) to build the Mac app and CLI together. The current installer compiles source on your Mac. A notarized download and a Homebrew Cask are still in testing.
+
+| Requirement | What to check |
+| --- | --- |
+| macOS | Sonoma 14 or later. Run `sw_vers -productVersion`. |
+| Apple silicon | M1 and later use the same arm64 build. |
+| Intel | Runtime validation pending. |
+| Build tools | Xcode Command Line Tools with Apple Swift 6.1 or newer. Check `swift --version`. |
 
 [Getting started](docs/getting-started.md) · [Releases](https://github.com/moshekhorshidi/Harnexit/releases) · [Roadmap](ROADMAP.md) · [Discussions](https://github.com/moshekhorshidi/Harnexit/discussions)
 
@@ -19,6 +26,8 @@ brew tap moshekhorshidi/harnexit https://github.com/moshekhorshidi/Harnexit.git
 brew install moshekhorshidi/harnexit/harnexit
 harnexit app
 ```
+
+If a previous installation stopped in `MCPView.swift`, run `brew update` and repeat the install command. If Harnexit is already installed, quit it and run `brew upgrade moshekhorshidi/harnexit/harnexit`. [Verify or troubleshoot your installation](docs/getting-started.md#verify-installation).
 
 ### A first look without opening your files
 

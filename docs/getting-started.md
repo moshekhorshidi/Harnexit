@@ -2,6 +2,23 @@
 
 [Install with Homebrew](../README.md#install-on-macos) and launch with `harnexit app`. The app runs locally. You can use it without connecting a repository or testing a server.
 
+## Verify installation
+
+Run these commands after a source install. The Homebrew revision and the app version are separate. For example, `0.6.0_1` is the updated installer for Harnexit `0.6.0`.
+
+```sh
+brew list --versions harnexit
+brew test moshekhorshidi/harnexit/harnexit
+harnexit --version
+harnexit app
+```
+
+- **Swift missing**. Run `xcode-select --install` and check `swift --version` after installation.
+- **Compiler timeout in MCPView.swift**. Run `brew update` and retry the install. The revised formula simplifies the two server prompts. If it still fails, report the first error, macOS version, processor and Swift version. Remove personal paths and secrets first.
+- **Wrong app opens**. Check `which -a harnexit`. The source formula leaves existing copies in Applications alone. Launch the installed copy with `"$(brew --prefix)/bin/harnexit" app`.
+- **Upgrading**. Back up the workspace and export the library. Quit Harnexit, run `brew update` and then `brew upgrade moshekhorshidi/harnexit/harnexit`. Check the version again. In-app update checks report GitHub releases, so formula-only revisions may appear only in Homebrew.
+- **Removing the app**. Quit and run `brew uninstall moshekhorshidi/harnexit/harnexit`. Project files and local libraries remain in place. To recover, restore your previous app from a trusted backup and verify your workspace on a copy before writing changes.
+
 ## Try a safe first change
 
 1. Choose **Try demo workspace** on Home. This creates temporary sample files. The example server uses a reserved, nonworking address. The demo is disposable.

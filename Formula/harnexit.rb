@@ -1,10 +1,11 @@
 class Harnexit < Formula
   desc "Explore and manage coding agent files from a native Mac app or Terminal"
   homepage "https://github.com/moshekhorshidi/Harnexit"
-  url "https://github.com/moshekhorshidi/Harnexit/archive/b6472a1ae3b8efe39ec35c417afbaa88c9ef98d0.tar.gz"
-  sha256 "f447718bad58c7c8097c7c9793cf2de3840ab5704b80d8c655147c1015d146ac"
+  url "https://github.com/moshekhorshidi/Harnexit/archive/e44151fd44657811dd8040a5906100d81b518d64.tar.gz"
+  sha256 "0b142fc13875f046f8b2e8b86d255ac4f4b1b46a18da2e13238aa71ea550e611"
   version "0.6.0"
   license "MIT"
+  revision 1
 
   depends_on macos: :sonoma
 
@@ -15,6 +16,11 @@ class Harnexit < Formula
   end
 
   def install
+    swift = Utils.safe_popen_read("swift", "--version")[/Swift version (\d+\.\d+)/, 1]
+    unless swift && Version.new(swift) >= Version.new("6.1")
+      odie "Harnexit needs Swift 6.1 or newer. Update Xcode Command Line Tools and run swift --version."
+    end
+
     # Homebrew fetches dependencies before entering the offline build sandbox.
     (buildpath/"macos/Yams").install resource("Yams")
     inreplace "macos/Package.swift",

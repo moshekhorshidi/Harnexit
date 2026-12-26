@@ -2,6 +2,8 @@
 
 ## 0.6.0
 
+- Homebrew revision 1 simplifies two MCP server prompts that caused Swift 6.3.3 to time out during compilation. Existing workspaces need no migration.
+
 - Workspace Health replaces Doctor in the sidebar as Health. Home and the toolbar share a background scan. Compare skill copies and instruction overrides side by side.
 - AI Repair Workspace exports Markdown and JSON reports, prepares selected text copies and checks proposed edits. Review each diff, back up and apply a file, or undo it during the session.
 - Run `harnexit health .` or `harnexit doctor .` on macOS. Add `--check` for CI exit codes.

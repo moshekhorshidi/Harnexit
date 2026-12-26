@@ -21,7 +21,25 @@ stage=$(mktemp -d "$PWD/build/.distribution.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Harnexit.app"
 ditto "build/Harnexit.app" "$app"
-if [ "$unsigned" = false ]; then
+# Keep the local development bundle native. Combine both executables before signing.
+case $(uname -m) in
+    arm64) other=x86_64 ;;
+    x86_64) other=arm64 ;;
+    *) echo "Unsupported build host" >&2; exit 1 ;;
+esac
+swift build --package-path macos -c release --scratch-path "$stage/cross" --arch "$other"
+bin=$(swift build --package-path macos -c release --scratch-path "$stage/cross" --arch "$other" --show-bin-path)
+combine() {
+    lipo -create "$1" "$bin/$2" -output "$stage/combined"
+    ./scripts/check-universal "$stage/combined"
+    install -m 755 "$stage/combined" "$1"
+}
+combine "$app/Contents/MacOS/Harnexit" HarnexitDesktop
+combine "$app/Contents/Helpers/harnexit" harnexit
+if [ "$unsigned" = true ]; then
+    codesign --force --sign - "$app/Contents/Helpers/harnexit"
+    codesign --force --sign - "$app"
+else
     codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app/Contents/Helpers/harnexit"
     codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app"
     codesign --verify --deep --strict "$app"
@@ -34,7 +52,23 @@ fi
 version=$(/usr/libexec/PlistBuddy -c 'Print HarnexitVersion' "$app/Contents/Info.plist")
 suffix=
 if [ "$unsigned" = true ]; then suffix="-local-adhoc"; fi
-archive="Harnexit-$version-$(uname -m)$suffix.zip"
+codesign --verify --deep --strict "$app"
+python3 scripts/check-cli "$app/Contents/Helpers/harnexit"
+base="Harnexit-$version-universal$suffix"
+mkdir "$stage/disk"
+ditto "$app" "$stage/disk/Harnexit.app"
+ln -s /Applications "$stage/disk/Applications"
+hdiutil create -volname Harnexit -srcfolder "$stage/disk" -format UDZO "$stage/$base.dmg"
+if [ "$unsigned" = false ]; then
+    codesign --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$stage/$base.dmg"
+    xcrun notarytool submit "$stage/$base.dmg" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$stage/$base.dmg"
+    xcrun stapler validate "$stage/$base.dmg"
+fi
+hdiutil verify "$stage/$base.dmg"
+mv "$stage/$base.dmg" build/
+(cd build && shasum -a 256 "$base.dmg" | tee "$base.dmg.sha256")
+archive="$base.zip"
 ditto -c -k --keepParent "$app" "$stage/$archive"
 mv "$stage/$archive" "build/$archive"
 sha=$(cd build && shasum -a 256 "$archive" | tee "$archive.sha256" | cut -d ' ' -f 1)

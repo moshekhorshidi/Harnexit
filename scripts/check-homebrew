@@ -1,0 +1,41 @@
+#!/bin/bash
+# Use a disposable tap on an isolated CI runner. Never replace an existing install.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+tap=local/harnexitcheck
+formula=$tap/harnexit
+# Cleanup removes all revisions installed by this test. Refuse even unlinked kegs.
+installed=$(brew list --formula)
+casks=$(brew list --cask)
+if [[ -e "$(brew --cellar)/harnexit" ]] || grep -Eq '(^|/)harnexit$' <<< "$installed
+$casks"; then
+    echo "Use a clean runner without Harnexit installed." >&2
+    exit 1
+fi
+cli="$(brew --prefix)/bin/harnexit"
+if [[ -e "$cli" || -L "$cli" ]]; then
+    echo "An existing executable owns $cli. Use a clean runner." >&2
+    exit 1
+fi
+brew tap-new --no-git "$tap"
+trap 'brew uninstall --force --formula "$formula" 2>/dev/null || true; brew untap "$tap"' EXIT
+candidate="$(brew --repo "$tap")/Formula/harnexit.rb"
+if [[ -n "${1:-}" ]]; then
+    # Use only a reviewed release tag from this repository.
+    [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+    git show "refs/tags/$1:Formula/harnexit.rb" > "$candidate"
+    brew install --formula "$formula"
+    test "$("$cli" --version)" = "harnexit ${1#v}"
+    cp Formula/harnexit.rb "$candidate"
+    brew upgrade --formula "$formula"
+else
+    cp Formula/harnexit.rb "$candidate"
+    brew install --formula "$formula"
+fi
+brew test "$formula"
+test "$("$cli" --version)" = "harnexit $(sed -n 's/^  version "\(.*\)"/\1/p' Formula/harnexit.rb)"
+brew uninstall --force --formula "$formula"
+[[ ! -e "$cli" && ! -L "$cli" ]]
+brew install --formula "$formula"
+brew test "$formula"

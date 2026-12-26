@@ -213,15 +213,20 @@ harnexit app</pre>
 
 <section id="install" data-g="Get started" data-n="Installation"><h1 tabindex="-1">Installation</h1>
 <p class="lead">Install the Mac app and the <code>harnexit</code> command together with Homebrew.</p>
-<div class="note"><p><strong>Built on your Mac.</strong> Harnexit 0.6 is distributed as a Homebrew source formula pinned to a verified commit. A signed, notarized download is planned for version 1.0.</p></div>
+<div class="note"><p><strong>Built on your Mac.</strong> Harnexit 0.6 is distributed as a Homebrew source formula pinned to a verified commit. The current installer requires Swift. A notarized download and a Homebrew Cask are in preparation.</p></div>
 <h2>Requirements</h2>
-<ul><li>macOS 14 Sonoma or later</li><li><a href="https://brew.sh/">Homebrew</a></li><li>Xcode Command Line Tools with Swift 6.1 or newer. To install them, run <code>xcode-select --install</code>.</li></ul>
+<ul><li>macOS 14 Sonoma or later on Apple silicon (M1 or later). Intel validation is pending.</li><li><a href="https://brew.sh/">Homebrew</a></li><li>Xcode Command Line Tools with Swift 6.1 or newer. To install them, run <code>xcode-select --install</code>.</li></ul>
 <h2>Install with Homebrew</h2>
 <pre data-label="Terminal">brew tap moshekhorshidi/harnexit \
   https://github.com/moshekhorshidi/Harnexit.git
 brew install moshekhorshidi/harnexit/harnexit
 harnexit app</pre>
 <p>Homebrew builds the Mac app and the <code>harnexit</code> command together and puts the command on your PATH. No Docker setup is needed. The app is at <code>$(brew --prefix harnexit)/Harnexit.app</code>, and a copy you already have in Applications is left as it is.</p>
+<h2>Verify installation</h2>
+<pre data-label="Terminal">brew list --versions harnexit
+brew test moshekhorshidi/harnexit/harnexit
+harnexit --version</pre>
+<p>If the compiler stopped in <code>MCPView.swift</code>, run <code>brew update</code> and retry the install. Homebrew revision <code>0.6.0_1</code> includes the revised server prompts. The app still reports <code>0.6.0</code>.</p>
 <h2>Update or uninstall</h2>
 <p>Quit Harnexit before updating, then run:</p>
 <pre data-label="Terminal">brew update

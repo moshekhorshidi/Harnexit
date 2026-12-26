@@ -1,0 +1,12 @@
+#!/bin/sh
+# Apple cctools and LLVM lipo parse -verify_arch differently.
+set -eu
+for binary in "$@"; do
+    arches=$(lipo -archs "$binary")
+    for arch in arm64 x86_64; do
+        case " $arches " in
+            *" $arch "*) ;;
+            *) echo "$binary lacks $arch (found $arches)" >&2; exit 1 ;;
+        esac
+    done
+done
