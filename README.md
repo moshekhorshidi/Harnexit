@@ -23,9 +23,10 @@ Use [Homebrew](https://brew.sh/) to build the Mac app and CLI together. The curr
 
 ```sh
 brew tap moshekhorshidi/harnexit https://github.com/moshekhorshidi/Harnexit.git
-brew install moshekhorshidi/harnexit/harnexit
-harnexit app
+brew harnexit install
 ```
+
+Open **Finder → Applications → Harnexit** or run `harnexit app`. If Homebrew asks for trust, verify the repository and the command before accepting. The installer adds a shortcut to the Homebrew app in `/Applications`, or `~/Applications` on a restricted Mac. It keeps existing copies intact. If you used the plain formula before, run `brew update` and `brew harnexit install` to add the shortcut.
 
 If a previous installation stopped in `MCPView.swift`, run `brew update` and repeat the install command. If Harnexit is already installed, quit it and run `brew upgrade moshekhorshidi/harnexit/harnexit`. [Verify or troubleshoot your installation](docs/getting-started.md#verify-installation).
 
@@ -76,7 +77,7 @@ Quit Harnexit before updating. Run `brew update` followed by `brew upgrade moshe
 To remove the Homebrew app and command, keeping your project files and local libraries, run
 
 ```sh
-brew uninstall moshekhorshidi/harnexit/harnexit
+brew harnexit uninstall
 brew untap moshekhorshidi/harnexit
 ```
 
@@ -101,6 +102,16 @@ Opening a workspace can create a local `.harnexit/` library. Revisions, replaced
 Choose **Open without Git Sync** for unfamiliar folders. Trusted repositories can fetch automatically. Review scripts, hooks and credentials before sharing. Read the [security policy](SECURITY.md) for network activity, scanner limits and private reporting.
 
 ## Run from a checkout
+
+To install an independent copy without Homebrew, use macOS 14 or later and Swift 6.1 or newer.
+
+```sh
+git clone https://github.com/moshekhorshidi/Harnexit.git
+cd Harnexit
+./scripts/build-macos
+```
+
+The first build copies the app to Applications. You can move the checkout afterwards. If a copy already exists, the build leaves it in place and prints the new build path. To replace a manually installed copy, quit the app, move that copy to the Trash and rebuild. To uninstall a clone build, move its Applications copy to the Trash.
 
 For development, build the app from the current checkout and inspect the sample workspace. See [distribution](docs/distribution.md) for packaging and release checks.
 

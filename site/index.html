@@ -192,9 +192,8 @@ figure{margin-top:28px}figure img{display:block;width:100%;height:auto;border:1p
 <div class="go"><a href="#install">Get started</a><a href="#quickstart">Try the demo</a></div></div>
 <pre data-label="Terminal">brew tap moshekhorshidi/harnexit \
   https://github.com/moshekhorshidi/Harnexit.git
-brew install moshekhorshidi/harnexit/harnexit
-harnexit app</pre>
-<p class="hint">Homebrew builds the app and the <code>harnexit</code> command on your Mac. See <a href="#install">Installation</a> for requirements.</p>
+brew harnexit install</pre>
+<p class="hint">Open Harnexit in Finder → Applications or run <code>harnexit app</code>. See <a href="#install">Installation</a> for requirements.</p>
 <figure><img src="workspace.png" width="1280" height="952" alt="Harnexit Home page with a sidebar of workspace and context sections, and entries for Harnesses, Context, Skill library, Projects, MCP servers, Git Sync, and Trash and backups."><figcaption>Home, with the sample workspace open. Captured in version 0.3.0-alpha.1.</figcaption></figure>
 <h2>One file, several readers</h2>
 <p>Coding agents such as Claude Code, Cursor and Codex each load context from their own folders, and several also read each other's. A single skill can reach seven tools, or only one, depending on where it is saved. Harnexit calls these tools <em>harnesses</em>. It scans the folder you open and reports what each one would find there. Pick a location to see who reads it.</p>
@@ -219,28 +218,28 @@ harnexit app</pre>
 <h2>Install with Homebrew</h2>
 <pre data-label="Terminal">brew tap moshekhorshidi/harnexit \
   https://github.com/moshekhorshidi/Harnexit.git
-brew install moshekhorshidi/harnexit/harnexit
-harnexit app</pre>
-<p>Homebrew builds the Mac app and the <code>harnexit</code> command together and puts the command on your PATH. No Docker setup is needed. The app is at <code>$(brew --prefix harnexit)/Harnexit.app</code>, and a copy you already have in Applications is left as it is.</p>
+brew harnexit install</pre>
+<p>Verify the GitHub repository before accepting any Homebrew trust prompt. The installer builds the app and CLI, then adds a shortcut in Finder → Applications. If the folder is restricted, look in <code>~/Applications</code>. A separate copy is left untouched. Open Harnexit from Finder or run <code>harnexit app</code>.</p>
+<p>Already installed with the plain formula? Run <code>brew update</code> and <code>brew harnexit install</code> to add the shortcut. It follows Homebrew upgrades.</p>
 <h2>Verify installation</h2>
 <pre data-label="Terminal">brew list --versions harnexit
 brew test moshekhorshidi/harnexit/harnexit
 harnexit --version</pre>
-<p>If the compiler stopped in <code>MCPView.swift</code>, run <code>brew update</code> and retry the install. Homebrew revision <code>0.6.0_1</code> includes the revised server prompts. The app still reports <code>0.6.0</code>.</p>
+<p>If the compiler stopped in <code>MCPView.swift</code>, run <code>brew update</code> and retry the install. Homebrew revision <code>0.6.0_2</code> includes the revised server prompts. The app still reports <code>0.6.0</code>.</p>
 <h2>Update or uninstall</h2>
 <p>Quit Harnexit before updating, then run:</p>
 <pre data-label="Terminal">brew update
 brew upgrade moshekhorshidi/harnexit/harnexit</pre>
 <p>If an older copy opens afterwards, run <code>which -a harnexit</code> to find an earlier shortcut ahead of Homebrew's in your PATH.</p>
 <p>To remove the app and the command, run the commands below. Your project files and their <code>.harnexit</code> libraries are kept.</p>
-<pre data-label="Terminal">brew uninstall moshekhorshidi/harnexit/harnexit
+<pre data-label="Terminal">brew harnexit uninstall
 brew untap moshekhorshidi/harnexit</pre>
 <h2>Build from source</h2>
 <p>To work on Harnexit, build it from a clone. The first build downloads one pinned dependency, the Yams YAML parser.</p>
 <pre data-label="Terminal">git clone https://github.com/moshekhorshidi/Harnexit.git
 cd Harnexit
-HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos
-open build/Harnexit.app</pre>
+./scripts/build-macos</pre>
+<p>The first build installs a standalone app in Applications or <code>~/Applications</code>. Moving the checkout will not break it. Existing apps are preserved. To replace a manually installed copy, quit it, move that copy to the Trash and build again. For a build only, use <code>HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos</code>.</p>
 <p>The command-line tool is included at <code>Contents/Helpers/harnexit</code> inside the app.</p>
 <h2>Run the CLI in Docker</h2>
 <p>On Linux or macOS, the container runs the inventory commands with no network access and a read-only file system. By default it scans the sample files in the repository.</p>

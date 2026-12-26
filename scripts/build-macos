@@ -42,6 +42,10 @@ if ! mv "$app" "$out/Harnexit.app"; then
     exit 1
 fi
 printf 'Built %s/Harnexit.app\n' "$out"
-if [ -f "$out/.install-local" ] && [ "${HARNEXIT_SKIP_INSTALL:-0}" != 1 ] && [ -z "${CI:-}" ]; then
-    ./scripts/install-local
+if [ "${HARNEXIT_SKIP_INSTALL:-0}" != 1 ] && [ -z "${CI:-}" ]; then
+    if [ -f "$out/.install-local" ]; then
+        ./scripts/install-local
+    elif [ -e .git ]; then
+        ./scripts/finder-install copy "$out/Harnexit.app"
+    fi
 fi

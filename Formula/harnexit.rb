@@ -1,11 +1,11 @@
 class Harnexit < Formula
   desc "Explore and manage coding agent files from a native Mac app or Terminal"
   homepage "https://github.com/moshekhorshidi/Harnexit"
-  url "https://github.com/moshekhorshidi/Harnexit/archive/e44151fd44657811dd8040a5906100d81b518d64.tar.gz"
-  sha256 "0b142fc13875f046f8b2e8b86d255ac4f4b1b46a18da2e13238aa71ea550e611"
+  url "https://github.com/moshekhorshidi/Harnexit/archive/f4c294db5c3a04dff3311787a006fd467fa3b1a0.tar.gz"
+  sha256 "14ec5af4f9fcdf7f1abcbfa9d567dae06fa06a46062dd6adff1b0a0e88c54666"
   version "0.6.0"
   license "MIT"
-  revision 1
+  revision 2
 
   depends_on macos: :sonoma
 
@@ -38,7 +38,7 @@ class Harnexit < Formula
 
   def caveats
     <<~EOS
-      Open Harnexit with 'harnexit app' and choose a project folder.
+      Open Harnexit with 'harnexit app'. To add a Finder shortcut, run 'brew harnexit install'.
       In Terminal, run 'harnexit context .' inside a project.
       Try sample data with 'harnexit discover #{opt_pkgshare}/example'.
     EOS

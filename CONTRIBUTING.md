@@ -7,7 +7,7 @@ Report vulnerabilities privately using [SECURITY.md](SECURITY.md). Follow the [c
 ## Set up a change
 
 1. Fork the repository and create a focused branch from the latest `main`.
-2. Follow the [source build instructions](README.md#try-it-from-source). Use synthetic files from `tests/fixtures/home` in a temporary directory for manual testing.
+2. Follow the [source build instructions](README.md#run-from-a-checkout). Use synthetic files from `tests/fixtures/home` in a temporary directory for manual testing.
 3. Add a regression test that demonstrates the behavior. Keep unrelated formatting and generated files out of the patch.
 
 ## Run the checks
@@ -18,6 +18,7 @@ On macOS, use a Swift 6.1 or newer toolchain and Python 3.11 or newer. Run from 
 xcrun swift-format lint --strict --recursive macos/Sources macos/Tests
 ./scripts/test-macos
 HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos
+./scripts/check-finder-install
 python3 scripts/check-cli build/Harnexit.app/Contents/Helpers/harnexit
 git diff --check
 ```

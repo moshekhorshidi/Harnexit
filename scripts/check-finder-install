@@ -1,0 +1,46 @@
+#!/usr/bin/python3
+"""Use the built bundle and private destinations. Never touch real Applications."""
+from pathlib import Path
+import os
+import runpy
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+publish = runpy.run_path(str(root / "scripts/finder-install"))["publish"]
+app = root / "build/Harnexit.app"
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    folders = [base / "Applications", base / "My Applications"]
+    target = folders[0] / app.name
+    prefix = base / "opt" / "harnexit"
+    prefix.parent.mkdir()
+    prefix.symlink_to(app.parent)
+    source = prefix / app.name
+    publish("link", source, folders)
+    assert target.is_symlink() and target.samefile(app)
+    publish("link", source, folders)
+    prefix.unlink()
+    assert target.is_symlink() and not target.exists()
+    publish("unlink", source, folders)
+    assert not target.is_symlink()
+    target.symlink_to(base / "unrelated")
+    publish("unlink", source, folders)
+    publish("copy", app, folders)
+    assert target.is_symlink() and not folders[1].exists()
+    target.unlink()
+    publish("copy", app, folders)
+    assert target.is_dir() and not target.is_symlink()
+    inode = target.stat().st_ino
+    publish("link", app, folders)
+    publish("unlink", app, folders)
+    publish("copy", app, folders)
+    assert target.stat().st_ino == inode
+    if os.geteuid() != 0:
+        # Simulate a read-only destination using a private non-writable folder.
+        blocked = base / "blocked"
+        blocked.mkdir(mode=0o555)
+        try:
+            publish("link", app, [blocked, folders[1]])
+            assert (folders[1] / app.name).samefile(app)
+        finally:
+            blocked.chmod(0o755)

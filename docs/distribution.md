@@ -4,13 +4,13 @@ Harnexit 0.6 is distributed through a Homebrew source formula. Keep Gatekeeper e
 
 ## Local and source builds
 
-Run `./scripts/test-macos`, `./scripts/test-container`, `./scripts/build-macos`, then `python3 scripts/check-cli "build/Harnexit.app/Contents/Helpers/harnexit"` (Python 3.11+). Set the version in macos/Sources/SkillInventory/Version.swift and record the release in the changelog. The build derives the numeric bundle version and full prerelease label from the CLI. Set `HARNEXIT_BUILD_NUMBER` to an increasing integer for distribution.
+Run `./scripts/test-macos`, `./scripts/test-container`, `HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos`, then `python3 scripts/check-cli "build/Harnexit.app/Contents/Helpers/harnexit"` (Python 3.11+). Set the version in macos/Sources/SkillInventory/Version.swift and record the release in the changelog. The build derives the numeric bundle version and full prerelease label from the CLI. Set `HARNEXIT_BUILD_NUMBER` to an increasing integer for distribution.
 
 The source-tag workflow verifies the packaged CLI version against the tag. Repository maintainers should require both Verify jobs before merging. A local signature supports testing on the build Mac.
 
 ## Homebrew source formula
 
-This repository doubles as the tap. The source formula builds on the user's Mac, includes a sample workspace and adds the bundled CLI to Homebrew's bin directory. It leaves any existing Applications copy untouched. Homebrew fetches the pinned Yams source before the sandboxed build. SwiftPM's nested sandbox is disabled only inside that build.
+This repository doubles as the tap. The source formula builds on the user's Mac, includes a sample workspace and adds the bundled CLI to Homebrew's bin directory. The tap command `brew harnexit install` runs the formula and links its stable opt path into Applications. `brew harnexit uninstall` removes only matching links after uninstalling. The plain formula cannot write outside its sandbox. A Git clone build installs a standalone copy unless CI or `HARNEXIT_SKIP_INSTALL=1` is set. Run `scripts/check-finder-install` to test both layouts in temporary directories. Homebrew fetches the pinned Yams source before the sandboxed build. SwiftPM's nested sandbox is disabled only inside that build.
 
 1. Push the reviewed app source first. Pin the archive URL in `Formula/harnexit.rb` to that commit, verify the downloaded archive against the reviewed source, and set its SHA-256 checksum and CLI version. If replacing a build at the same version, increment the formula's numeric `revision`. Match the Yams resource to `macos/Package.resolved`.
 2. Merge the formula into the default branch. Confirm that a fresh account can clone the repository before announcing public availability.
