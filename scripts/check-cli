@@ -86,3 +86,14 @@ with tempfile.TemporaryDirectory() as tmp:
         assert b"Partial inventory at .cursor/skills" in result.stderr
         assert b"example" in result.stdout and b"Partial inventory" not in result.stdout
     assert subprocess.run([cli, "discover", home / "absent"], capture_output=True).returncode == 1
+
+if sys.platform == "darwin":
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder)
+        assert run("health", "--check", home) == run("doctor", home)
+        (home / "AGENTS.md").write_text("[guide](missing-private-file.md)")
+        report = run("health", home)
+        assert b"Missing files: 1" in report and b"private-file" not in report
+        result = subprocess.run([cli, "health", "--check", home], capture_output=True)
+        assert result.returncode == 2 and result.stdout == report
+        assert subprocess.run([cli, "health", home / "absent"], capture_output=True).returncode == 1

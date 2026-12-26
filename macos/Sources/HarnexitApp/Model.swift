@@ -35,6 +35,11 @@ struct FileEditor: Identifiable, Sendable {
   }
   @Published var tool: WorkspaceTool?
   @Published var activity = [String]()
+  @Published var dismissedFindings = Set<WorkspaceDoctor.Finding>()
+  @Published var repairSession: RepairSession?
+  @Published var repairReceipts = [String: RepairSession.Receipt]()
+  @Published var healthReport: WorkspaceDoctor?
+  @Published var healthProblem: String?
   @Published var doctorTask: Task<WorkspaceDoctor, Error>?
   @Published var currentOperation = ""
   @Published var retryFolder: URL?
@@ -55,6 +60,10 @@ struct FileEditor: Identifiable, Sendable {
   /// Changes after every refresh, so open previews reload.
   @Published var contextVersion = 0 {
     didSet {
+      doctorTask?.cancel()
+      dismissedFindings.removeAll()
+      healthReport = nil
+      healthProblem = nil
       searchIndex?.cancel()
       searchIndex = nil
     }

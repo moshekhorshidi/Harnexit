@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- Workspace Health replaces Doctor in the sidebar as Health. Home and the toolbar share a background scan. Compare skill copies and instruction overrides side by side.
+- AI Repair Workspace exports Markdown and JSON reports, prepares selected text copies and checks proposed edits. Review each diff, back up and apply a file, or undo it during the session.
+- Run `harnexit health .` or `harnexit doctor .` on macOS. Add `--check` for CI exit codes.
+- Documentation opens the live site. Help includes an offline guide. Wide windows now use the available space.
+
 ## 0.5.2
 
 - Open a workspace, run Doctor or search a folder directly from the welcome screen.

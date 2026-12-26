@@ -15,6 +15,7 @@ var usage = """
   usage += """
 
            \(tool) app
+           \(tool) health [--check] <workspace> (alias: doctor)
            \(tool) sync --dry-run <harness-id> <skill> <workspace>
            \(tool) mcp render <claude|cursor|codex|pi|copilot|opencode|antigravity|antigravityCLI> <server-name> <https-url>
            \(tool) mcp test <https-url>
@@ -57,6 +58,21 @@ if args == ["--version"] || args == ["-V"] {
     exit(report.outcome == .connected ? 0 : 1)
   }
   do {
+    if ["health", "doctor"].contains(args[0]) {
+      let check = args.count == 3 && args[1] == "--check"
+      guard args.count == 2 || check, let path = args.last, !path.hasPrefix("-"), !path.isEmpty
+      else {
+        throw HubError("Usage: harnexit health [--check] <workspace>")
+      }
+      let home = URL(fileURLWithPath: path)
+      let rows = try discover(home: home)
+      let report = try WorkspaceDoctor.scan(
+        home: home, installations: rows,
+        context: discoverContext(home: home, installations: rows))
+      print(report.summary)
+      if check && report.needsAttention { exit(2) }
+      exit(0)
+    }
     if args.count == 5, Array(args.prefix(2)) == ["mcp", "render"],
       let target = MCPTarget.allCases.first(where: { String(describing: $0) == args[2] })
     {

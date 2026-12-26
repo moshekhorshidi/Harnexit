@@ -2,7 +2,11 @@
 
 [![Verify](https://github.com/moshekhorshidi/Harnexit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/moshekhorshidi/Harnexit/actions/workflows/test.yml) · [MIT license](LICENSE) · macOS 14+
 
-Find out which coding agents read a file, edit it once, and review what changes before you share it. Harnexit is a native Mac app with a companion CLI.
+Harnexit is a native macOS app and CLI for managing the skills, instructions and MCP settings your coding agents read. Find duplicate skills and broken links, compare instructions across tools, and review changes before they reach your project.
+
+[Documentation](https://moshekhorshidi.github.io/Harnexit/) · [Workspace Health](https://moshekhorshidi.github.io/Harnexit/#doctor) · [Contributing](CONTRIBUTING.md)
+
+![Home with Workspace Health and the tools found in a sample project](site/workspace.png)
 
 ## Install on macOS
 
@@ -18,7 +22,7 @@ harnexit app
 
 ### A first look without opening your files
 
-Choose **Try demo workspace**, then **Doctor**. Compare two copies of a sample skill, inspect a configuration and try an edit in the temporary folder. Press **⌘K** to jump between pages.
+Choose **Try demo workspace**, then **Health**. Compare two copies of a sample skill, inspect a configuration and try an edit in the temporary folder. Press **⌘K** to jump between pages.
 
 ### Your first project
 
@@ -26,17 +30,26 @@ Choose **Try demo workspace**, then **Doctor**. Compare two copies of a sample s
 2. Press **⇧⌘F** and find a file such as `AGENTS.md` or `SKILL.md`. Choose a destination to see which tools use it.
 3. Open **Skill library** to import a skill. Save a revision and choose **Sync to** to review changes before applying them.
 
-![Harnexit showing the workspace sidebar and agent configuration tools with sample data](docs/images/workspace.png)
+## Review an AI repair
 
-### Use Terminal
+Open **Health → Export report or prepare AI repairs**. Export the findings or select files to copy into a temporary folder. Harnexit sends nothing to an AI service.
+
+![AI Repair Workspace with two duplicate skill files available for staging](site/repairs.png)
+
+Inspect the copies before sharing them. Use a chat without filesystem access, paste the proposed replacement, then review the diff. Approve one file at a time. Harnexit saves a backup and scans again. **Undo** is available until the session ends. [Full workflow and limits](docs/getting-started.md#review-ai-repairs)
+
+## Use Terminal
 
 From your project folder, list installed skills or inspect the context files your agents read.
 
 ```sh
 harnexit discover .
 harnexit context .
+harnexit health .
 harnexit --help
 ```
+
+On macOS, `harnexit doctor .` is an alias for `harnexit health .`. In CI, `harnexit health --check .` returns 2 for warnings, critical findings or incomplete checks, 1 for a scan error and 0 for hints alone or no findings.
 
 For a larger example, copy the Homebrew sample to a temporary folder and choose **workspace** in Finder.
 
@@ -47,7 +60,7 @@ open "$demo"
 harnexit app
 ```
 
-### Update or uninstall
+## Update or uninstall
 
 Quit Harnexit before updating. Run `brew update` followed by `brew upgrade moshekhorshidi/harnexit/harnexit`. The app lives at `$(brew --prefix harnexit)/Harnexit.app`. If another copy opens, check `which -a harnexit` for an older shortcut.
 
@@ -62,14 +75,15 @@ brew untap moshekhorshidi/harnexit
 
 | Task | Where to start |
 | --- | --- |
-| Check workspace health | **Doctor** flags duplicate skills, local link problems, Codex overrides and possible credentials. Export counts or verify a library backup. |
+| Review AI repairs | Export findings, prepare numbered text copies and review each proposed change before applying it. [Repair workflow](docs/getting-started.md#review-ai-repairs) |
+| Check workspace health | **Workspace Health** flags duplicate skills, local link problems, Codex overrides and possible credentials. Export counts or verify a library backup. |
 | Find instructions, rules, hooks, subagents and settings | **Context** shows file paths, previews and the tools that read them. |
 | Reuse a setup across projects | **Projects** groups skills for a reviewed sync. |
 | Connect an MCP server | **MCP** previews the configuration and can test an HTTPS endpoint without sending stored credentials. |
 | Share a change with teammates | **Harnexit Git Sync** shows diffs and can push selected files to a review branch. |
 | Undo a change | **Skill library** restores earlier revisions. **Trash** restores removed library entries. |
 
-Supported tools include Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi and GitHub Copilot. See [paths and compatibility](docs/architecture.md) for discovery limits. Open **Documentation** in the app for the GitHub Pages guide. If the site is unavailable, the app opens its bundled copy.
+Supported tools include Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi and GitHub Copilot. See [paths and compatibility](docs/architecture.md) for discovery limits. Open **Documentation** in the app for the GitHub Pages guide. For the bundled copy, choose **Help → Offline Guide**.
 
 ## Privacy and safe use
 

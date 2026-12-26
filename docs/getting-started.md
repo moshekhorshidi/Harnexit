@@ -5,18 +5,22 @@
 ## Try a safe first change
 
 1. Choose **Try demo workspace** on Home. This creates temporary sample files. The example server uses a reserved, nonworking address. The demo is disposable.
-2. Select **Doctor**. Two folders contain a skill named `review`. Two agents reading the same physical path count as one location. A duplicate name alone does not mean a copy should be deleted.
+2. Select **Health**. Two folders contain a skill named `review`. Two agents reading the same physical path count as one location. A duplicate name alone does not mean a copy should be deleted.
 3. Press **⇧⌘F**, type `AGENTS.md` and open the Instructions result. Edit and save a line. The editor checks whether the original changed during editing.
 4. In **Harnesses**, select a skill and review the import. Importing into the library and syncing to another agent are separate decisions.
 5. Click the folder in the toolbar and choose your own project. For unfamiliar repositories, choose **Open without Git Sync**.
 
-## Understand Doctor
+## Understand Workspace Health
 
-Doctor checks recognized instruction and configuration files and installed skill manifests. It reports likely credentials, syntax problems, possible overrides, duplicate names and missing simple local Markdown links. It does not interpret arbitrary prompts, validate every vendor schema, inspect every file in a repository or contact endpoints. Manual review can indicate a valid local transport.
+Home shows the latest local scan. Select Health below Home to see the findings in priority order. Compare duplicate skills or overrides side by side, or open an editable file. Dismiss hides a finding in the report until the next scan without changing the totals.
+
+On macOS, run `harnexit health .` (alias `harnexit doctor .`) for counts only. In CI, `harnexit health --check .` returns 2 for critical findings, warnings or incomplete checks, 1 for a scan error and 0 for hints alone or no findings.
+
+Workspace Health checks recognized instruction and configuration files and installed skill manifests. It reports likely credentials, syntax problems, possible overrides, duplicate names and missing simple local Markdown links. It does not interpret arbitrary prompts, validate every vendor schema, inspect every file in a repository or contact endpoints. Manual review can indicate a valid local transport.
 
 The scan skips links, oversized files and unsupported content. It checks up to 20,000 paths, 2,000 links, 1 MiB per file and 64 MiB of text overall. Review incomplete checks before relying on results. **Export counts only** writes a text summary with the app version and aggregate counts. Review any screenshots separately for private information.
 
-Use the backup menu to export a library into a private location. In **Doctor**, choose **Verify backup** and select the exported folder. Verification checks the manifest and referenced revisions without restoring them. A library export excludes Trash and does not back up the entire project.
+Use the backup menu to export a library into a private location. In **Workspace Health**, choose **Verify backup** and select the exported folder. Verification checks the manifest and referenced revisions without restoring them. A library export excludes Trash and does not back up the entire project.
 
 ## Everyday controls
 
@@ -37,3 +41,11 @@ Drop a folder to open it. Drop a recognized installed skill folder or its SKILL.
 Run `which -a harnexit` if an older app opens. Use `"$(brew --prefix harnexit)/bin/harnexit" app` to launch the Homebrew copy. For a failed update, quit the app and run `brew update` followed by `brew upgrade moshekhorshidi/harnexit/harnexit`.
 
 Ask in [Discussions](https://github.com/moshekhorshidi/Harnexit/discussions) or [report a problem](https://github.com/moshekhorshidi/Harnexit/issues/new/choose). Send sensitive reports through [private reporting](https://github.com/moshekhorshidi/Harnexit/security/advisories/new).
+
+## Review AI repairs
+
+1. Open **Workspace Health → Export report or prepare AI repairs**. Preview all findings or save Markdown or JSON under a new name. Reports contain relative filenames. Use **Export counts only** for anonymous diagnostics.
+2. Choose up to 25 eligible text files (256 KiB each). Files with suspected credentials or incomplete checks are excluded. Harnexit writes numbered text copies outside your workspace. No AI is contacted.
+3. Inspect the copies and instructions. Send only files you may share to a separate AI chat without filesystem tools. A temporary directory does not restrict other apps. Never grant an agent access to your original workspace for this workflow.
+4. Copy a complete replacement without code fences and choose **Paste and review** for its file. Alternatively edit the numbered copy and choose **Review copy**. Read the diff carefully, especially commands, server addresses and permission changes. Format checks cannot prove these are safe.
+5. Approve one file at a time. Harnexit backs up the original, saves the reviewed change and rescans. Use **Undo** during this session. Ending the session or quitting removes the copies and in-memory undo. Library backups remain under the workspace vault's replaced folder. If another editor changed the original, review it manually before starting again.

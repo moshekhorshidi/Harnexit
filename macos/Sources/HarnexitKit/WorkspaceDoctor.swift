@@ -12,6 +12,28 @@ public struct WorkspaceDoctor: Sendable {
     case unenforced = "Instructions without a permission rule"
     case skipped = "Incomplete checks"
 
+    public var priority: Priority {
+      switch self {
+      case .credentials, .invalid: return .critical
+      case .missing, .override, .duplicate, .skipped: return .warning
+      case .manual, .unenforced: return .hint
+      }
+    }
+
+    public var impact: String {
+      switch self {
+      case .credentials:
+        return "Sharing this file could expose a credential. The match may be a placeholder."
+      case .invalid: return "An agent may fail to load these settings."
+      case .missing: return "An agent may be missing part of its instructions."
+      case .override: return "Codex may skip this file in favor of the override in the same folder."
+      case .duplicate: return "Agents may use different instructions for the same skill name."
+      case .manual: return "The server may use a configuration the form cannot represent."
+      case .unenforced: return "A written instruction alone cannot block a tool call."
+      case .skipped: return "Part of this workspace could not be checked."
+      }
+    }
+
     public var advice: String {
       switch self {
       case .credentials:
@@ -33,6 +55,19 @@ public struct WorkspaceDoctor: Sendable {
       }
     }
   }
+  public enum Priority: Int, CaseIterable, Sendable {
+    case critical, warning, hint
+    public var label: String {
+      switch self {
+      case .critical: return "Critical"
+      case .warning: return "Warning"
+      case .hint: return "Hint"
+      }
+    }
+  }
+  public var priority: Priority? { findings.first?.category.priority }
+  public var needsAttention: Bool { priority == .critical || priority == .warning }
+
   public struct Finding: Sendable, Hashable {
     public let category: Category
     public let path: String
@@ -198,7 +233,10 @@ public struct WorkspaceDoctor: Sendable {
       }
     }
     report.findings = issues.sorted {
-      ($0.category.rawValue, $0.path, $0.detail) < ($1.category.rawValue, $1.path, $1.detail)
+      if $0.category.priority != $1.category.priority {
+        return $0.category.priority.rawValue < $1.category.priority.rawValue
+      }
+      return ($0.category.rawValue, $0.path, $0.detail) < ($1.category.rawValue, $1.path, $1.detail)
     }
     return report
   }

@@ -16,6 +16,26 @@ import SwiftUI
       return .terminateCancel
     }
     guard model.allowDiscard() else { return .terminateCancel }
+    if let session = model.repairSession {
+      let alert = NSAlert()
+      alert.messageText = "End the repair session and quit?"
+      alert.informativeText =
+        "Temporary copies and session undo will be removed. Applied files and backups remain."
+      alert.addButton(withTitle: "Cancel")
+      alert.addButton(withTitle: "End session and quit")
+      guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+      do { try session.discard() } catch {
+        let warning = NSAlert()
+        warning.messageText = "Some staged files could not be removed."
+        warning.informativeText = error.localizedDescription
+        warning.addButton(withTitle: "Show in Finder")
+        warning.addButton(withTitle: "Quit and keep folder")
+        if warning.runModal() == .alertFirstButtonReturn {
+          NSWorkspace.shared.activateFileViewerSelecting([session.folder])
+          return .terminateCancel
+        }
+      }
+    }
     model.cancelFetch()
     return .terminateNow
   }
@@ -67,7 +87,8 @@ extension Model {
       self.demo = url
       self.open(
         url,
-        successMessage: "Temporary demo. Open Doctor to inspect two copies of the review skill.")
+        successMessage:
+          "Temporary demo. Open Workspace Health to inspect two copies of the review skill.")
     }
   }
   nonisolated static func createDemo() throws -> URL {
@@ -148,7 +169,11 @@ enum PaletteCommand: Hashable {
     var commands = pages.map(Self.page)
     if canRefresh && !busy { commands.append(.refresh) }
     if !busy { commands.append(.demo) }
-    return commands.filter { query.isEmpty || $0.title.matchesSearch(query) }
+    return commands.filter { command in
+      query.isEmpty || command.title.matchesSearch(query)
+        || (command == .page(.doctor)
+          && ["Doctor", "Audit", "Diagnostics"].contains { $0.matchesSearch(query) })
+    }
   }
   static func next(in items: [Self], current: Self?, down: Bool) -> Self? {
     guard let current, let i = items.firstIndex(of: current) else { return items.first }
@@ -242,11 +267,13 @@ struct WorkspaceToolSheet: View {
         }
       case .changes:
         Text("Harnexit " + AppInfo.version).bold()
-        Label("Open, scan or search a folder directly from Home.", systemImage: "folder")
+        Label("Review local scans from Home or Workspace Health.", systemImage: "heart.text.square")
         Label(
-          "Press ⌘K, use ↑ and ↓ to choose a command, then press Return.",
-          systemImage: "command")
-        Label("Meet the developer in Team Harnexit.", systemImage: "person.crop.circle")
+          "Export findings and prepare private text copies for AI review.",
+          systemImage: "doc.on.doc")
+        Label(
+          "Compare, approve and undo repairs one file at a time.",
+          systemImage: "arrow.uturn.backward")
       case .activity:
         if model.busy {
           HStack {
@@ -259,7 +286,7 @@ struct WorkspaceToolSheet: View {
         }
         if let scan = model.doctorTask {
           HStack {
-            ProgressView("Checking workspace files")
+            ProgressView("Checking workspace health")
             Button("Cancel scan") { scan.cancel() }
           }
         }

@@ -25,6 +25,9 @@ typealias ViewState<Value> = State<Value>
           Button("Keyboard Shortcuts") { model.tool = .shortcuts }
           Button("What’s New") { model.tool = .changes }
           Button("Harnexit Documentation") { AboutLink.documentation.open() }
+          if let guide = AboutLink.offlineGuide {
+            Button("Offline Guide") { NSWorkspace.shared.open(guide) }
+          }
           Link("Release Notes", destination: UpdateCheck.releasesPage)
           Link("Contribute to Harnexit", destination: UpdateCheck.contributing)
         }
@@ -46,7 +49,7 @@ enum SectionID: Hashable, Sendable {
   static let about: [SectionID] = AboutLink.allCases.map(SectionID.link) + [.team]
   var title: String {
     switch self {
-    case .doctor: return "Doctor"
+    case .doctor: return "Workspace Health"
     case .search: return "Search"
     case .home: return "Home"
     case .harnesses: return "Harnesses"
@@ -78,7 +81,7 @@ enum SectionID: Hashable, Sendable {
   }
   var icon: String {
     switch self {
-    case .doctor: return "stethoscope"
+    case .doctor: return "heart.text.square"
     case .search: return "magnifyingglass"
     case .home: return "house"
     case .harnesses: return "square.stack.3d.up"
@@ -208,6 +211,11 @@ struct Workspace: View {
         } label: {
           Label("Commands", systemImage: "command")
         }.keyboardShortcut("k").help("Command palette (⌘K)")
+        if model.home != nil {
+          HealthToolbarButton {
+            if model.allowDiscard() { section = .doctor }
+          }
+        }
         Button {
           model.tool = .activity
         } label: {
@@ -279,6 +287,7 @@ struct Workspace: View {
         }.disabled(model.busy)
       }
     }
+    .task(id: model.contextVersion) { await model.scanHealth() }
     .dropDestination(for: URL.self) { urls, _ in model.handleDrop(urls) }
     .sheet(item: $model.tool) { tool in
       WorkspaceToolSheet(tool: tool) { item in

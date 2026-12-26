@@ -19,15 +19,19 @@ import Testing
   model.context = try discoverContext(home: fixture)
   model.home = URL(fileURLWithPath: "/Example workspace")
   _ = NSApplication.shared
-  let content = Workspace(section: .home)
-    .overlay(alignment: .leading) {
-      // NavigationSplitView's sidebar lives in a separate compositing layer.
-      WorkspaceSidebar(section: .constant(.home))
-        .frame(width: 218).background(Palette.sidebar)
-    }
-    .environmentObject(model).environment(
-      \.colorScheme, .light
-    ).environment(\.controlActiveState, .key)
+  model.healthReport = try WorkspaceDoctor.scan(
+    home: fixture, installations: model.installations, context: #require(model.context),
+    managedRoot: fixture)
+  NSApp.applicationIconImage = NSImage(
+    contentsOf: fixture.deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().appendingPathComponent("macos/Icon/AppIcon.icns"))
+  let content = HStack(spacing: 0) {
+    WorkspaceSidebar(section: .constant(.home)).frame(width: 218).background(Palette.sidebar)
+    HomeView(section: .constant(.home), open: {}).workspaceSurface()
+  }
+  .environmentObject(model).environment(
+    \.colorScheme, .light
+  ).environment(\.controlActiveState, .key)
   let view = NSHostingView(
     rootView: content.frame(
       width: 1280, height: 920))
@@ -54,6 +58,26 @@ import Testing
   frame.cacheDisplay(in: detail, to: bitmap)
   let png = try #require(bitmap.representation(using: .png, properties: [:]))
   try png.write(to: URL(fileURLWithPath: destination))
+  let demo = try Model.createDemo()
+  defer { try? FileManager.default.removeItem(at: demo) }
+  model.healthReport = try WorkspaceDoctor.scan(
+    home: demo, installations: discover(home: demo), context: discoverContext(home: demo),
+    managedRoot: demo)
+  let repairView = NSHostingView(
+    rootView: RepairsView().environmentObject(model).environment(\.colorScheme, .light))
+  repairView.frame = NSRect(x: 0, y: 0, width: 728, height: 566)
+  window.contentView = nil
+  window.setContentSize(NSSize(width: 728, height: 566))
+  window.contentView = repairView
+  window.setContentSize(repairView.frame.size)
+  window.displayIfNeeded()
+  RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+  repairView.layoutSubtreeIfNeeded()
+  let shot = try #require(repairView.bitmapImageRepForCachingDisplay(in: repairView.bounds))
+  repairView.cacheDisplay(in: repairView.bounds, to: shot)
+  try #require(shot.representation(using: .png, properties: [:])).write(
+    to: URL(fileURLWithPath: destination).deletingLastPathComponent().appendingPathComponent(
+      "repairs.png"))
   let card = HStack(spacing: 30) {
     VStack(alignment: .leading, spacing: 25) {
       Text("Harnexit").font(.system(size: 84, weight: .bold))
@@ -73,4 +97,28 @@ import Testing
   try social.write(
     to: URL(fileURLWithPath: destination).deletingLastPathComponent().appendingPathComponent(
       "social-preview.png"))
+}
+
+@Test @MainActor func homeUsesFullWidthInWideWindows() throws {
+  _ = NSApplication.shared
+  let model = Model()
+  model.home = URL(fileURLWithPath: "/Example workspace")
+  let view = NSHostingView(
+    rootView: HomeView(section: .constant(.home), open: {})
+      .environmentObject(model).workspaceSurface().frame(width: 1320, height: 600))
+  let window = NSWindow(
+    contentRect: NSRect(x: 0, y: 0, width: 1320, height: 600), styleMask: [.borderless],
+    backing: .buffered, defer: false)
+  window.contentView = view
+  window.layoutIfNeeded()
+  view.layoutSubtreeIfNeeded()
+  func scrollView(in parent: NSView) -> NSScrollView? {
+    if let scroll = parent as? NSScrollView { return scroll }
+    for child in parent.subviews {
+      if let scroll = scrollView(in: child) { return scroll }
+    }
+    return nil
+  }
+  let scroll = try #require(scrollView(in: view))
+  #expect(abs(scroll.bounds.width - view.bounds.width) < 2)
 }

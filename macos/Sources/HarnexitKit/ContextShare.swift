@@ -159,7 +159,7 @@ public enum ContextShare {
     return path
   }
 
-  private static func write(home: URL, path: String, before: String?, text: String) throws
+  static func write(home: URL, path: String, before: String?, text: String) throws
     -> String?
   {
     let path = try checked(path)

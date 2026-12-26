@@ -1,9 +1,9 @@
 class Harnexit < Formula
   desc "Explore and manage coding agent files from a native Mac app or Terminal"
   homepage "https://github.com/moshekhorshidi/Harnexit"
-  url "https://github.com/moshekhorshidi/Harnexit.git",
-      revision: "600c505990e1660479f2063b9f31a075eda32d67"
-  version "0.5.2"
+  url "https://github.com/moshekhorshidi/Harnexit/archive/b6472a1ae3b8efe39ec35c417afbaa88c9ef98d0.tar.gz"
+  sha256 "f447718bad58c7c8097c7c9793cf2de3840ab5704b80d8c655147c1015d146ac"
+  version "0.6.0"
   license "MIT"
 
   depends_on macos: :sonoma
@@ -43,6 +43,7 @@ class Harnexit < Formula
     assert_match "harnexit app", shell_output("#{bin}/harnexit --help")
     assert_match "review", shell_output("#{bin}/harnexit discover #{pkgshare}/example")
     assert_match "AGENTS.md", shell_output("#{bin}/harnexit context #{pkgshare}/example")
+    assert_match "Files inspected:", shell_output("#{bin}/harnexit health #{pkgshare}/example")
     system "/usr/bin/codesign", "--verify", "--deep", "--strict", prefix/"Harnexit.app"
   end
 end

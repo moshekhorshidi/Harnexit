@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Harnexit documentation</title>
-<meta name="claude:search" content="Official documentation site for Harnexit, a Mac app and CLI that inventories, edits, syncs and shares coding agent files. Visitors pick a file location to see which tools read it, follow Homebrew install steps and guides, filter a file location reference, read the Workspace Doctor guide, release notes, CLI, architecture, security and troubleshooting pages, plus an about the developer profile. Clean white docs layout with a sidebar, mint and teal accents and dark code blocks.">
+<meta name="claude:search" content="Official documentation site for Harnexit, a Mac app and CLI that inventories, edits, syncs and shares coding agent files. Visitors pick a file location to see which tools read it, follow Homebrew install steps and guides, filter a file location reference, read the Workspace Health guide, release notes, CLI, architecture, security and troubleshooting pages, plus an about the developer profile. Clean white docs layout with a sidebar, mint and teal accents and dark code blocks.">
 <meta name="description" content="Harnexit is a native Mac app and command-line tool that shows which coding agents read each skill, instruction, rule, hook and MCP server file, and lets you review every change before it is written or shared.">
 <link rel="canonical" href="https://moshekhorshidi.github.io/Harnexit/">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
@@ -175,7 +175,7 @@ figure{margin-top:28px}figure img{display:block;width:100%;height:auto;border:1p
 <button id="menu" aria-expanded="false" aria-controls="side" aria-label="Contents"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 <a class="brand" href="#overview"><svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#062B2B"/><g fill="none" stroke="#B3EFDE" stroke-width="83"><path d="M293.6 688.8A281 281 0 0 1 290.6 339"/><path d="M316.8 309.9A281 281 0 1 1 320.4 717.5"/></g><rect x="614" y="212" width="180" height="180" rx="53" fill="#062B2B"/><rect x="629" y="227" width="150" height="150" rx="38" fill="#3BB095"/></svg>Harnexit<span>Docs</span></a>
 <nav class="links" aria-label="Site"><a href="#overview" data-g="Get started">Get started</a><a href="#inspect" data-g="Guides">Guides</a><a href="#support" data-g="Reference">Reference</a><a href="#developer" data-g="About">About</a></nav>
-<div class="right"><span class="ver">v0.5.2</span><a class="gh" href="https://github.com/moshekhorshidi/Harnexit" aria-label="Harnexit on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>GitHub</span></a></div>
+<div class="right"><span class="ver">v0.6.0</span><a class="gh" href="https://github.com/moshekhorshidi/Harnexit" aria-label="Harnexit on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>GitHub</span></a></div>
 </header>
 
 <div class="wrap">
@@ -186,7 +186,7 @@ figure{margin-top:28px}figure img{display:block;width:100%;height:auto;border:1p
 <main>
 
 
-<section id="overview" class="on" data-g="Get started" data-n="Overview"><div class="hero"><p class="badge">Version 0.5.2 · macOS 14 or later</p>
+<section id="overview" class="on" data-g="Get started" data-n="Overview"><div class="hero"><p class="badge">Version 0.6.0 · macOS 14 or later</p>
 <h1 tabindex="-1">Harnexit documentation</h1>
 <p class="lead">Harnexit is a native Mac app and command-line tool for the files coding agents read: skills, instructions, rules, hooks, settings and MCP servers. It shows which tools read each file, and lets you review every change before it is written or shared.</p>
 <div class="go"><a href="#install">Get started</a><a href="#quickstart">Try the demo</a></div></div>
@@ -195,7 +195,7 @@ figure{margin-top:28px}figure img{display:block;width:100%;height:auto;border:1p
 brew install moshekhorshidi/harnexit/harnexit
 harnexit app</pre>
 <p class="hint">Homebrew builds the app and the <code>harnexit</code> command on your Mac. See <a href="#install">Installation</a> for requirements.</p>
-<figure><img src="workspace.png" width="1280" height="972" alt="Harnexit Home page with a sidebar of workspace and context sections, and entries for Harnesses, Context, Skill library, Projects, MCP servers, Git Sync, and Trash and backups."><figcaption>Home, with the sample workspace open. Captured in version 0.3.0-alpha.1.</figcaption></figure>
+<figure><img src="workspace.png" width="1280" height="952" alt="Harnexit Home page with a sidebar of workspace and context sections, and entries for Harnesses, Context, Skill library, Projects, MCP servers, Git Sync, and Trash and backups."><figcaption>Home, with the sample workspace open. Captured in version 0.3.0-alpha.1.</figcaption></figure>
 <h2>One file, several readers</h2>
 <p>Coding agents such as Claude Code, Cursor and Codex each load context from their own folders, and several also read each other's. A single skill can reach seven tools, or only one, depending on where it is saved. Harnexit calls these tools <em>harnesses</em>. It scans the folder you open and reports what each one would find there. Pick a location to see who reads it.</p>
 <div class="who"><div class="pick" id="pick" role="group" aria-label="File location"></div><p id="verdict" aria-live="polite"></p><ul class="tools" id="readers"></ul><p id="why"></p></div>
@@ -207,13 +207,13 @@ harnexit app</pre>
 <a href="#inspect"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg></i><b>Workspaces</b><span>Every agent file, its path and the tools that read it, kept current.</span></a>
 <a href="#library"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/></svg></i><b>Skills</b><span>Saved revisions, and reviewed installs into each tool.</span></a>
 <a href="#git"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10"/><path d="M18 9c0 5-7 4-11 8.5"/></svg></i><b>Git Sync</b><span>Selected files on a review branch, after a credential check.</span></a>
-<a href="#doctor"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></i><b>Workspace Doctor</b><span>Duplicate skills, overrides, broken links and likely credentials.</span></a>
+<a href="#doctor"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></i><b>Workspace Health</b><span>Duplicate skills, overrides, broken links and likely credentials.</span></a>
 </div>
 </section>
 
 <section id="install" data-g="Get started" data-n="Installation"><h1 tabindex="-1">Installation</h1>
 <p class="lead">Install the Mac app and the <code>harnexit</code> command together with Homebrew.</p>
-<div class="note"><p><strong>Built on your Mac.</strong> Harnexit 0.5 is distributed as a Homebrew source formula pinned to a verified commit. A signed, notarized download is planned for version 1.0.</p></div>
+<div class="note"><p><strong>Built on your Mac.</strong> Harnexit 0.6 is distributed as a Homebrew source formula pinned to a verified commit. A signed, notarized download is planned for version 1.0.</p></div>
 <h2>Requirements</h2>
 <ul><li>macOS 14 Sonoma or later</li><li><a href="https://brew.sh/">Homebrew</a></li><li>Xcode Command Line Tools with Swift 6.1 or newer. To install them, run <code>xcode-select --install</code>.</li></ul>
 <h2>Install with Homebrew</h2>
@@ -248,7 +248,7 @@ open build/Harnexit.app</pre>
 <h2>Try the demo</h2>
 <ol>
 <li><strong>Open the demo.</strong> Run <code>harnexit app</code>, then choose Try demo workspace on Home. Harnexit creates a few sample files in a temporary folder. Its example MCP server uses a reserved address that never connects.</li>
-<li><strong>Run Doctor.</strong> Select Doctor in the sidebar. Two folders contain a skill named <code>review</code>, with slightly different text. A duplicate name alone does not mean a copy should be deleted.</li>
+<li><strong>Check workspace health.</strong> Select Health in the sidebar. Two folders contain a skill named <code>review</code>, with slightly different text. A duplicate name alone does not mean a copy should be deleted.</li>
 <li><strong>Edit a file.</strong> Press <kbd>⇧⌘F</kbd>, type <code>AGENTS.md</code> and open the Instructions result. Change a line and save. The editor checks that the file did not change while you were editing.</li>
 <li><strong>Review an import.</strong> In Harnesses, select a skill and choose Review import. Importing into the library and syncing to another tool are separate decisions.</li>
 <li><strong>Open your project.</strong> Click the folder in the toolbar and choose a project. For a repository you don't know, choose Open without Git Sync.</li>
@@ -289,16 +289,28 @@ harnexit app</pre>
 <p>Harnexit watches the open folder. When another app adds, changes or removes a file in a known agent location, the workspace updates a moment later. Open drafts and Undo are kept, and an automatic refresh never contacts a Git remote.</p>
 <p>Press <kbd>⌘R</kbd> to rescan everything yourself. If an automatic refresh fails, Harnexit says so, and <kbd>⌘R</kbd> retries it.</p>
 <h2>Navigate</h2>
-<p>Press <kbd>⌘K</kbd> to open the command palette. Type part of a page name, such as Doctor or Hooks, and press Return to go there. The palette can also refresh the workspace or open the demo.</p>
+<p>Press <kbd>⌘K</kbd> to open the command palette. Type part of a page name, such as Workspace Health or Hooks, and press Return to go there. The palette can also refresh the workspace or open the demo.</p>
 <h2>Activity</h2>
-<p>Activity in the toolbar lists what is running and what happened recently: workspace operations, Doctor scans, Git fetches and update checks. Cancel a scan, a fetch, or a pull, push, share or clone from there, refresh the workspace, retry a failed fetch, or show the folder in Finder.</p>
+<p>Activity in the toolbar lists what is running and what happened recently: workspace operations, Workspace Health scans, Git fetches and update checks. Cancel a scan, a fetch, or a pull, push, share or clone from there, refresh the workspace, retry a failed fetch, or show the folder in Finder.</p>
 </section>
 
-<section id="doctor" data-g="Guides" data-n="Doctor"><h1 tabindex="-1">Check a workspace with Doctor</h1>
-<p class="lead">Workspace Doctor reads the agent files in the open folder and points out problems worth a look before you sync or share. It runs locally and changes nothing.</p>
+<section id="doctor" data-g="Guides" data-n="Workspace Health"><h1 tabindex="-1">Check a workspace with Workspace Health</h1>
+<p class="lead">Workspace Health reads the agent files in the open folder and points out problems worth a look before you sync or share. It runs locally and changes nothing.</p>
 <h2>Run a check</h2>
-<p>Select Doctor in the sidebar, or choose Run Workspace Doctor on Home. The scan starts on its own. Choose Scan again after you fix something, or Cancel scan in Activity to stop it. Each finding names the file, and Review file… opens it.</p>
-<h2>What Doctor looks for</h2>
+<p>Select Health in the sidebar, or choose Check workspace health on Home. The scan starts on its own. Choose Scan again after you fix something, or Cancel scan in Activity to stop it. Each finding names the file, and Open file… opens it.</p>
+<p>Use Compare versions to read duplicate skill files or an instruction override side by side. Dismiss hides a finding in the report until the next scan. Counts still include dismissed findings.</p>
+<h2>Command line on macOS</h2>
+<p>Run <code>harnexit health .</code> for counts only. <code>harnexit doctor .</code> is an alias. For CI, <code>harnexit health --check .</code> exits with 2 for critical findings, warnings or incomplete checks, 1 for a scan error and 0 for hints alone or no findings.</p>
+<h2>Prepare an AI repair</h2>
+<figure><img src="repairs.png" width="728" height="566" alt="Select duplicate skills to copy into AI Repair Workspace"></figure>
+<ol>
+<li>Choose <strong>Export report or prepare AI repairs</strong>. Preview the findings or export Markdown or JSON. Reports include relative file names. The counts-only export omits names.</li>
+<li>Select up to 25 eligible Markdown, MDC, TOML, JSON or JSONC files, each up to 256 KiB. Harnexit creates numbered text copies outside the workspace. Files flagged for credentials or incomplete checks are excluded.</li>
+<li>Inspect the copies before sharing. Copy AI instructions and attach the reviewed copies to a chat without filesystem tools. A temporary folder cannot constrain an agent with broader permissions. Harnexit does not launch an AI or send data.</li>
+<li>Paste the complete replacement text for one file or review its edited copy. Check the diff for unexpected commands and permissions. Approve only intended changes. Harnexit checks the original again, backs it up, saves and rescans.</li>
+<li>Use Undo before ending the session or quitting. Applied files and backups in the local library remain. Crashes can leave temporary copies on disk.</li>
+</ol>
+<h2>What Workspace Health looks for</h2>
 <table class="stack"><thead><tr><th>Finding</th><th>What it means</th><th>What to do</th></tr></thead><tbody>
 <tr><td>Duplicate skills</td><td>Several folders contain a skill with the same name. Two tools reading the same physical path count as one location.</td><td>Compare their contents before syncing</td></tr>
 <tr><td>Instruction overrides</td><td>Codex prefers <code>AGENTS.override.md</code> over the <code>AGENTS.md</code> beside it</td><td>Compare the two before combining them</td></tr>
@@ -309,9 +321,9 @@ harnexit app</pre>
 <tr><td>Instructions without a permission rule</td><td>An instruction file says something like "never push" or "do not deploy", but no permission file for its tools mentions that action. It is a word match, so treat it as a hint.</td><td>Add a deny or ask rule in the tool's permission settings, or confirm one already covers it</td></tr>
 <tr><td>Incomplete checks</td><td>Files were skipped because of access, links, size or scan limits</td><td>Review what was skipped before relying on the results</td></tr>
 </tbody></table>
-<div class="note warn"><p><strong>Doctor is a first look, not an audit.</strong> It checks recognized instruction, configuration and skill files only. It does not interpret prompts, validate every vendor schema, contact servers, or find every conflict or secret.</p></div>
+<div class="note warn"><p><strong>Workspace Health is a first look, not an audit.</strong> It checks recognized instruction, configuration and skill files only. It does not interpret prompts, validate every vendor schema, contact servers, or find every conflict or secret.</p></div>
 <h2>Managed by your organization</h2>
-<p>If an administrator installed settings for every account on this Mac, Doctor lists them in their own panel: Claude Code's managed settings, instructions and MCP servers in <code>/Library/Application Support/ClaudeCode/</code>, Codex's <code>/etc/codex/requirements.toml</code> and <code>managed_config.toml</code>, and configuration profiles for either tool. They take precedence over user and project settings. Harnexit only reads them and shows setting names, never values. Show in Finder opens their folder.</p>
+<p>If an administrator installed settings for every account on this Mac, Workspace Health lists them in their own panel: Claude Code's managed settings, instructions and MCP servers in <code>/Library/Application Support/ClaudeCode/</code>, Codex's <code>/etc/codex/requirements.toml</code> and <code>managed_config.toml</code>, and configuration profiles for either tool. They take precedence over user and project settings. Harnexit only reads them and shows setting names, never values. Show in Finder opens their folder.</p>
 <h2>Share a summary</h2>
 <p>Export counts only… saves a text file with the Harnexit version and the number of findings of each kind. It contains no paths and no file contents, so it is safe to attach to an issue. Check any screenshots separately for private information.</p>
 <h2>Verify a library backup</h2>
@@ -431,7 +443,7 @@ Read the diff. Report bugs with the file and line. Don't edit files.
 <h2>Outside this table</h2>
 <ul>
 <li><strong>Subfolders.</strong> In a project, <code>AGENTS.md</code>, <code>AGENTS.override.md</code>, <code>CLAUDE.md</code> and <code>GEMINI.md</code> are also found in subfolders, up to six folders deep. Each has the same readers as the top-level file, and applies when an agent works in that folder.</li>
-<li><strong>Managed settings.</strong> Files an administrator installed for every account on the Mac are shown in Workspace Doctor, not here: <code>/Library/Application Support/ClaudeCode/</code> for Claude Code, <code>/etc/codex/</code> for Codex, and configuration profiles for either tool.</li>
+<li><strong>Managed settings.</strong> Files an administrator installed for every account on the Mac are shown in Workspace Health, not here: <code>/Library/Application Support/ClaudeCode/</code> for Claude Code, <code>/etc/codex/</code> for Codex, and configuration profiles for either tool.</li>
 </ul>
 </section>
 
@@ -474,7 +486,7 @@ harnexit --help</pre>
 <tr><td>One skill</td><td>512 files and folders, 16 MiB in total, 4 MiB per file</td><td>The skill cannot be imported</td></tr>
 <tr><td>File editor</td><td>4 MiB. Syntax highlighting up to 256 KiB.</td><td>The save is refused. Between the two limits, editing is plain text.</td></tr>
 <tr><td>Instruction files in subfolders</td><td>Six folders deep, 2,000 folders or 50,000 entries. Projects only.</td><td>A "Large project" note, and some subfolders are not listed</td></tr>
-<tr><td>Workspace Doctor</td><td>20,000 paths, 2,000 links, 1 MiB per file and 64 MiB of text in total</td><td>The rest is reported under Incomplete checks</td></tr>
+<tr><td>Workspace Health</td><td>20,000 paths, 2,000 links, 1 MiB per file and 64 MiB of text in total</td><td>The rest is reported under Incomplete checks</td></tr>
 <tr><td>Git sharing</td><td>32 MiB per file or Git object</td><td>The share is blocked</td></tr>
 <tr><td>Git fetch</td><td>25 seconds</td><td>The fetch stops and reports a timeout. Nothing else changes.</td></tr>
 <tr><td>MCP tool list</td><td>4 MiB</td><td>Shown as connected, with the list unavailable</td></tr>
@@ -483,6 +495,8 @@ harnexit --help</pre>
 
 <section id="releases" data-g="Reference" data-n="Release notes"><h1 tabindex="-1">Release notes</h1>
 <p class="lead">What changed in recent versions. The full history is in the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CHANGELOG.md">changelog</a>.</p>
+<h2>0.6.0</h2>
+<p>Workspace Health runs local checks in the background. Export findings and review staged AI repairs one file at a time.</p>
 <h2>0.5.2</h2>
 <p>Choose a workspace, scan a folder or search for a file directly from Home. Press ⌘K, move with ↑ and ↓, and press Return to open the highlighted command. Team Harnexit includes a short developer profile and an offline avatar.</p>
 <h2>0.5.1</h2>
@@ -491,14 +505,14 @@ harnexit --help</pre>
 <ul>
 <li>Cancel a pull, push, share or clone from the status bar or Activity while it downloads or uploads. A cancelled share keeps its commit for a later push, and a cancelled clone removes its partial folder.</li>
 <li>Context lists <code>AGENTS.md</code>, <code>AGENTS.override.md</code>, <code>CLAUDE.md</code> and <code>GEMINI.md</code> files in a project's subfolders, and refreshes when they change.</li>
-<li>Workspace Doctor lists Claude Code and Codex settings managed by your organization, read only and without their values, and flags instructions such as "never push" when it finds no matching permission rule mentioning the action.</li>
+<li>Workspace Health lists Claude Code and Codex settings managed by your organization, read only and without their values, and flags instructions such as "never push" when it finds no matching permission rule mentioning the action.</li>
 <li>Git Sync says when a repository uses Git LFS or Git hooks, before you share.</li>
 <li>Reopening the last workspace moved to Settings, General.</li>
 </ul>
 <h2>0.4.0</h2>
 <ul>
 <li>Try a temporary demo workspace, press <kbd>⌘K</kbd> to jump to any page, and choose to reopen the previous folder without Git Sync.</li>
-<li>Workspace Doctor reviews duplicate skills, overrides, configuration errors, broken local links and likely credentials. It can export counts only and verify a library backup.</li>
+<li>Workspace Health reviews duplicate skills, overrides, configuration errors, broken local links and likely credentials. It can export counts only and verify a library backup.</li>
 <li>Activity shows running and recent operations. Drop a folder to open it, or an installed skill to review its import.</li>
 <li>Unsaved drafts are protected when you quit. The Help menu adds keyboard shortcuts and release highlights.</li>
 </ul>
@@ -514,7 +528,7 @@ harnexit --help</pre>
 
 <section id="architecture" data-g="Concepts" data-n="Architecture"><h1 tabindex="-1">Architecture</h1>
 <p class="lead">Harnexit is written in Swift. Discovery is a separate, portable library, so the app and the CLI give the same answer about who reads what.</p>
-<p>All code that writes files, runs Git or contacts a server is in the Mac-only layer, along with Workspace Doctor's checks.</p>
+<p>All code that writes files, runs Git or contacts a server is in the Mac-only layer, along with Workspace Health's checks.</p>
 <figure><div class="scroll arch-fig" tabindex="0"><svg class="arch" viewBox="0 0 822 486" role="img" aria-label="The Mac app and the Mac CLI call HarnexitKit, which uses the SkillInventory library, writes to the workspace, and contacts Git remotes, MCP servers and GitHub. The Linux CLI uses SkillInventory directly, which only reads the workspace.">
 <defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8Z" style="fill:var(--link);stroke:none"/></marker></defs>
 <g marker-end="url(#ar)"><path d="M335 66V118" marker-end="url(#ar)"/><path d="M535 66V118" marker-end="url(#ar)"/><path d="M741 66V288" marker-end="url(#ar)"/><path d="M535 238V288" marker-end="url(#ar)"/><path d="M335 238V408" marker-end="url(#ar)"/><path d="M631 358V408" marker-end="url(#ar)"/><path d="M240 138H172" marker-end="url(#ar)"/><path d="M240 179H172" marker-end="url(#ar)"/><path d="M240 220H172" marker-end="url(#ar)"/></g>
@@ -558,12 +572,12 @@ harnexit --help</pre>
 <p class="lead">What Harnexit contacts over the network, how sharing is protected, and what stays on disk.</p>
 <h2>Network activity</h2>
 <table class="stack"><thead><tr><th>Trigger</th><th>What is contacted</th><th>How to control it</th></tr></thead><tbody>
-<tr><td>Documentation</td><td>GitHub Pages, without workspace data. The app opens its bundled copy if the site is unavailable.</td><td>Only when you open Documentation.</td></tr>
+<tr><td>Documentation</td><td>GitHub Pages, without workspace data. Choose Help → Offline Guide for the bundled copy.</td><td>Only when you open Documentation.</td></tr>
 <tr><td>Update check</td><td>GitHub, for the latest release. No account, workspace or device information is included.</td><td>Turn off in Settings, Updates</td></tr>
 <tr><td>MCP connection test</td><td>The address you enter. No stored credentials are sent, and redirects to another host are not followed.</td><td>Runs only when you ask</td></tr>
 <tr><td>Git Sync</td><td>The repository's remote, using your Git sign-in. Trusted repositories can fetch in the background. Automatic refreshes never fetch.</td><td>Choose Open without Git Sync, or cancel a fetch or transfer from Activity</td></tr>
 </tbody></table>
-<p>Workspace Doctor, including its list of managed settings, and the demo never use the network. The demo's example server has a reserved address that cannot connect.</p>
+<p>Workspace Health, including its list of managed settings, and the demo never use the network. The demo's example server has a reserved address that cannot connect.</p>
 <h2>Protections when sharing</h2>
 <ul><li>Selected files, the commit message, the branch name and outgoing history are scanned for likely credentials. A match blocks the share.</li>
 <li>Repository hooks are not run. Git Sync stops if the repository's own settings define commands, credential handlers or transport overrides.</li>
@@ -592,8 +606,8 @@ harnexit --help</pre>
 <ul>
 <li><strong>Files, not running agents.</strong> Harnexit reports which files a tool is documented to read. It does not determine effective permissions, or the version you have installed.</li>
 <li><strong>Locations not scanned.</strong> Settings kept only inside an app, such as Cursor user rules, are not read. Change them in the app itself. Instruction files in subfolders are listed in projects only, up to six folders deep.</li>
-<li><strong>Instructions are not enforcement.</strong> Telling an agent not to do something in a file does not prevent it. Use the tool's own permission settings. Doctor points out some instructions that no permission rule mentions, but it cannot check them all.</li>
-<li><strong>Doctor is not a full audit.</strong> It checks recognized files within its limits, and cannot find every conflict or secret.</li>
+<li><strong>Instructions are not enforcement.</strong> Telling an agent not to do something in a file does not prevent it. Use the tool's own permission settings. Workspace Health points out some instructions that no permission rule mentions, but it cannot check them all.</li>
+<li><strong>Workspace Health is not a full audit.</strong> It checks recognized files within its limits, and cannot find every conflict or secret.</li>
 <li><strong>Git trust is not restored at launch.</strong> Reopening the last workspace always starts with Git Sync off.</li>
 <li><strong>Local Git steps run to the end.</strong> Pull, push, sharing and cloning can be cancelled while they download or upload. Committing, fast-forwarding and branch changes finish once started.</li>
 <li><strong>No Git LFS or repository hooks.</strong> Harnexit never uploads LFS files or runs a repository's hooks. Git Sync says when a repository uses them. Use another Git client for those changes.</li>
@@ -607,7 +621,7 @@ harnexit --help</pre>
 <tr><td>"Automatic refresh failed."</td><td>The folder could not be scanned again after a change</td><td>Press <kbd>⌘R</kbd> to retry</td></tr>
 <tr><td>"The previous workspace is unavailable."</td><td>The folder Harnexit was set to reopen was moved or deleted</td><td>Choose a folder to continue</td></tr>
 <tr><td>"Open the workspace containing this skill first."</td><td>The skill you dropped is not in the open workspace</td><td>Open its workspace, then drop the skill again</td></tr>
-<tr><td>"Scan stopped."</td><td>Doctor could not read the folder, or the scan was cancelled</td><td>Check folder access, then choose Scan again</td></tr>
+<tr><td>"Scan stopped."</td><td>Workspace Health could not read the folder, or the scan was cancelled</td><td>Check folder access, then choose Scan again</td></tr>
 <tr><td>"Unable to verify this export."</td><td>The backup is incomplete, unreadable or was changed</td><td>Check access, or choose another backup</td></tr>
 <tr><td>"Could not save the report."</td><td>The folder chosen for Export counts only is not writable</td><td>Choose a writable folder</td></tr>
 <tr><td>"Wait for the workspace operation to finish before quitting."</td><td>A sync, save or other change is still running</td><td>Wait for it to finish, then quit</td></tr>
@@ -651,7 +665,7 @@ harnexit --help</pre>
 <h2>The project</h2>
 <a class="repo" href="https://github.com/moshekhorshidi/Harnexit"><span class="rname"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/></svg>moshekhorshidi / <b>Harnexit</b></span>
 <p>Explore and manage coding agent files from a native Mac app or Terminal.</p>
-<span class="meta"><span><i></i>Swift</span><span>MIT license</span><span>Version 0.5.2</span></span></a>
+<span class="meta"><span><i></i>Swift</span><span>MIT license</span><span>Version 0.6.0</span></span></a>
 <h2>Contribute</h2>
 <p>Bug reports, ideas and pull requests are welcome. Start with the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CONTRIBUTING.md">contributing guide</a>, see what is planned in the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/ROADMAP.md">roadmap</a>, or pick a <a href="https://github.com/moshekhorshidi/Harnexit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22">good first issue</a>.</p>
 </section>
@@ -662,7 +676,7 @@ harnexit --help</pre>
 <div><b>Documentation</b><a href="#install">Installation</a><a href="#quickstart">Quick start</a><a href="#cli">Command line</a><a href="#trouble">Troubleshooting</a></div>
 <div><b>Project</b><a href="https://github.com/moshekhorshidi/Harnexit">GitHub repository</a><a href="#releases">Release notes</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/ROADMAP.md">Roadmap</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/SECURITY.md">Security policy</a></div>
 <div><b>About</b><a href="#developer">The developer</a><a href="https://github.com/moshekhorshidi">GitHub profile</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/LICENSE">MIT license</a></div>
-<p class="copyright">© 2026 Harnexit contributors. Documentation for Harnexit 0.5.2.</p>
+<p class="copyright">© 2026 Harnexit contributors. Documentation for Harnexit 0.6.0.</p>
 </footer>
 </main><aside id="toc" aria-label="On this page"></aside></div>
 
@@ -701,7 +715,7 @@ const go=first=>{let k=secs.findIndex(s=>'#'+s.id===location.hash);if(k<0)k=0;if
   const s=secs[k],P=secs[k-1],N=secs[k+1];document.title=(k?name(s)+' - ':'')+'Harnexit documentation';
   document.querySelectorAll('.links a').forEach(a=>a.dataset.g===s.dataset.g?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'));
   $('pager').innerHTML=(P?`<a href="#${P.id}"><span>Previous</span>${name(P)}</a>`:'')+(N?`<a class="next" href="#${N.id}"><span>Next</span>${name(N)}</a>`:'');
-  $('pagefoot').innerHTML=`<span>Updated for Harnexit 0.5.2 · <a href="#releases">Release notes</a></span><a href="${repo}/issues/new?title=${encodeURIComponent('Docs: '+name(s))}">Report an issue with this page</a>`;
+  $('pagefoot').innerHTML=`<span>Updated for Harnexit 0.6.0 · <a href="#releases">Release notes</a></span><a href="${repo}/issues/new?title=${encodeURIComponent('Docs: '+name(s))}">Report an issue with this page</a>`;
   heads=[...s.querySelectorAll('h2')];$('toc').innerHTML=heads.length>1?'<div><p>On this page</p>'+heads.map((x,i)=>`<button id="toc-${i}">${x.textContent}</button>`).join('')+'</div>':'';
   heads.forEach((x,i)=>{const b=$('toc-'+i);if(b)b.onclick=()=>x.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})});
   scrollTo(0,0);if(!first){s.querySelector('h1').focus({preventScroll:true});links[k].scrollIntoView({block:'nearest'})}spy()};

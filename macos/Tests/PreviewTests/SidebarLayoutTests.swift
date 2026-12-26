@@ -5,14 +5,17 @@ import Testing
 @testable import HarnexitApp
 
 @Suite struct SidebarLayoutTests {
-  @Test func documentationFallsBackWhenPagesIsUnavailable() {
-    let file = URL(fileURLWithPath: "/Documentation/index.html")
+  @Test func documentationOpensGitHubPages() {
     #expect(
       AboutLink.documentation.url.absoluteString == "https://moshekhorshidi.github.io/Harnexit/")
-    #expect(AboutLink.documentationURL(status: 200, bundled: file) == AboutLink.documentation.url)
-    for status in [nil, 403, 404, 503] {
-      #expect(AboutLink.documentationURL(status: status, bundled: file) == file)
-    }
+  }
+
+  @Test func shortSidebarLabelsPreservePageTitles() {
+    #expect(SectionID.doctor.sidebarTitle == "Health")
+    #expect(SectionID.doctor.title == "Workspace Health")
+    #expect(SectionID.repo.sidebarTitle == "Git Sync")
+    #expect(SectionID.repo.title == "Harnexit Git Sync")
+    #expect(SectionID.search.sidebarTitle == SectionID.search.title)
   }
 
   @Test func defaultOrderGroupsTheTabs() {
@@ -20,9 +23,9 @@ import Testing
     #expect(layout.order.isEmpty)
     let sections = layout.sections
     #expect(sections.map(\.group) == [nil, .workspace, .context, .about])
-    #expect(sections[0].tabs == [.home])
+    #expect(sections[0].tabs == [.home, .doctor])
     #expect(
-      sections[1].tabs == [.doctor, .harnesses, .library, .projects, .mcp, .repo, .search, .trash])
+      sections[1].tabs == [.harnesses, .library, .projects, .mcp, .repo, .search, .trash])
     #expect(sections[2].tabs == ContextKind.allCases.map(SectionID.context))
     #expect(
       sections[3].tabs == [.link(.documentation), .link(.releaseNotes), .link(.contribute), .team])
@@ -35,9 +38,9 @@ import Testing
   @Test func movingPastAGroupTitleChangesTheGroup() {
     var layout = SidebarLayout()
     let doctor = layout.entries.firstIndex(of: .tab(.doctor))!
-    layout.move(doctor, by: -1)
-    #expect(layout.sections[0].tabs == [.home, .doctor])
-    #expect(layout.sections[1].tabs.first == .harnesses)
+    layout.move(doctor, by: 1)
+    #expect(layout.sections[0].tabs == [.home])
+    #expect(layout.sections[1].tabs.first == .doctor)
     // Moving the Context title above Trash puts Trash at the top of Context.
     let context = layout.entries.firstIndex(of: .group(.context))!
     layout.move(context, by: -1)
@@ -71,7 +74,7 @@ import Testing
     #expect(layout.hidden == ["trash", "context.memory"])
     #expect(!layout.sections.flatMap(\.tabs).contains(.trash))
     #expect(!layout.sections.flatMap(\.tabs).contains(.context(.memory)))
-    #expect(layout.sections[0].tabs == [.home])
+    #expect(layout.sections[0].tabs == [.home, .doctor])
     // A group with every tab hidden disappears.
     let all = SectionID.workspace.map(\.key).joined(separator: ",")
     #expect(SidebarLayout(hidden: all).sections.map(\.group) == [nil, .context, .about])
