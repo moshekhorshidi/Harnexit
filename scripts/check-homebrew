@@ -5,7 +5,11 @@ cd "$(dirname "$0")/.."
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
 tap=local/harnexitcheck
 formula=$tap/harnexit
-if brew list --formula | grep -qx harnexit || brew list --cask | grep -qx harnexit; then
+# Cleanup removes all revisions installed by this test. Refuse even unlinked kegs.
+installed=$(brew list --formula)
+casks=$(brew list --cask)
+if [[ -e "$(brew --cellar)/harnexit" ]] || grep -Eq '(^|/)harnexit$' <<< "$installed
+$casks"; then
     echo "Use a clean runner without Harnexit installed." >&2
     exit 1
 fi
@@ -15,7 +19,7 @@ if [[ -e "$cli" || -L "$cli" ]]; then
     exit 1
 fi
 brew tap-new --no-git "$tap"
-trap 'brew uninstall --formula "$formula" 2>/dev/null || true; brew untap "$tap"' EXIT
+trap 'brew uninstall --force --formula "$formula" 2>/dev/null || true; brew untap "$tap"' EXIT
 candidate="$(brew --repo "$tap")/Formula/harnexit.rb"
 if [[ -n "${1:-}" ]]; then
     # Use only a reviewed release tag from this repository.
@@ -31,7 +35,7 @@ else
 fi
 brew test "$formula"
 test "$("$cli" --version)" = "harnexit $(sed -n 's/^  version "\(.*\)"/\1/p' Formula/harnexit.rb)"
-brew uninstall "$formula"
+brew uninstall --force --formula "$formula"
 [[ ! -e "$cli" && ! -L "$cli" ]]
 brew install --formula "$formula"
 brew test "$formula"
