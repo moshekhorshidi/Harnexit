@@ -219,8 +219,16 @@ brew harnexit install</pre>
 <pre data-label="Terminal">brew tap moshekhorshidi/harnexit \
   https://github.com/moshekhorshidi/Harnexit.git
 brew harnexit install</pre>
-<p>Verify the GitHub repository before accepting any Homebrew trust prompt. The installer builds the app and CLI, then adds a shortcut in Finder → Applications. If the folder is restricted, look in <code>~/Applications</code>. A separate copy is left untouched. Open Harnexit from Finder or run <code>harnexit app</code>.</p>
-<p>Already installed with the plain formula? Run <code>brew update</code> and <code>brew harnexit install</code> to add the shortcut. It follows Homebrew upgrades.</p>
+<p>Open <strong>Finder → Applications → Harnexit</strong>. The installer adds a shortcut to the Homebrew app and keeps any existing copy intact. On a restricted Mac, press <strong>⇧⌘G</strong> in Finder and enter <code>~/Applications</code>.</p>
+<h3>If Homebrew blocks the command</h3>
+<p>Verify that the tap points to <a href="https://github.com/moshekhorshidi/Harnexit">the Harnexit repository</a>. If you trust that source, authorize the command and retry.</p>
+<pre data-label="Terminal">brew trust --command moshekhorshidi/harnexit/harnexit
+brew harnexit install</pre>
+<h3>Add a missing Finder shortcut</h3>
+<p>Already installed the formula? Keep your installation and run these commands once. The shortcut follows future upgrades.</p>
+<pre data-label="Terminal">brew update
+brew harnexit install</pre>
+<p>To launch the Homebrew copy directly, run <code>"$(brew --prefix)/bin/harnexit" app</code>.</p>
 <h2>Verify installation</h2>
 <pre data-label="Terminal">brew list --versions harnexit
 brew test moshekhorshidi/harnexit/harnexit
@@ -671,6 +679,7 @@ harnexit --help</pre>
 <div class="profile"><img src="developer.jpg" width="400" height="400" alt="GitHub avatar of Moshe Khorshidi: an illustrated cat coding on a laptop in a jungle.">
 <div><p class="pname">Moshe Khorshidi</p>
 <p class="handle"><a href="https://github.com/moshekhorshidi">@moshekhorshidi</a> · Creator and developer of Harnexit</p>
+<p>For questions about Harnexit, email <a href="mailto:moshekhorshidi@gmail.com">moshekhorshidi@gmail.com</a>.</p>
 <p>Senior Data Engineer and Tech Lead with 7 years in data. Moshe designs and runs production data platforms at terabyte scale with Airflow, dbt, Spark, Kafka, Snowflake and Apache Iceberg, and extends them with AI agents, RAG and MCP.</p>
 <div class="go"><a href="https://github.com/moshekhorshidi"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Follow on GitHub</a><a href="https://github.com/moshekhorshidi/Harnexit">View the repository</a></div></div></div>
 <div class="stats">
@@ -693,7 +702,7 @@ harnexit --help</pre>
 <footer class="site">
 <div><b>Documentation</b><a href="#install">Installation</a><a href="#quickstart">Quick start</a><a href="#cli">Command line</a><a href="#trouble">Troubleshooting</a></div>
 <div><b>Project</b><a href="https://github.com/moshekhorshidi/Harnexit">GitHub repository</a><a href="#releases">Release notes</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/ROADMAP.md">Roadmap</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/SECURITY.md">Security policy</a></div>
-<div><b>About</b><a href="#developer">The developer</a><a href="https://github.com/moshekhorshidi">GitHub profile</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/LICENSE">MIT license</a></div>
+<div><b>About</b><a href="#developer">The developer</a><a href="mailto:moshekhorshidi@gmail.com">Email Moshe</a><a href="https://github.com/moshekhorshidi">GitHub profile</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/LICENSE">MIT license</a></div>
 <p class="copyright">© 2026 Harnexit contributors. Documentation for Harnexit 0.7.0.</p>
 </footer>
 </main><aside id="toc" aria-label="On this page"></aside></div>

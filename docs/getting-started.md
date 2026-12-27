@@ -4,9 +4,30 @@
 
 ## Find Harnexit
 
-Use `brew harnexit install` after tapping the repository. This command installs the source formula and adds a Finder shortcut that follows upgrades. Plain `brew install` installs only the formula. Run `brew update` and then `brew harnexit install` if the shortcut is missing. If your organization restricts /Applications, use Finder → Go → Go to Folder and enter `~/Applications`.
+Install the app and CLI with the Finder shortcut.
 
-On Homebrew versions with tap trust, check that the source is `https://github.com/moshekhorshidi/Harnexit.git`. If Homebrew refuses the command and you trust that source, run `brew trust --command moshekhorshidi/harnexit/harnexit` and retry.
+```sh
+brew tap moshekhorshidi/harnexit https://github.com/moshekhorshidi/Harnexit.git
+brew harnexit install
+```
+
+If Homebrew blocks the command, verify that the tap points to [the Harnexit repository](https://github.com/moshekhorshidi/Harnexit). If you trust that source, authorize the command and retry.
+
+```sh
+brew trust --command moshekhorshidi/harnexit/harnexit
+brew harnexit install
+```
+
+### Add a missing Finder shortcut
+
+If you already installed the formula, run these commands once to add the shortcut.
+
+```sh
+brew update
+brew harnexit install
+```
+
+Open **Finder → Applications → Harnexit**. If your Mac restricts that folder, press **⇧⌘G** in Finder and enter `~/Applications`. The shortcut follows Homebrew upgrades. Existing app copies are preserved. You can also launch the Homebrew app with `"$(brew --prefix)/bin/harnexit" app`.
 
 For an independent copy, [build from a clone](../README.md#run-from-a-checkout). Choose one installation method to avoid opening an older copy.
 
@@ -84,3 +105,7 @@ Ask in [Discussions](https://github.com/moshekhorshidi/Harnexit/discussions) or 
 3. Inspect the copies and instructions. Send only files you may share to a separate AI chat without filesystem tools. A temporary directory does not restrict other apps. Never grant an agent access to your original workspace for this workflow.
 4. Copy a complete replacement without code fences and choose **Paste and review** for its file. Alternatively edit the numbered copy and choose **Review copy**. Read the diff carefully, especially commands, server addresses and permission changes. Format checks cannot prove these are safe.
 5. Approve one file at a time. Harnexit backs up the original, saves the reviewed change and rescans. Use **Undo** during this session. Ending the session or quitting removes the copies and in-memory undo. Library backups remain under the workspace vault's replaced folder. If another editor changed the original, review it manually before starting again.
+
+## Contact
+
+Email Moshe Khorshidi at [moshekhorshidi@gmail.com](mailto:moshekhorshidi@gmail.com) for help. Keep credentials and private configuration files out of email. [Report security issues privately](../SECURITY.md).

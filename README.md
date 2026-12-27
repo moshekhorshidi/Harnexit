@@ -26,7 +26,23 @@ brew tap moshekhorshidi/harnexit https://github.com/moshekhorshidi/Harnexit.git
 brew harnexit install
 ```
 
-Open **Finder → Applications → Harnexit** or run `harnexit app`. If Homebrew asks for trust, verify the repository and the command before accepting. The installer adds a shortcut to the Homebrew app in `/Applications`, or `~/Applications` on a restricted Mac. It keeps existing copies intact. If you used the plain formula before, run `brew update` and `brew harnexit install` to add the shortcut.
+If Homebrew blocks the command, verify that the tap points to [the Harnexit repository](https://github.com/moshekhorshidi/Harnexit). If you trust that source, authorize the command and retry.
+
+```sh
+brew trust --command moshekhorshidi/harnexit/harnexit
+brew harnexit install
+```
+
+### Add a missing Finder shortcut
+
+If you already installed the formula, run these commands once to add the shortcut.
+
+```sh
+brew update
+brew harnexit install
+```
+
+Open **Finder → Applications → Harnexit**. If your Mac restricts that folder, press **⇧⌘G** in Finder and enter `~/Applications`. The shortcut follows Homebrew upgrades. Existing app copies are preserved. You can also launch the Homebrew app with `"$(brew --prefix)/bin/harnexit" app`.
 
 If a previous installation stopped in `MCPView.swift`, run `brew update` and repeat the install command. If Harnexit is already installed, quit it and run `brew upgrade moshekhorshidi/harnexit/harnexit`. [Verify or troubleshoot your installation](docs/getting-started.md#verify-installation).
 
@@ -140,3 +156,5 @@ To use your own fixtures, point `HARNEXIT_FIXTURE_HOME` at a dedicated directory
 ## Project resources
 
 [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Performance tests](docs/performance.md) · [Changelog](CHANGELOG.md) · [License](LICENSE)
+
+For general questions, email Moshe Khorshidi at [moshekhorshidi@gmail.com](mailto:moshekhorshidi@gmail.com). For vulnerabilities, use [private reporting](SECURITY.md).
