@@ -33,7 +33,7 @@ For an independent copy, [build from a clone](../README.md#run-from-a-checkout).
 
 ## Verify installation
 
-Run these commands after a source install. For MCP sync, verify that the CLI reports `harnexit 0.7.0`.
+Run these commands after a source install. For MCP Trash support, verify that the CLI reports `harnexit 0.7.1`.
 
 ```sh
 brew list --versions harnexit
@@ -65,6 +65,16 @@ harnexit app
 5. After choosing **Done**, reload the receiving tools if needed and configure authentication separately.
 
 Sync is a one-time local copy. It does not start a server, transfer headers, tokens, environment variables or local commands, or push a Git commit. Review shared project files before committing them. JSON formatting may change. Custom authentication on an existing destination entry, comments, unsupported tables, case conflicts and links may require manual review. If another editor changes a file during review, reopen the dialog.
+
+## Restore an MCP server
+
+Select a server in **MCP servers**. Check its tool name and file path, especially if several tools use the same server name. Harnexit recognizes OpenCode entries under both `mcp` and `mcp.servers`.
+
+1. Choose **Move to Trash** beside **Show in Finder** and confirm. This removes the selected entry for all tools that read that file. Other entries stay in place.
+2. Open **Trash** in the same workspace. Choose **Manage → Restore** for the server. Only restore servers you trust, since a tool may run a configured command when it reloads.
+3. If several entries were removed from the same file, restore the newest first. Harnexit checks the saved copy and stops if the current file has changed. Review the local backup manually if necessary.
+
+Removing an item from Trash leaves separate file backups in the workspace vault. These can contain credentials. Keep them private. Exported skill libraries do not include Trash or these configuration backups.
 
 ## Understand Workspace Health
 

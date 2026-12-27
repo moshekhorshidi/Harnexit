@@ -112,7 +112,11 @@ public struct ServerFile: Identifiable, Sendable {
     }
   }
   typealias Object = [String: Any]
-  var keys: [String] { target == .opencode ? ["mcp", "servers"] : ["mcpServers"] }
+  private var directOpenCode = false
+  var keys: [String] {
+    if target == .opencode { return directOpenCode ? ["mcp"] : ["mcp", "servers"] }
+    return ["mcpServers"]
+  }
   var endpointKey: String {
     target == .antigravity || target == .antigravityCLI ? "serverUrl" : "url"
   }
@@ -153,6 +157,13 @@ public struct ServerFile: Identifiable, Sendable {
       let cleaned = target == .opencode ? withoutJSONComments(text) : text
       if target == .opencode && (try? Self.object(text)) == nil { manual = true }
       var object = try Self.object(cleaned)
+      // Existing OpenCode projects also store named servers directly under mcp.
+      if target == .opencode, let map = object["mcp"] as? Object, map["servers"] == nil {
+        directOpenCode = map.values.allSatisfy { value in
+          guard let server = value as? Object else { return false }
+          return server["url"] is String || server["command"] != nil
+        }
+      }
       for key in keys {
         guard let child = object[key] else {
           if key == "servers" && !object.isEmpty { manual = true }
@@ -245,7 +256,12 @@ public struct ServerFile: Identifiable, Sendable {
         map.removeValue(forKey: name)
       }
     }
-    try update(&root, keys[...], Self.object(config.text))
+    var sample = try Self.object(config.text)
+    if directOpenCode {
+      guard let servers = (sample["mcp"] as? Object)?["servers"] as? Object else { throw fallback }
+      sample["mcp"] = servers
+    }
+    try update(&root, keys[...], sample)
     return String(
       decoding: try JSONSerialization.data(
         withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),

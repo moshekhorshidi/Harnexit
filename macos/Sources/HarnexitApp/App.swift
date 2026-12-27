@@ -75,7 +75,7 @@ enum SectionID: Hashable, Sendable {
     case .projects:
       return "Open a workspace to create projects, group skills and sync them to a harness."
     case .mcp: return "Open a workspace to inspect and configure MCP servers."
-    case .trash: return "Open a workspace to review and restore removed skills."
+    case .trash: return "Open a workspace to restore skills and MCP servers."
     case .context(let kind): return kind.summary + " Open a workspace to view these files."
     }
   }
@@ -496,13 +496,16 @@ struct TrashView: View {
   @Environment(\.display) var display
   @ViewState var deleting: TrashedSkill?
   @ViewState var emptying = false
+  @ViewState var serverAction: TrashedServer?
+  @ViewState var restoringServer = false
   var body: some View {
     let items = (model.library?.trash ?? []).sorted { $0.removedAt > $1.removedAt }
-    if items.isEmpty {
+    let servers = model.library?.serverTrash ?? []
+    if items.isEmpty && servers.isEmpty {
       ContentUnavailableView(
         "Trash is empty", systemImage: "trash",
         description: Text(
-          "Skills you move to Trash from the library appear here. Restore one to get back its history, projects and installation records."
+          "Removed skills and MCP servers appear here."
         )
       )
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -510,34 +513,58 @@ struct TrashView: View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .top) {
           Text(
-            "Restore puts a skill back in your library with its history and projects. Installed files were never touched. Delete permanently frees the space its revisions use."
+            "Restore a skill with its history or return an MCP server to its configuration file."
           ).scaledFont(.callout).foregroundStyle(Palette.detail)
           Spacer()
           Button("Empty Trash…", role: .destructive) { emptying = true }
         }.padding()
-        List(items) { item in
-          HStack {
-            VStack(alignment: .leading, spacing: 4) {
-              Text(item.asset.name).scaledFont(.headline).textSelection(.enabled)
-              Text(summary(item)).scaledFont(.caption).foregroundStyle(Palette.detail)
-            }
-            Spacer()
-            Menu {
-              Button {
-                model.restoreFromTrash(item.id)
-              } label: {
-                Label("Restore", systemImage: "arrow.uturn.backward")
+        List {
+          ForEach(servers.sorted { $0.removedAt > $1.removedAt }) { server in
+            HStack {
+              VStack(alignment: .leading, spacing: 4) {
+                Label(server.name, systemImage: "server.rack").scaledFont(.headline)
+                Text("MCP server · " + server.path).scaledFont(.caption).foregroundStyle(
+                  Palette.detail)
               }
-              .help("Put this skill back in your library.")
-              Button(role: .destructive) {
-                deleting = item
+              Spacer()
+              Menu {
+                Button("Restore…") {
+                  restoringServer = true
+                  serverAction = server
+                }
+                Button("Remove from Trash…", role: .destructive) {
+                  restoringServer = false
+                  serverAction = server
+                }
               } label: {
-                Label("Delete permanently…", systemImage: "trash")
+                Label("Manage", systemImage: "slider.horizontal.3").dropdownLabel()
+              }.accessibilityLabel("Manage " + server.name)
+            }.padding(.vertical, display.density.rowPadding).groupedRow()
+          }
+          ForEach(items) { item in
+            HStack {
+              VStack(alignment: .leading, spacing: 4) {
+                Text(item.asset.name).scaledFont(.headline).textSelection(.enabled)
+                Text(summary(item)).scaledFont(.caption).foregroundStyle(Palette.detail)
               }
-            } label: {
-              Label("Manage", systemImage: "slider.horizontal.3").dropdownLabel()
-            }.accessibilityLabel("Manage " + item.asset.name)
-          }.padding(.vertical, display.density.rowPadding).groupedRow()
+              Spacer()
+              Menu {
+                Button {
+                  model.restoreFromTrash(item.id)
+                } label: {
+                  Label("Restore", systemImage: "arrow.uturn.backward")
+                }
+                .help("Put this skill back in your library.")
+                Button(role: .destructive) {
+                  deleting = item
+                } label: {
+                  Label("Delete permanently…", systemImage: "trash")
+                }
+              } label: {
+                Label("Manage", systemImage: "slider.horizontal.3").dropdownLabel()
+              }.accessibilityLabel("Manage " + item.asset.name)
+            }.padding(.vertical, display.density.rowPadding).groupedRow()
+          }
         }.listStyle(.plain).scrollContentBackground(.hidden)
       }
       .confirmationDialog(
@@ -553,19 +580,44 @@ struct TrashView: View {
         )
       }
       .confirmationDialog(
+        restoringServer ? "Restore MCP server?" : "Remove from Trash?",
+        isPresented: Binding(get: { serverAction != nil }, set: { if !$0 { serverAction = nil } }),
+        presenting: serverAction
+      ) { item in
+        if restoringServer {
+          Button("Restore") {
+            model.changeLibrary(done: "Restored " + item.name + ".") {
+              try $0.manageServerTrash(item, restore: true)
+            }
+          }
+        } else {
+          Button("Remove from Trash", role: .destructive) {
+            model.changeLibrary(done: "Removed from Trash.") {
+              try $0.manageServerTrash(item, restore: false)
+            }
+          }
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: { item in
+        Text(
+          restoringServer
+            ? "Restore \(item.name) in \(item.path)? This can re-enable tools or local commands. Only restore servers you trust."
+            : "Remove \(item.name) from Trash? File backups are kept separately.")
+      }
+      .confirmationDialog(
         "Empty Trash?", isPresented: $emptying
       ) {
         Button(
-          "Delete \(items.count) skill\(items.count == 1 ? "" : "s") permanently",
+          "Empty Trash",
           role: .destructive
         ) {
-          model.emptyTrash(expected: model.library?.trash?.map(\.id) ?? [])
+          model.emptyTrash(expected: model.library?.trash?.map(\.id) ?? [], servers: servers)
         }
         Button("Cancel", role: .cancel) {}
       } message: {
         Text(
-          "Permanently deletes " + items.map(\.asset.name).joined(separator: ", ")
-            + " and their saved revisions. Installed copies stay on disk. This can't be undone.")
+          "Remove \(items.count) skills and \(servers.count) MCP servers from Trash? Saved skill revisions will be deleted. Installed copies and configuration backups stay on disk. This can't be undone."
+        )
       }
     }
   }

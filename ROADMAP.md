@@ -4,6 +4,8 @@ Harnexit helps developers understand what their coding agents read and choose wh
 
 ## Available in 0.7
 
+- Recover removed MCP servers from Trash and manage both OpenCode configuration layouts.
+
 - Sync an HTTPS MCP server across tools with a preview, backups and undo.
 
 - Explore an isolated demo and navigate with the command palette.

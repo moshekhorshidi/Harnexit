@@ -120,3 +120,41 @@ extension WorkspaceTests {
       try serverPlan().destinations.first { $0.id == ".codex/config.toml" }?.status == .unsupported)
   }
 }
+
+extension WorkspaceTests {
+  @Test func directOpenCodeKeepsLayoutAndRestoresFromTrash() throws {
+    let text =
+      #"{"permission":"ask","mcp":{"docs":{"type":"remote","url":"https://example.org/docs"}}}"#
+    try Data(text.utf8).write(to: path("opencode.json"))
+    let source = try #require(ServerFile.discover(home).first { $0.id == "opencode.json" })
+    #expect(!source.manual)
+    #expect(source.entries["docs"] == "https://example.org/docs")
+    let extra = try source.changing("second", to: syncURL)
+    #expect(!extra.contains("\"servers\""))
+    #expect(extra.contains("permission"))
+    try lib.trashServer(source, name: "docs")
+    let reopened = try Library(home: home)
+    let item = try #require(try reopened.state().serverTrash?.first)
+    #expect(try reopened.state().trashCount == 1)
+    #expect(try ContextShare.read(home: home, path: source.id)?.contains("docs") == false)
+    try reopened.manageServerTrash(item, restore: true)
+    #expect(try ContextShare.read(home: home, path: source.id) == text)
+    #expect(try reopened.state().trashCount == 0)
+  }
+
+  @Test func serverTrashProtectsNewerChangesAndStaleReviews() throws {
+    let text = "[mcp_servers.docs]\nurl = \"https://example.org/docs\"\n"
+    let file = ".codex/config.toml"
+    try ContextShare.save(home: home, path: file, before: nil, text: text)
+    let source = try #require(ServerFile.discover(home).first { $0.id == file })
+    try lib.trashServer(source, name: "docs")
+    #expect(throws: (any Error).self) { try lib.trashServer(source, name: "docs") }
+    let item = try #require(try lib.state().serverTrash?.first)
+    try Data("# recent".utf8).write(to: path(file))
+    #expect(throws: (any Error).self) { try lib.manageServerTrash(item, restore: true) }
+    #expect(throws: (any Error).self) { try lib.emptyTrash(expected: []) }
+    try lib.emptyTrash(expected: [], servers: [item])
+    #expect(try lib.state().trashCount == 0)
+    #expect(try ContextShare.read(home: home, path: file) == "# recent")
+  }
+}

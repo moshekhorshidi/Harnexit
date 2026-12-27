@@ -156,7 +156,7 @@ struct WorkspaceSidebar: View {
   func badge(_ item: SectionID) -> Int {
     switch item {
     case .doctor: return model.healthReport?.findings.count ?? 0
-    case .trash: return model.library?.trash?.count ?? 0
+    case .trash: return model.library?.trashCount ?? 0
     case .repo: return (model.repo?.incoming.count ?? 0) + (model.repo?.shareable.count ?? 0)
     case .context(let kind): return model.context?.items.filter { $0.kind == kind }.count ?? 0
     default: return 0

@@ -108,7 +108,7 @@ public struct MCPSync: Identifiable, Sendable {
           detail = "Replace " + old
         }
         after = try file.changing(name, to: address)
-        if target != .codex, file.entries[name] != nil {
+        if target != .codex {
           // A replacement retains any existing transport discriminator.
           var map = try ServerFile.object(after)
           for key in file.keys { map = map[key] as? ServerFile.Object ?? [:] }

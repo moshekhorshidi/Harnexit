@@ -224,7 +224,7 @@ struct HomeView: View {
       if !repo.shareable.isEmpty { return "\(repo.shareable.count) to share" }
       return repo.branch ?? "Connected"
     case .trash:
-      let count = model.library?.trash?.count ?? 0
+      let count = model.library?.trashCount ?? 0
       return count == 0 ? nil : "\(count) in Trash"
     default: return nil
     }
