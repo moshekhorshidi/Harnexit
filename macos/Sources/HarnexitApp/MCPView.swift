@@ -113,13 +113,22 @@ struct MCPView: View {
           model.refresh(localOnly: true)
         }
       }
-      .confirmationDialog("Remove this server?", isPresented: $removing) {
-        Button("Remove " + name, role: .destructive) { save(nil) }
+      .confirmationDialog("Move this server to Trash?", isPresented: $removing) {
+        Button("Move to Trash", role: .destructive) {
+          guard let item = file, let key = selectedName else { return }
+          model.changeLibrary(done: "Moved " + key + " to Trash.") {
+            try $0.trashServer(item, name: key)
+          }
+        }
+        Button("Cancel", role: .cancel) {}
       } message: {
         let target = file
         let path = target?.id ?? ""
         let readers = target?.readers ?? ""
-        Text(verbatim: "Remove \(name) from \(path) for \(readers)? Other servers stay in place.")
+        Text(
+          verbatim:
+            "Remove \(name) from \(path) for \(readers)? Other servers stay in place. Restore it from Trash."
+        )
       }
   }
   func chooseFirst() {
@@ -160,69 +169,91 @@ struct MCPView: View {
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 6) {
             if visible.isEmpty { Text("No matching servers").foregroundStyle(Palette.detail) }
-            ForEach(visible) { item in
-              if item.entries.isEmpty { entry(item, nil) }
-              ForEach(matchingKeys(item), id: \.self) { key in entry(item, key) }
-            }
+            ForEach(serverRows) { row in entry(row.file, row.key) }
           }
         }
       }.padding(16).frame(
         minWidth: 190, idealWidth: 245, maxWidth: 285, maxHeight: .infinity, alignment: .top
       ).background(Palette.surface)
       Divider()
-      ScrollView {
-        VStack(alignment: .leading, spacing: 20) {
-          if let item = file, selectedPath != nil {
-            Label(selectedName ?? item.target.rawValue, systemImage: "server.rack").scaledFont(
-              .title, weight: .bold)
-            Text("Used by " + item.readers).scaledFont(.body).foregroundStyle(Palette.detail)
-            if selectedName != nil {
-              if !endpoint.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                  Text("Server address").scaledFont(.headline)
-                  Text(endpoint).textSelection(.enabled).foregroundStyle(Palette.detail)
-                  Divider()
-                  connection
-                }.flowPanel()
-                if !item.manual {
-                  ActionRow {
-                    Button("Sync to…") { planSync(item) }
-                      .buttonStyle(HarnexitButtonStyle(primary: true)).disabled(model.busy)
-                    Button("Edit address…") { editing = true }
-                  }
-                }
-              } else {
-                Label("Local or custom server", systemImage: "terminal").scaledFont(.headline)
-                Text(
-                  "Harnexit only tests HTTPS addresses. It won’t run a local command. Open the configuration to manage this server."
-                )
-              }
-            } else {
-              Text(
-                item.manual
-                  ? "Harnexit couldn’t read this configuration safely. Open the file to review it."
-                  : "No servers are configured in this file. Add a server to give your harness access to external tools."
-              ).fixedSize(horizontal: false, vertical: true)
-            }
-            advanced(item)
-          } else {
-            Text(visible.isEmpty ? "No servers for this harness" : "Choose a server").scaledFont(
-              .title2, weight: .bold)
-            Text(
-              "An MCP server gives a harness access to extra tools. Select one to check its connection or add a new one."
-            )
-          }
-          Divider()
-          Label("New to MCP?", systemImage: "lightbulb").scaledFont(.headline)
-          Text(
-            "Try Microsoft Learn to see how a harness can search documentation. The example only fills in the form."
-          ).foregroundStyle(Palette.detail)
-          Button("Try example") { begin(example: true) }
-        }.frame(maxWidth: 760, alignment: .leading).padding(24).frame(
-          maxWidth: .infinity, alignment: .leading)
+      VStack(spacing: 0) {
+        ScrollView {
+          serverDetails.frame(maxWidth: 760, alignment: .leading).padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Divider()
+        Button {
+          begin(example: true)
+        } label: {
+          Label("Try the Microsoft Learn example", systemImage: "lightbulb")
+            .scaledFont(.callout).padding(.vertical, 10).contentShape(Rectangle())
+        }
+        .buttonStyle(.link)
+        .help("Fill in a sample server without saving it.")
+        .padding(.horizontal, 24).frame(maxWidth: .infinity, alignment: .leading)
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
+
+  @ViewBuilder var serverDetails: some View {
+    VStack(alignment: .leading, spacing: 20) {
+      if let item = file, selectedPath != nil {
+        VStack(alignment: .leading, spacing: 6) {
+          Label(selectedName ?? item.target.rawValue, systemImage: "server.rack")
+            .scaledFont(.title, weight: .bold)
+          Text("Used by " + item.readers).foregroundStyle(Palette.detail)
+        }
+        if selectedName != nil {
+          if !endpoint.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+              Text("Server address").scaledFont(.headline)
+              Text(endpoint).textSelection(.enabled).foregroundStyle(Palette.detail)
+              if !item.manual {
+                ActionRow {
+                  Button("Sync to…") { planSync(item) }
+                    .buttonStyle(HarnexitButtonStyle(primary: true)).disabled(model.busy)
+                  Button("Edit address…") { editing = true }
+                }
+              }
+              Divider()
+              connection
+            }.flowPanel()
+          } else {
+            Label("Local or custom server", systemImage: "terminal").scaledFont(.headline)
+            Text(
+              "Harnexit only tests HTTPS addresses. Edit the configuration file to manage this server."
+            )
+          }
+        } else {
+          Text(
+            item.manual
+              ? "Harnexit couldn’t read this configuration safely. Open the file to review it."
+              : "No servers are configured in this file. Add a server to give your harness access to external tools."
+          )
+          .fixedSize(horizontal: false, vertical: true)
+        }
+        configuration(item)
+
+      } else {
+        Text(visible.isEmpty ? "No servers for this harness" : "Choose a server").scaledFont(
+          .title2, weight: .bold)
+        Text("Select a server to check its connection or add a new one.")
+      }
+    }
+  }
+
+  private struct ServerRow: Identifiable {
+    let file: ServerFile
+    let key: String?
+    var id: String { file.id + "\u{0}" + (key ?? "") }
+  }
+  private var serverRows: [ServerRow] {
+    visible.flatMap { file -> [ServerRow] in
+      if file.entries.isEmpty { return [ServerRow(file: file, key: nil)] }
+      return matchingKeys(file).map { ServerRow(file: file, key: $0) }
+    }
+  }
+
   func entry(_ item: ServerFile, _ key: String?) -> some View {
     let active = selectedPath == item.id && selectedName == key
     return WorkspaceChoice(
@@ -236,27 +267,27 @@ struct MCPView: View {
         }
       })
   }
-  func advanced(_ item: ServerFile) -> some View {
-    DisclosureGroup("Advanced settings") {
-      VStack(alignment: .leading, spacing: 12) {
-        Text(item.id).textSelection(.enabled)
-        ActionRow {
-          Button("Edit configuration…") { model.editFile(item.id) }
-          Button("Show in Finder") {
-            if let home = model.home {
-              NSWorkspace.shared.activateFileViewerSelecting([home.appendingPathComponent(item.id)])
-            }
+  func configuration(_ item: ServerFile) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Configuration file").scaledFont(.headline)
+      Label(item.id, systemImage: "doc.text").textSelection(.enabled).foregroundStyle(
+        Palette.detail)
+      ActionRow {
+        Button("Edit configuration…") { model.editFile(item.id) }
+        Button("Show in Finder") {
+          if let home = model.home {
+            NSWorkspace.shared.activateFileViewerSelecting([home.appendingPathComponent(item.id)])
           }
         }
         if selectedName != nil && !item.manual {
           Button(role: .destructive) {
             removing = true
           } label: {
-            Label("Remove server…", systemImage: "minus.circle")
+            Label("Move to Trash…", systemImage: "trash")
           }
         }
-      }.padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
-    }
+      }
+    }.flowPanel()
   }
   var address: String { endpoint.trimmingCharacters(in: .whitespacesAndNewlines) }
   var connection: some View {
@@ -267,7 +298,7 @@ struct MCPView: View {
         Label("Connection not tested", systemImage: "circle.dashed").foregroundStyle(Palette.detail)
       }
       Button(testing ? "Testing…" : "Test connection") { test() }.buttonStyle(
-        HarnexitButtonStyle(primary: !editing)
+        HarnexitButtonStyle(primary: false)
       ).disabled(testing || MCPConfig.endpointComponents(address) == nil)
       Text("Checks the address and lists available tools without sending credentials.").scaledFont(
         .caption
@@ -391,7 +422,7 @@ struct MCPView: View {
     endpoint = ""
     report = nil
   }
-  func save(_ value: String?) {
+  func save(_ value: String) {
     guard let home = model.home else { return }
     let current = file
     let key = selectedName ?? name.identifierWithHyphens
@@ -408,14 +439,14 @@ struct MCPView: View {
           )
         }
         try ContextShare.save(home: home, path: current.id, before: current.original, text: text)
-      } else if let value, adding {
+      } else if adding {
         try MCPConfig(target: target, name: key, endpoint: value).create(in: home)
       } else {
         throw HubError("Refresh this workspace before editing.")
       }
     } done: { _ in
       serverQuery = ""
-      if value != nil { savedServer = (current?.id ?? target.configurationPath, key) }
+      savedServer = (current?.id ?? target.configurationPath, key)
       editing = false
       filter = nil
       reset()

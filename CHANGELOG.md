@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- Distinguish same-named MCP servers by file and show the configuration actions beside each other. The Microsoft Learn example now sits in the footer.
+- Read OpenCode servers under either `mcp` or `mcp.servers` and preserve the existing layout when editing or syncing.
+- Move supported MCP entries to workspace Trash. Restore checks the backup and stops if a newer edit would be overwritten. Configuration backups remain separate from Trash.
+
 ## 0.7.0
 
 - Sync an HTTPS MCP server to multiple tools in the same workspace. Preview each generated entry and review address conflicts before applying.

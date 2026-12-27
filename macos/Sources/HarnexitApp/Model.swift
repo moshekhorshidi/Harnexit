@@ -669,7 +669,9 @@ struct FileEditor: Identifiable, Sendable {
       try $0.deleteFromTrash(item.id)
     }
   }
-  func emptyTrash(expected: [UUID]) {
-    changeLibrary(done: "Trash emptied.") { try $0.emptyTrash(expected: expected) }
+  func emptyTrash(expected: [UUID], servers: [TrashedServer]) {
+    changeLibrary(done: "Trash emptied.") {
+      try $0.emptyTrash(expected: expected, servers: servers)
+    }
   }
 }

@@ -270,10 +270,10 @@ struct WorkspaceToolSheet: View {
         Label(
           "Choose an HTTPS server in MCP servers, then select Sync to…", systemImage: "server.rack")
         Label(
-          "Review new and conflicting addresses across harnesses.",
+          "Open an MCP configuration directly or reveal it in Finder.",
           systemImage: "doc.on.doc")
         Label(
-          "Undo a sync before closing its summary.",
+          "Restore removed MCP servers from Trash → Manage → Restore.",
           systemImage: "arrow.uturn.backward")
       case .activity:
         if model.busy {

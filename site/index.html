@@ -175,7 +175,7 @@ figure{margin-top:28px}figure img{display:block;width:100%;height:auto;border:1p
 <button id="menu" aria-expanded="false" aria-controls="side" aria-label="Contents"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 <a class="brand" href="#overview"><svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#062B2B"/><g fill="none" stroke="#B3EFDE" stroke-width="83"><path d="M293.6 688.8A281 281 0 0 1 290.6 339"/><path d="M316.8 309.9A281 281 0 1 1 320.4 717.5"/></g><rect x="614" y="212" width="180" height="180" rx="53" fill="#062B2B"/><rect x="629" y="227" width="150" height="150" rx="38" fill="#3BB095"/></svg>Harnexit<span>Docs</span></a>
 <nav class="links" aria-label="Site"><a href="#overview" data-g="Get started">Get started</a><a href="#inspect" data-g="Guides">Guides</a><a href="#support" data-g="Reference">Reference</a><a href="#developer" data-g="About">About</a></nav>
-<div class="right"><span class="ver">v0.7.0</span><a class="gh" href="https://github.com/moshekhorshidi/Harnexit" aria-label="Harnexit on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>GitHub</span></a></div>
+<div class="right"><span class="ver">v0.7.1</span><a class="gh" href="https://github.com/moshekhorshidi/Harnexit" aria-label="Harnexit on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>GitHub</span></a></div>
 </header>
 
 <div class="wrap">
@@ -186,7 +186,7 @@ figure{margin-top:28px}figure img{display:block;width:100%;height:auto;border:1p
 <main>
 
 
-<section id="overview" class="on" data-g="Get started" data-n="Overview"><div class="hero"><p class="badge">Version 0.7.0 · macOS 14 or later</p>
+<section id="overview" class="on" data-g="Get started" data-n="Overview"><div class="hero"><p class="badge">Version 0.7.1 · macOS 14 or later</p>
 <h1 tabindex="-1">Harnexit documentation</h1>
 <p class="lead">Harnexit is a native Mac app and command-line tool for the files coding agents read: skills, instructions, rules, hooks, settings and MCP servers. It shows which tools read each file, and lets you review every change before it is written or shared.</p>
 <div class="go"><a href="#install">Get started</a><a href="#quickstart">Try the demo</a></div></div>
@@ -233,7 +233,7 @@ brew harnexit install</pre>
 <pre data-label="Terminal">brew list --versions harnexit
 brew test moshekhorshidi/harnexit/harnexit
 harnexit --version</pre>
-<p>If the compiler stopped in <code>MCPView.swift</code>, run <code>brew update</code> and retry the install. For MCP sync, the app should report <code>0.7.0</code>.</p>
+<p>If the compiler stopped in <code>MCPView.swift</code>, run <code>brew update</code> and retry the install. For MCP Trash support, the app should report <code>0.7.1</code>.</p>
 <h2>Update or uninstall</h2>
 <p>Quit Harnexit before updating, then run:</p>
 <pre data-label="Terminal">brew update
@@ -405,6 +405,11 @@ Read the diff. Report bugs with the file and line. Don't edit files.
 <ol><li>Open MCP servers and choose Add server.</li><li>Choose the harness, then enter a name and an HTTPS address. The address cannot contain a user name, password, query or fragment.</li><li>Optionally, choose Test connection.</li><li>Review the entry and save it.</li></ol>
 <p>A name can contain spaces. The form shows the key that will be saved, with hyphens between words, and flags a name that an existing server already uses in any letter case.</p>
 <p>Harnexit updates existing files only when it can do so without losing anything. Files with comments or unusual structure open in the file editor instead. The <a href="#locations">location reference</a> lists the file and format for each tool.</p>
+<h2>Manage a saved server</h2>
+<figure><img src="mcp-servers.png" alt="MCP server details showing the tool, file path, Edit configuration, Show in Finder and Move to Trash"><figcaption>Check the tool name and file path when servers share a name.</figcaption></figure>
+<p>OpenCode entries may appear under <code>mcp</code> or <code>mcp.servers</code>. Harnexit preserves the existing layout.</p>
+<p>Select a server to see its configuration file. Choose <strong>Edit configuration</strong> or <strong>Show in Finder</strong>. For supported entries, <strong>Move to Trash</strong> removes just that server from the file for every tool that reads it.</p>
+<p>To bring a server back, open <strong>Trash → Manage → Restore</strong>. Restore newer removals from the same file first. Harnexit stops if the configuration has changed. Only restore trusted servers, since tools can run local commands. Removing a Trash entry leaves separate file backups intact. These can contain credentials.</p>
 <h2>Sync a server across tools</h2>
 <ol><li>Select a saved HTTPS server and choose <strong>Sync to…</strong>. Choose one or more destinations in this workspace. Files shared by multiple tools appear once.</li>
 <li>Choose <strong>Review changes…</strong>. Check the name, HTTPS address and proposed JSON or TOML entry for each file. Make sure the address itself contains no secrets.</li>
@@ -519,6 +524,8 @@ harnexit --help</pre>
 
 <section id="releases" data-g="Reference" data-n="Release notes"><h1 tabindex="-1">Release notes</h1>
 <p class="lead">What changed in recent versions. The full history is in the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CHANGELOG.md">changelog</a>.</p>
+<h2>0.7.1</h2>
+<p><a href="#mcp">Manage MCP servers</a> directly from the configuration panel. Restore removed servers from Trash and edit existing OpenCode configurations in either supported layout.</p>
 <h2>0.7.0</h2>
 <p><a href="#mcp">Sync an HTTPS MCP server</a> across tools. Review address changes, apply once and undo before closing the summary.</p>
 <h2>0.6.0</h2>
@@ -692,7 +699,7 @@ harnexit --help</pre>
 <h2>The project</h2>
 <a class="repo" href="https://github.com/moshekhorshidi/Harnexit"><span class="rname"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/></svg>moshekhorshidi / <b>Harnexit</b></span>
 <p>Explore and manage coding agent files from a native Mac app or Terminal.</p>
-<span class="meta"><span><i></i>Swift</span><span>MIT license</span><span>Version 0.7.0</span></span></a>
+<span class="meta"><span><i></i>Swift</span><span>MIT license</span><span>Version 0.7.1</span></span></a>
 <h2>Contribute</h2>
 <p>Bug reports, ideas and pull requests are welcome. Start with the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CONTRIBUTING.md">contributing guide</a>, see what is planned in the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/ROADMAP.md">roadmap</a>, or pick a <a href="https://github.com/moshekhorshidi/Harnexit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22">good first issue</a>.</p>
 </section>
@@ -703,7 +710,7 @@ harnexit --help</pre>
 <div><b>Documentation</b><a href="#install">Installation</a><a href="#quickstart">Quick start</a><a href="#cli">Command line</a><a href="#trouble">Troubleshooting</a></div>
 <div><b>Project</b><a href="https://github.com/moshekhorshidi/Harnexit">GitHub repository</a><a href="#releases">Release notes</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/ROADMAP.md">Roadmap</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/SECURITY.md">Security policy</a></div>
 <div><b>About</b><a href="#developer">The developer</a><a href="mailto:moshekhorshidi@gmail.com">Email Moshe</a><a href="https://github.com/moshekhorshidi">GitHub profile</a><a href="https://github.com/moshekhorshidi/Harnexit/blob/main/LICENSE">MIT license</a></div>
-<p class="copyright">© 2026 Harnexit contributors. Documentation for Harnexit 0.7.0.</p>
+<p class="copyright">© 2026 Harnexit contributors. Documentation for Harnexit 0.7.1.</p>
 </footer>
 </main><aside id="toc" aria-label="On this page"></aside></div>
 
@@ -742,7 +749,7 @@ const go=first=>{let k=secs.findIndex(s=>'#'+s.id===location.hash);if(k<0)k=0;if
   const s=secs[k],P=secs[k-1],N=secs[k+1];document.title=(k?name(s)+' - ':'')+'Harnexit documentation';
   document.querySelectorAll('.links a').forEach(a=>a.dataset.g===s.dataset.g?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'));
   $('pager').innerHTML=(P?`<a href="#${P.id}"><span>Previous</span>${name(P)}</a>`:'')+(N?`<a class="next" href="#${N.id}"><span>Next</span>${name(N)}</a>`:'');
-  $('pagefoot').innerHTML=`<span>Updated for Harnexit 0.7.0 · <a href="#releases">Release notes</a></span><a href="${repo}/issues/new?title=${encodeURIComponent('Docs: '+name(s))}">Report an issue with this page</a>`;
+  $('pagefoot').innerHTML=`<span>Updated for Harnexit 0.7.1 · <a href="#releases">Release notes</a></span><a href="${repo}/issues/new?title=${encodeURIComponent('Docs: '+name(s))}">Report an issue with this page</a>`;
   heads=[...s.querySelectorAll('h2')];$('toc').innerHTML=heads.length>1?'<div><p>On this page</p>'+heads.map((x,i)=>`<button id="toc-${i}">${x.textContent}</button>`).join('')+'</div>':'';
   heads.forEach((x,i)=>{const b=$('toc-'+i);if(b)b.onclick=()=>x.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})});
   scrollTo(0,0);if(!first){s.querySelector('h1').focus({preventScroll:true});links[k].scrollIntoView({block:'nearest'})}spy()};

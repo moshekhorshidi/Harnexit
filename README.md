@@ -62,6 +62,10 @@ Open **MCP servers**, select an HTTPS server and choose **Sync to…**. Pick one
 
 Only the name and HTTPS address travel between tools. Configure authentication separately. [See supported destinations and limits](https://moshekhorshidi.github.io/Harnexit/#mcp).
 
+### Manage a server
+
+Select the server under its tool name. **Edit configuration**, **Show in Finder** and **Move to Trash** sit together under **Configuration file**. Removing a server affects all tools using that file. To restore it, choose **Trash → Manage → Restore**. [Recovery details](docs/getting-started.md#restore-an-mcp-server)
+
 ## Review an AI repair
 
 Open **Health → Export report or prepare AI repairs**. Export the findings or select files to copy into a temporary folder. Harnexit sends nothing to an AI service.
@@ -113,7 +117,7 @@ brew untap moshekhorshidi/harnexit
 | Reuse a setup across projects | **Projects** groups skills for a reviewed sync. |
 | Connect and sync an MCP server | **MCP servers** tests HTTPS endpoints and previews changes across tools. |
 | Share a change with teammates | **Harnexit Git Sync** shows diffs and can push selected files to a review branch. |
-| Undo a change | **Skill library** restores earlier revisions. **Trash** restores removed library entries. |
+| Undo a change | **Skill library** restores earlier revisions. **Trash** restores removed skills and MCP servers. |
 
 Supported tools include Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi and GitHub Copilot. See [paths and compatibility](docs/architecture.md) for discovery limits. Open **Documentation** in the app for the GitHub Pages guide. For the bundled copy, choose **Help → Offline Guide**.
 

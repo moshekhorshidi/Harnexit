@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import SkillInventory
@@ -19,6 +20,8 @@ public struct LibraryState: Codable, Sendable {
   public var ownedCopies: Set<String>?
   public var profiles: [String: [UUID]] = [:]
   public var trash: [TrashedSkill]?
+  public var serverTrash: [TrashedServer]?
+  public var trashCount: Int { (trash?.count ?? 0) + (serverTrash?.count ?? 0) }
 
   /// Revisions that pruning `item` would delete: all except its current revision
   /// and any revision that is installed in a harness.
@@ -38,6 +41,15 @@ public struct TrashedSkill: Codable, Identifiable, Sendable {
   public var ownedCopies: [String]
   public var id: UUID { asset.id }
 }
+public struct TrashedServer: Identifiable, Codable, Equatable, Sendable {
+  public let id: UUID
+  public let name: String
+  public let path: String
+  public let removedAt: Date
+  fileprivate let backup: String
+  fileprivate let checksum: Data
+}
+
 public struct Plan: Sendable {
   public let name: String
   public let harness: Harness
@@ -66,6 +78,7 @@ private struct Transaction: Codable {
 }
 
 public final class Library {
+  private let workspace: URL
   private let home: Directory
   private let vault: Directory
   private let objects: Directory
@@ -76,6 +89,7 @@ public final class Library {
 
   public convenience init(home url: URL) throws { try self.init(home: url, readOnly: false) }
   private init(home url: URL, readOnly: Bool) throws {
+    workspace = url
     self.readOnly = readOnly
     home = try Directory(home: url)
     vault = try Self.vault(in: home, create: !readOnly)
@@ -621,13 +635,68 @@ public final class Library {
     }
   }
 
-  /// Deletes every trashed entry the user reviewed. Cannot be undone.
-  public func emptyTrash(expected: [UUID]) throws {
+  // Keep only a reference to the editor's private backup, never credentials in library.json.
+  public func trashServer(_ file: ServerFile, name: String) throws {
     try locked { state in
-      guard (state.trash ?? []).map(\.id) == expected else {
+      guard file.entries[name] != nil, !file.manual else {
+        throw HubError("Review this server in the file editor.")
+      }
+      let text = try file.changing(name, to: nil)
+      guard
+        let backup = try ContextShare.save(
+          home: workspace, path: file.id, before: file.original, text: text)
+      else {
+        throw HubError("No server backup was created.")
+      }
+      let item = TrashedServer(
+        id: UUID(), name: name, path: file.id, removedAt: Date(), backup: backup,
+        checksum: Data(SHA256.hash(data: Data(file.original.utf8))))
+      state.serverTrash = (state.serverTrash ?? []) + [item]
+      do { try save(state) } catch {
+        try ContextShare.save(home: workspace, path: file.id, before: text, text: file.original)
+        throw error
+      }
+    }
+  }
+
+  public func manageServerTrash(_ item: TrashedServer, restore: Bool) throws {
+    try locked { state in
+      guard state.serverTrash?.contains(item) == true else {
+        throw HubError("Refresh Trash and try again.")
+      }
+      if restore {
+        let prefix = try Self.vaultName(in: home) + "/replaced/"
+        guard item.backup.hasPrefix(prefix), !item.backup.dropFirst(prefix.count).contains("/"),
+          let file = ServerFile.discover(workspace).first(where: { $0.id == item.path }),
+          let original = try ContextShare.read(home: workspace, path: item.backup),
+          Data(SHA256.hash(data: Data(original.utf8))) == item.checksum
+        else { throw HubError("The original configuration or its backup is missing or changed.") }
+        let prior = ServerFile(target: file.target, path: file.id, text: original)
+        guard prior.entries[item.name] != nil else {
+          throw HubError("The backup doesn't contain this server.")
+        }
+        let expected = try prior.changing(item.name, to: nil)
+        guard expected.utf8.elementsEqual(file.original.utf8) else {
+          throw HubError(
+            "The configuration changed. Restore newer removals first or review the backup at "
+              + item.backup)
+        }
+        try ContextShare.save(home: workspace, path: item.path, before: expected, text: original)
+      }
+      state.serverTrash?.removeAll { $0.id == item.id }
+      if state.serverTrash?.isEmpty == true { state.serverTrash = nil }
+      try save(state)
+    }
+  }
+
+  /// Deletes every trashed entry the user reviewed. Cannot be undone.
+  public func emptyTrash(expected: [UUID], servers: [TrashedServer] = []) throws {
+    try locked { state in
+      guard (state.trash ?? []).map(\.id) == expected, (state.serverTrash ?? []) == servers else {
         throw HubError("Trash changed. Review it again.")
       }
       state.trash = nil
+      state.serverTrash = nil
       try save(state)
       collect(state)
     }
@@ -770,6 +839,7 @@ extension Library {
       archived.ownedCopies = []
       // Backups hold the library and profiles. Trash is local and not exported.
       archived.trash = nil
+      archived.serverTrash = nil
       try backup.atomic("library.json", encoder.encode(archived))
       try revisions.flush()
       try backup.flush()
@@ -797,6 +867,7 @@ extension Library {
       archived.deployments = [:]
       archived.ownedCopies = []
       archived.trash = state.trash
+      archived.serverTrash = state.serverTrash
       try save(archived)
     }
   }

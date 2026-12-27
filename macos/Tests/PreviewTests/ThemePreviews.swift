@@ -32,6 +32,12 @@ import Testing
   try MCPConfig(
     target: .claude, name: "microsoft-learn", endpoint: "https://learn.microsoft.com/api/mcp"
   ).create(in: home)
+  if ProcessInfo.processInfo.environment["HARNEXIT_MCP_ONLY"] != nil {
+    try Data(#"{"mcp":{"docs":{"type":"remote","url":"https://example.org/docs"}}}"#.utf8)
+      .write(to: home.appendingPathComponent("opencode.json"))
+    let config = home.appendingPathComponent(".codex/config.toml")
+    try Data("[mcp_servers.docs]\nurl = \"https://example.org/docs\"\n".utf8).write(to: config)
+  }
   let live = Model()
   live.home = home
   live.installations = model.installations
@@ -185,6 +191,13 @@ import Testing
           let png = try #require(bitmap.representation(using: .png, properties: [:]))
           try png.write(to: output.appendingPathComponent("\(name)-\(suffix).png"))
         }
+        try await render(
+          "servers",
+          MCPView(
+            name: "microsoft-learn", endpoint: "https://learn.microsoft.com/api/mcp",
+            files: ServerFile.discover(home), selectedPath: ".mcp.json",
+            selectedName: "microsoft-learn"
+          ).scaledControls().workspaceSurface(), model: live)
         if ProcessInfo.processInfo.environment["HARNEXIT_MCP_ONLY"] != nil {
           let source = try #require(ServerFile.discover(home).first { $0.id == ".mcp.json" })
           let plan = try MCPSync(home: home, file: source, name: "microsoft-learn")
@@ -198,13 +211,6 @@ import Testing
             sheet: true, model: firstProject)
         }
         try await render("empty-projects", Workspace(section: .projects), model: firstProject)
-        try await render(
-          "servers",
-          MCPView(
-            name: "microsoft-learn", endpoint: "https://learn.microsoft.com/api/mcp",
-            files: ServerFile.discover(home), selectedPath: ".mcp.json",
-            selectedName: "microsoft-learn"
-          ).scaledControls().workspaceSurface(), model: live)
         try await render(
           "first-server", MCPView(loaded: true).scaledControls().workspaceSurface(), model: live)
         try await render(
