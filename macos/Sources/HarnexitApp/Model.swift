@@ -52,7 +52,7 @@ struct FileEditor: Identifiable, Sendable {
       ([Date().formatted(date: .omitted, time: .standard) + "  " + event] + activity).prefix(5))
   }
   @Published var trustRequest: TrustRequest?
-  @Published var home: URL?
+  @Published var home: URL? { didSet { if oldValue != home { dismissedFindings.removeAll() } } }
   @Published var installations: [Installation] = []
   @Published var context: ContextInventory?
   /// The tool the Context screens are filtered by, kept across kinds.
@@ -61,7 +61,6 @@ struct FileEditor: Identifiable, Sendable {
   @Published var contextVersion = 0 {
     didSet {
       doctorTask?.cancel()
-      dismissedFindings.removeAll()
       healthReport = nil
       healthProblem = nil
       searchIndex?.cancel()

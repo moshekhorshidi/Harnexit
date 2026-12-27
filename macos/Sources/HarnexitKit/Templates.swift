@@ -137,7 +137,8 @@ public enum Templates {
     try ContextShare.validate(path: path, text: text)
     if path.hasSuffix(".toml") {
       var fields = [String: String]()
-      var lines = text.components(separatedBy: "\n").makeIterator()
+      var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        .makeIterator()
       while let line = lines.next() {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
@@ -183,7 +184,7 @@ public enum Templates {
     }
     if path.hasSuffix(".toml") {
       let old = "developer_instructions = " + (try quote(info.body))
-      var lines = text.components(separatedBy: "\n")
+      var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
       guard let index = lines.firstIndex(of: old) else {
         throw HubError("Edit multiline TOML in the raw editor.")
       }
@@ -198,7 +199,7 @@ public enum Templates {
     let info = try inspect(text, path: path)
     guard let old = info.fields["name"] else { return text }
     let toml = path.hasSuffix(".toml")
-    var lines = text.components(separatedBy: "\n")
+    var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
     let end = toml ? lines.count : lines.dropFirst().firstIndex(of: "---") ?? 0
     guard let i = lines[..<end].firstIndex(where: { $0.hasPrefix(toml ? "name =" : "name:") }),
       [

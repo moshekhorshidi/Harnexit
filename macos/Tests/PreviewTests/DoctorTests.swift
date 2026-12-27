@@ -133,7 +133,12 @@ private func scan(_ root: URL) throws -> WorkspaceDoctor {
   #expect(pair.alternatives.first != pair.id)
   model.dismissedFindings.insert(duplicate)
   model.contextVersion += 1
+  #expect(model.dismissedFindings.contains(duplicate))
+  await model.scanHealth()
+  #expect(model.dismissedFindings.contains(duplicate))
+  model.home = nil
   #expect(model.dismissedFindings.isEmpty)
+  model.contextVersion += 1
   #expect(model.healthReport == nil)
   #expect(model.doctorTask == nil)
 }

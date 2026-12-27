@@ -58,7 +58,9 @@ Choose **Try demo workspace**, then **Health**. Compare two copies of a sample s
 
 ## Sync an MCP server across tools
 
-Open **MCP servers**, select an HTTPS server and choose **Sync to…**. Pick one or more destinations, review the address and file for each, then apply. Harnexit converts the entry to the destination format. You can undo the sync before closing the summary.
+In a project, open **MCP servers**, select an HTTPS server and choose **Sync to…**. Pick one or more destinations, review the address and file for each, then apply. Harnexit converts the entry to the destination format. You can undo the sync before closing the summary.
+
+In your home folder, automatic setup and sync are limited to Codex and Cursor. Open a project for other tools. Harnexit preserves OpenCode permission order when updating MCP servers.
 
 Only the name and HTTPS address travel between tools. Configure authentication separately. [See supported destinations and limits](https://moshekhorshidi.github.io/Harnexit/#mcp).
 

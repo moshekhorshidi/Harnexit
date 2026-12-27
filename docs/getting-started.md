@@ -33,7 +33,7 @@ For an independent copy, [build from a clone](../README.md#run-from-a-checkout).
 
 ## Verify installation
 
-Run these commands after a source install. For MCP Trash support, verify that the CLI reports `harnexit 0.7.1`.
+Run these commands after a source install. After upgrading, verify that the CLI reports `harnexit 0.7.2`.
 
 ```sh
 brew list --versions harnexit
@@ -58,6 +58,8 @@ harnexit app
 
 ## Sync an MCP server
 
+Use a project folder for project-specific configuration. In the home folder, automatic setup and sync support Codex and Cursor only. A project containing `.claude/projects` still uses project settings.
+
 1. In a disposable project, open **MCP servers**. Select a saved HTTPS server. To try a sample, choose Microsoft Learn and save it for Claude Code.
 2. Choose **Sync to…**. Select **Codex** and **Cursor**. Each row shows the file that would change. Claude Code and GitHub Copilot share one destination. Antigravity and Antigravity CLI share another.
 3. Choose **Review changes…**. Inspect each proposed entry and the address it would replace. Check that the URL itself contains no secrets. **Back** changes your selection. **Cancel** writes nothing.
@@ -78,7 +80,7 @@ Removing an item from Trash leaves separate file backups in the workspace vault.
 
 ## Understand Workspace Health
 
-Home shows the latest local scan. Select Health below Home to see the findings in priority order. Compare duplicate skills or overrides side by side, or open an editable file. Dismiss hides a finding in the report until the next scan without changing the totals.
+Home shows the latest local scan. Select Health below Home to see the findings in priority order. Compare duplicate skills or overrides side by side, or open an editable file. Dismiss hides an unchanged finding across scans while the workspace stays open without changing the totals.
 
 On macOS, run `harnexit health .` (alias `harnexit doctor .`) for counts only. In CI, `harnexit health --check .` returns 2 for critical findings, warnings or incomplete checks, 1 for a scan error and 0 for hints alone or no findings.
 

@@ -29,8 +29,7 @@ struct TemplateBrowser: View {
   var targets: [ContextShare.Target] {
     ContextShare.destinations(kind: kind, name: "name", userScope: global).filter { target in
       if let source {
-        return (target.path as NSString).deletingLastPathComponent
-          == (source.path as NSString).deletingLastPathComponent
+        return source.path.hasPrefix((target.path as NSString).deletingLastPathComponent + "/")
       }
       return !agent || [".claude/", ".cursor/", ".codex/"].contains(where: target.path.hasPrefix)
     }
@@ -167,6 +166,10 @@ struct TemplateBrowser: View {
         + ". Report findings with file references, impact and concrete recommendations. Identify any checks you could not perform."
     step = 1
   }
+  static func duplicatePath(_ source: String, name: String) -> String {
+    let directory = (source as NSString).deletingLastPathComponent
+    return directory + "/" + name + "." + (source as NSString).pathExtension
+  }
   func preview() throws {
     guard targets.indices.contains(index),
       kind == .instructions
@@ -176,7 +179,12 @@ struct TemplateBrowser: View {
         "Choose a supported destination and a lowercase name with letters, digits or hyphens.")
     }
     let target = targets[index]
-    let path = target.path.replacingOccurrences(of: "/name.", with: "/" + name + ".")
+    let path: String
+    if let source {
+      path = Self.duplicatePath(source.path, name: name)
+    } else {
+      path = target.path.replacingOccurrences(of: "/name.", with: "/" + name + ".")
+    }
     let before = try ContextShare.read(home: home, path: path)
     let output: String
     if agent {

@@ -11,6 +11,9 @@ public enum MCPTarget: String, CaseIterable, Identifiable, Sendable {
   case copilot = "GitHub Copilot"
   case antigravity = "Antigravity"
   case antigravityCLI = "Antigravity CLI"
+  public static func available(in home: URL) -> [Self] {
+    ContextShare.userScope(home) ? [.codex, .cursor] : allCases
+  }
   public var readers: String {
     Self.allCases.filter { $0.configurationPath == configurationPath }.map(\.rawValue).joined(
       separator: ", ")
@@ -74,6 +77,10 @@ public struct MCPConfig: Sendable {
     }
   }
   public func create(in project: URL) throws {
+    guard MCPTarget.available(in: project).contains(where: { $0.configurationPath == relativePath })
+    else {
+      throw HubError("Open a project folder to create this configuration.")
+    }
     let parts = relativePath.split(separator: "/").map(String.init)
     var parent = try Directory(home: project)
     for part in parts.dropLast() { parent = try parent.child(part, create: true) }
@@ -103,9 +110,12 @@ public struct ServerFile: Identifiable, Sendable {
   }
   public static func discover(_ home: URL) -> [Self] {
     var paths = Dictionary(
-      MCPTarget.allCases.map { ($0.configurationPath, $0) }, uniquingKeysWith: { a, _ in a })
-    paths["opencode.jsonc"] = .opencode
-    paths[".github/mcp.json"] = .copilot
+      MCPTarget.available(in: home).map { ($0.configurationPath, $0) },
+      uniquingKeysWith: { a, _ in a })
+    if !ContextShare.userScope(home) {
+      paths["opencode.jsonc"] = .opencode
+      paths[".github/mcp.json"] = .copilot
+    }
     return paths.keys.sorted().compactMap { path in
       guard let text = try? ContextShare.read(home: home, path: path) else { return nil }
       return Self(target: paths[path]!, path: path, text: text)
@@ -134,7 +144,7 @@ public struct ServerFile: Identifiable, Sendable {
       try ContextShare.validate(path: path, text: text)
       if target == .codex {
         var current: String?
-        for line in text.components(separatedBy: "\n") {
+        for line in text.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }) {
           let row = line.trimmingCharacters(in: .whitespaces)
           if row.hasPrefix("[") {
             current = nil
@@ -193,14 +203,15 @@ public struct ServerFile: Identifiable, Sendable {
         throw fallback
       }
       let header = "[mcp_servers." + name + "]"
-      var lines = original.components(separatedBy: "\n")
+      let newline = original.contains("\r\n") ? "\r\n" : "\n"
+      var lines = original.components(separatedBy: newline)
       let matches = lines.indices.filter {
         lines[$0].trimmingCharacters(in: .whitespaces) == header
       }
       if matches.isEmpty, endpoint != nil, !original.contains("mcp_servers." + name),
         !original.contains("mcp_servers =")
       {
-        return original + "\n" + config.text
+        return original + newline + config.text.replacingOccurrences(of: "\n", with: newline)
       }
       guard matches.count == 1, let start = matches.first,
         !original.contains("mcp_servers." + name + ".")
@@ -222,7 +233,7 @@ public struct ServerFile: Identifiable, Sendable {
         lines.remove(at: index)
         lines.remove(at: start)
       }
-      return lines.joined(separator: "\n")
+      return lines.joined(separator: newline)
     }
     // Only rewrite strict JSON with unique keys. Leave JSONC comments in the editor.
     var root = try Self.object(original)
@@ -262,6 +273,7 @@ public struct ServerFile: Identifiable, Sendable {
       sample["mcp"] = servers
     }
     try update(&root, keys[...], sample)
+    if target == .opencode { return try replacingMCP(root) }
     return String(
       decoding: try JSONSerialization.data(
         withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),

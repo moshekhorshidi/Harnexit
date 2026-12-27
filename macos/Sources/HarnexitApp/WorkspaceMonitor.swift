@@ -31,6 +31,13 @@ final class WorkspaceMonitor {
       ])
   private static let roots = Set(paths.map { $0.prefix { $0 != "/" } })
   static func relevant(_ path: String, nested: Bool = true) -> Bool {
+    if path.hasPrefix(".claude/projects/") {
+      let parts = path.split(separator: "/")
+      if parts.count <= 3 { return true }
+      guard parts[3] == "memory", parts.count <= 6 else { return false }
+      return parts.count == 4 || path.lowercased().hasSuffix(".md")
+        || (parts.count == 5 && !parts[4].contains("."))
+    }
     // Instruction files count in any visible subfolder of a project.
     if nested, let name = path.split(separator: "/").last,
       ContextSource.nestedNames.contains(String(name)),

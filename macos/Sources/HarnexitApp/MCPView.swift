@@ -13,7 +13,15 @@ struct MCPView: View {
   @ViewState var filter: MCPTarget?
   @ViewState var selectedPath: String?
   @ViewState var selectedName: String?
-  @ViewState var removing = false
+  struct Removal {
+    let home: URL
+    let file: ServerFile
+    let name: String
+  }
+  @ViewState var removal: Removal?
+  var availableTargets: [MCPTarget] {
+    model.home.map { MCPTarget.available(in: $0) } ?? []
+  }
   @ViewState var syncPlan: MCPSync?
   var file: ServerFile? {
     if harness == .opencode && selectedPath == nil
@@ -99,6 +107,10 @@ struct MCPView: View {
               item.entries[savedServer.name] != nil
             {
               choose(item, savedServer.name)
+            } else if let item = Self.retainedSelection(
+              visible, path: selectedPath, name: selectedName)
+            {
+              choose(item, selectedName)
             } else {
               chooseFirst()
             }
@@ -113,24 +125,34 @@ struct MCPView: View {
           model.refresh(localOnly: true)
         }
       }
-      .confirmationDialog("Move this server to Trash?", isPresented: $removing) {
+      .confirmationDialog(
+        "Move this server to Trash?",
+        isPresented: Binding(
+          get: { removal != nil }, set: { if !$0 { removal = nil } }
+        ), presenting: removal
+      ) { request in
         Button("Move to Trash", role: .destructive) {
-          guard let item = file, let key = selectedName else { return }
-          model.changeLibrary(done: "Moved " + key + " to Trash.") {
-            try $0.trashServer(item, name: key)
+          guard model.home == request.home else { return }
+          model.changeLibrary(done: "Moved " + request.name + " to Trash.") {
+            try $0.trashServer(request.file, name: request.name)
           }
         }
         Button("Cancel", role: .cancel) {}
-      } message: {
-        let target = file
-        let path = target?.id ?? ""
-        let readers = target?.readers ?? ""
+      } message: { request in
         Text(
           verbatim:
-            "Remove \(name) from \(path) for \(readers)? Other servers stay in place. Restore it from Trash."
+            "Remove \(request.name) from \(request.file.id) for \(request.file.readers)? Other servers stay in place. Restore it from Trash."
         )
       }
   }
+
+  static func retainedSelection(_ files: [ServerFile], path: String?, name: String?) -> ServerFile?
+  {
+    guard let item = files.first(where: { $0.id == path }) else { return nil }
+    if let name { return item.entries[name] == nil ? nil : item }
+    return item.entries.isEmpty ? item : nil
+  }
+
   func chooseFirst() {
     let first = visible.first { !$0.entries.isEmpty } ?? visible.first
     if let first { choose(first, matchingKeys(first).first) } else { reset() }
@@ -145,7 +167,8 @@ struct MCPView: View {
   }
   func begin(example: Bool = false) {
     reset()
-    harness = example ? .claude : filter ?? .claude
+    let preferred: MCPTarget = example ? .claude : filter ?? .claude
+    harness = availableTargets.contains(preferred) ? preferred : .codex
     if example {
       name = "microsoft-learn"
       endpoint = "https://learn.microsoft.com/api/mcp"
@@ -164,7 +187,7 @@ struct MCPView: View {
           .onChange(of: serverQuery) { _, _ in chooseFirst() }
         Picker("Filter by harness", selection: $filter) {
           Text("All harnesses").tag(MCPTarget?.none)
-          ForEach(MCPTarget.allCases) { Text($0.rawValue).tag(Optional($0)) }
+          ForEach(availableTargets) { Text($0.rawValue).tag(Optional($0)) }
         }.workspacePicker().labelsHidden().onChange(of: filter) { _, _ in chooseFirst() }
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 6) {
@@ -185,11 +208,11 @@ struct MCPView: View {
         Button {
           begin(example: true)
         } label: {
-          Label("Try the Microsoft Learn example", systemImage: "lightbulb")
-            .scaledFont(.callout).padding(.vertical, 10).contentShape(Rectangle())
+          Label("Try Microsoft Learn example…", systemImage: "lightbulb")
         }
-        .buttonStyle(.link)
+        .buttonStyle(HarnexitButtonStyle())
         .help("Fill in a sample server without saving it.")
+        .padding(.vertical, 9)
         .padding(.horizontal, 24).frame(maxWidth: .infinity, alignment: .leading)
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -281,7 +304,9 @@ struct MCPView: View {
         }
         if selectedName != nil && !item.manual {
           Button(role: .destructive) {
-            removing = true
+            if let home = model.home, let selectedName {
+              removal = Removal(home: home, file: item, name: selectedName)
+            }
           } label: {
             Label("Move to Trash…", systemImage: "trash")
           }
@@ -327,8 +352,13 @@ struct MCPView: View {
         .foregroundStyle(Palette.detail)
         VStack(alignment: .leading, spacing: 12) {
           Text("1. Choose where to connect").scaledFont(.headline)
+          if availableTargets.count < MCPTarget.allCases.count {
+            Text(
+              "Home folder: only Codex and Cursor are supported here. Open a project for other harnesses."
+            )
+          }
           Picker("Harness", selection: $harness) {
-            ForEach(MCPTarget.allCases) { Text($0.rawValue).tag($0) }
+            ForEach(availableTargets) { Text($0.rawValue).tag($0) }
           }.workspacePicker().disabled(!adding)
           Text("Available to " + (file?.readers ?? harness.readers) + " in this workspace.")
             .foregroundStyle(

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.2
+
+- Bound TOML nesting and YAML header processing to protect startup and workspace scans. YAML aliases require manual editing.
+- Preserve OpenCode permission order during MCP edits. Keep the selected server across refreshes and bind Trash confirmation to the original file, workspace and server.
+- Ignore Claude chat transcript writes. Keep dismissed Health findings and eligible repair selections across refreshes.
+- Show long lines in change previews, handle Windows line endings, and keep duplicated subagents in their original subfolders.
+- Recognize the actual home folder independently of Claude project data. Limit automatic home MCP setup and sync to Codex and Cursor.
+- Give the Microsoft Learn example a visible button in the MCP footer.
+
 ## 0.7.1
 
 - Distinguish same-named MCP servers by file and show the configuration actions beside each other. The Microsoft Learn example now sits in the footer.

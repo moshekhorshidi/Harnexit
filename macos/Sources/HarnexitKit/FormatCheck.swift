@@ -33,14 +33,13 @@ extension ContextShare {
   }
 }
 
-/// A structural TOML check with line numbers. It accepts what TOML allows
-/// and doesn't evaluate values beyond their shape.
+/// Structural TOML validation with line numbers and bounded container nesting.
 struct TOMLCheck {
   private let text: [Character]
   private var index = 0
   private var line = 1
 
-  init(_ text: String) { self.text = Array(text) }
+  init(_ text: String) { self.text = Array(text.replacingOccurrences(of: "\r\n", with: "\n")) }
 
   private var current: Character? { index < text.count ? text[index] : nil }
   private func peek(_ offset: Int = 0) -> Character? {
@@ -135,8 +134,11 @@ struct TOMLCheck {
     } while true
   }
 
-  private mutating func value(_ name: String) throws {
+  private mutating func value(_ name: String, depth: Int = 0) throws {
     guard let character = current else { throw fail(name, "a value is missing.") }
+    if (character == "[" || character == "{") && depth >= 64 {
+      throw fail(name, "lists and inline tables can be nested at most 64 levels deep.")
+    }
     switch character {
     case "\"", "'":
       try string(name, multiline: peek(1) == character && peek(2) == character)
@@ -149,7 +151,7 @@ struct TOMLCheck {
           line = opening
           throw fail(name, "this list is never closed with ].")
         }
-        try value(name)
+        try value(name, depth: depth + 1)
         gaps()
         if current == nil {
           line = opening
@@ -175,7 +177,7 @@ struct TOMLCheck {
         guard current == "=" else { throw fail(name, "put = between the key and its value.") }
         advance()
         spaces()
-        try value(name)
+        try value(name, depth: depth + 1)
         spaces()
         if current == "," {
           advance()

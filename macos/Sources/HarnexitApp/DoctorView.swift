@@ -158,7 +158,7 @@ struct DoctorView: View {
             Text(item.category.priority.label).foregroundStyle(item.category.priority.color)
             Spacer()
             Button("Dismiss") { model.dismissedFindings.insert(item) }.help(
-              "Hide until the next scan. The report count stays unchanged.")
+              "Hide this finding while this workspace stays open. Counts stay unchanged.")
           }
           Text(item.path).font(.system(.body, design: .monospaced))
           if !item.detail.isEmpty { Text(item.detail).bold() }
