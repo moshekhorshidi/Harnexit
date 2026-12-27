@@ -615,7 +615,7 @@ final class ContextScan {
 
 /// Top-level `key: value` pairs of YAML frontmatter, enough to label a file.
 func frontmatter(_ text: String) -> (fields: [String: String], body: Substring) {
-  let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+  let lines = text.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline })
   func trimmed(_ line: Substring) -> String { line.trimmingCharacters(in: .whitespaces) }
   guard let first = lines.first, trimmed(first).trimmingCharacters(in: .newlines) == "---",
     let end = lines.dropFirst().firstIndex(where: {
@@ -680,7 +680,7 @@ struct SettingsFile {
   static func tables(_ text: String) -> [Table] {
     var result = [Table(path: [], lines: [])]
     var quote: String?
-    for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+    for raw in text.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }) {
       let line = String(raw)
       let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
       if quote == nil, trimmed.hasPrefix("["), let close = trimmed.lastIndex(of: "]") {

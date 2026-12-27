@@ -40,8 +40,6 @@ public enum ContextShare {
   public static func userScope(_ home: URL) -> Bool {
     let user = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
     return home.standardizedFileURL.path == user
-      || FileManager.default.fileExists(
-        atPath: home.appendingPathComponent(".claude/projects").path)
   }
 
   /// Where an item can go, other than where it already is.
@@ -254,13 +252,14 @@ public enum ContextShare {
   // MARK: Conversion
 
   static func split(_ text: String) throws -> (fields: [String: Any], body: String) {
-    let lines = text.components(separatedBy: "\n")
+    let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
     guard lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) == "---",
       let end = lines.dropFirst().firstIndex(where: {
         $0.trimmingCharacters(in: .whitespacesAndNewlines) == "---"
       })
     else { return ([:], text) }
     let yaml = lines[1..<end].joined(separator: "\n")
+    try checkHeader(yaml)
     guard let fields = (try? Yams.load(yaml: yaml)) as? [String: Any] ?? (yaml.isEmpty ? [:] : nil)
     else {
       throw HubError(

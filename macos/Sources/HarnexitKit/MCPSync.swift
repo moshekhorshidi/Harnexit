@@ -41,7 +41,7 @@ public struct MCPSync: Identifiable, Sendable {
     source = file.id
     original = file.original
     var seen = Set([file.id, file.target.configurationPath])
-    destinations = MCPTarget.allCases.compactMap { target in
+    destinations = MCPTarget.available(in: home).compactMap { target in
       guard seen.insert(target.configurationPath).inserted else { return nil }
       return Self.plan(home: home, target: target, name: name, address: address)
     }

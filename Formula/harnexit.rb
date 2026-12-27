@@ -1,9 +1,9 @@
 class Harnexit < Formula
   desc "Explore and manage coding agent files from a native Mac app or Terminal"
   homepage "https://github.com/moshekhorshidi/Harnexit"
-  url "https://github.com/moshekhorshidi/Harnexit/archive/e3809aa6d3c4ed1b3030f1d0614a4642b11c875b.tar.gz"
-  sha256 "ed9ad90086e08b1ed47f7b91b3623ca4f2dff53b996a05c748aa8afea647aa82"
-  version "0.7.1"
+  url "https://github.com/moshekhorshidi/Harnexit/archive/c5de21a10e34982d1da2cf282b83903b6603c63a.tar.gz"
+  sha256 "6e3cbccff38f18c1120045a0401e19dac2cd17828a586fcb9fd64ef74a169995"
+  version "0.7.2"
   license "MIT"
 
   depends_on macos: :sonoma

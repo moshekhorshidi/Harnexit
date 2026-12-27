@@ -7,7 +7,6 @@ extension Model {
     let version = contextVersion
     let rows = installations
     doctorTask?.cancel()
-    dismissedFindings.removeAll()
     healthProblem = nil
     healthReport = nil
     let task = Task.detached(priority: .utility) {
@@ -24,6 +23,7 @@ extension Model {
       }
       guard !task.isCancelled, !Task.isCancelled, version == contextVersion, doctorTask == task
       else { throw CancellationError() }
+      dismissedFindings.formIntersection(report.findings)
       healthReport = report
     } catch {
       guard version == contextVersion, doctorTask == task else { return }

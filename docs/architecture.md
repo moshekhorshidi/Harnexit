@@ -45,13 +45,15 @@ Agent files are the locations in `ContextSource.all`, every skill root's `skills
 - **Pull** runs `git pull --ff-only`. When local edits or a diverged branch would need a merge, Git refuses and nothing changes.
 - **Share with team** switches to a new branch, stages and commits only the chosen agent files (`git commit --only`), checks outgoing objects for likely credentials and pushes the inspected commit by its object ID. If the commit fails, Harnexit returns to the previous branch. The pull request page is built from the remote address for GitHub, GitLab and Bitbucket. Harnexit never force-pushes, rebases, resets work or merges.
 
-Editing writes through the same create-or-swap path as Copy to, after a format check: JSON and JSONC must parse to an object, TOML gets a structural check with line numbers, and Markdown front matter must be valid YAML.
+Editing writes through the same create-or-swap path as Copy to, after a format check: JSON and JSONC must parse to an object, TOML gets a structural check with line numbers, and Markdown front matter must be valid YAML. TOML arrays and inline tables share a nesting limit of 64. Before constructing YAML values, Harnexit checks parser events, rejects aliases and limits headers to 64 KiB, 64 levels and 8,192 events. Skill validation retains its tighter 16 KiB limit.
+
+For strict OpenCode JSON, server edits replace only the top-level `mcp` object or insert it if absent. This preserves the order of permission rules. The result is parsed again and checked against the intended configuration. Trash requests capture the workspace, original file bytes and server name when confirmation opens. A workspace change or a stale file prevents the write.
 
 The App Sandbox can't run `/usr/bin/git`, so Harnexit Git Sync needs a different design for a Mac App Store build.
 
 ## Workspace refresh and Git concurrency
 
-The active workspace owns one FSEvents stream. Events for recognized sources are coalesced before a local scan. Changes outside skill roots reuse installations and previously discovered skill folders. Skill changes, lost events and manual refresh trigger full discovery. An automatic refresh preserves drafts and Undo, checks Git status only in an enabled repository and never initiates a fetch. The model discards results from a superseded workspace or version.
+The active workspace owns one FSEvents stream. Under `.claude/projects`, it tracks project folders and Markdown memory files while ignoring transcript and tool-output writes. Events for recognized sources are coalesced before a local scan. Changes outside skill roots reuse installations and previously discovered skill folders. Skill changes, lost events and manual refresh trigger full discovery. An automatic refresh preserves drafts and Undo, checks Git status only in an enabled repository and never initiates a fetch. The model discards results from a superseded workspace or version.
 
 Search compares filename groups against the previous index. Changed groups get new sorted destinations and normalized search keys. Removed groups are dropped. Switching folders clears the cache.
 

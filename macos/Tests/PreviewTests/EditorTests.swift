@@ -339,3 +339,37 @@ import Testing
   }
   #expect(model.installations.contains { $0.skills.contains { $0.name == "new-skill" } })
 }
+
+@Test func monitorIgnoresClaudeTranscripts() {
+  for file in ["chat.jsonl", "chat/subagents/agent.jsonl", "tool-results/result.txt"] {
+    #expect(!WorkspaceMonitor.relevant(".claude/projects/demo/" + file, nested: false))
+  }
+  #expect(WorkspaceMonitor.relevant(".claude/projects/demo/memory/MEMORY.md", nested: false))
+  #expect(WorkspaceMonitor.relevant(".claude/projects/demo/memory", nested: false))
+}
+
+@Test @MainActor func refreshAndConfirmationKeepServerIdentity() throws {
+  let text = #"{"mcpServers":{"alpha":{"url":"https://a.test"},"zeta":{"url":"https://z.test"}}}"#
+  let file = ServerFile(target: .claude, path: ".mcp.json", text: text)
+  let home = URL(fileURLWithPath: "/tmp")
+  let pending = MCPView.Removal(home: home, file: file, name: "zeta")
+  let other = ServerFile(target: .cursor, path: ".cursor/mcp.json", text: text)
+  let retained = MCPView.retainedSelection([other, file], path: file.id, name: "zeta")
+  #expect(retained?.id == file.id)
+  #expect(MCPView.retainedSelection([other], path: file.id, name: "zeta") == nil)
+  let removed = try pending.file.changing(pending.name, to: nil)
+  #expect(
+    ServerFile(target: .claude, path: file.id, text: removed).entries.keys.sorted() == ["alpha"])
+}
+
+@Test @MainActor func windowsDiffSeparatesChanges() {
+  let diff = ChangeComparison(patch: "@@ -1 +1 @@\n-old\r\n+new\r\n")
+  #expect(String(diff.excerpt(diff.changes, before: true).characters) == "old\n")
+  #expect(String(diff.excerpt(diff.changes, before: false).characters) == "new\n")
+}
+
+@Test @MainActor func duplicateStaysBesideNestedAgent() {
+  let path = ".claude/agents/platform/team/reviewer.md"
+  #expect(
+    TemplateBrowser.duplicatePath(path, name: "copy") == ".claude/agents/platform/team/copy.md")
+}

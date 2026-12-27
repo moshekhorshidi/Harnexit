@@ -101,9 +101,13 @@ struct RepoDetail: View {
 
 struct ChangeComparison: View {
   let patch: String
+  var changes: ArraySlice<Substring> {
+    patch.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline })
+      .drop(while: { !$0.hasPrefix("@@") }).prefix(5001)
+  }
   var body: some View {
-    let lines = patch.split(separator: "\n", omittingEmptySubsequences: false)
-    let changes = lines.drop(while: { !$0.hasPrefix("@@") }).prefix(5000)
+    let allChanges = changes
+    let changes = allChanges.prefix(5000)
     if changes.isEmpty {
       Text("File contents or permissions changed. Open Git details for the file metadata.")
     } else {
@@ -111,7 +115,7 @@ struct ChangeComparison: View {
         Text(before ? "Before" : "After").scaledFont(.headline)
         Text(excerpt(changes, before: before)).codePreview()
       }
-      if lines.count > 5000 { Text("Showing the first 5,000 lines of changes.") }
+      if allChanges.count > 5000 { Text("Showing the first 5,000 lines of changes.") }
     }
   }
   func excerpt(_ lines: ArraySlice<Substring>, before: Bool) -> AttributedString {
@@ -143,7 +147,7 @@ struct DiffText: View {
   }
   var colored: AttributedString {
     var result = AttributedString()
-    let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+    let lines = text.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline })
     for line in lines.prefix(5000) {
       var part = AttributedString(line + "\n")
       if line.hasPrefix("+++") || line.hasPrefix("---") || line.hasPrefix("diff ")

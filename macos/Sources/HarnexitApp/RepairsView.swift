@@ -43,6 +43,7 @@ struct RepairsView: View {
       }
     }.padding(22).frame(width: 728, height: 566).workspaceSurface()
       .disabled(model.busy).interactiveDismissDisabled(model.busy)
+      .onChange(of: model.home) { _, _ in selected.removeAll() }
   }
 
   func setup(_ report: WorkspaceDoctor, _ home: URL) -> some View {
@@ -97,7 +98,7 @@ struct RepairsView: View {
           selected.isEmpty || !selected.isSubset(of: Set(paths)))
         Button("Clear selection") { selected.removeAll() }.disabled(selected.isEmpty)
       }
-    }.onChange(of: model.contextVersion) { _, _ in selected.removeAll() }
+    }.onChange(of: paths, initial: true) { _, current in selected.formIntersection(current) }
   }
 
   func makeReport(_ report: WorkspaceDoctor, json: Bool, show: Bool = false) {

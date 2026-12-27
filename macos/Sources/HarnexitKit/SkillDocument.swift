@@ -8,26 +8,32 @@ private struct Header: Decodable {
 }
 
 public func skillSummary(_ text: String) -> String? {
-  let lines = text.prefix(16385).components(separatedBy: "\n")
+  let lines = text.prefix(16385).replacingOccurrences(of: "\r\n", with: "\n").components(
+    separatedBy: "\n")
   guard
     let end = lines.dropFirst().firstIndex(where: {
       $0.trimmingCharacters(in: .whitespacesAndNewlines) == "---"
     })
   else { return nil }
-  return try? YAMLDecoder().decode(Header.self, from: lines[1..<end].joined(separator: "\n"))
+  let yaml = lines[1..<end].joined(separator: "\n")
+  guard (try? ContextShare.checkHeader(yaml)) != nil else { return nil }
+  return try? YAMLDecoder().decode(Header.self, from: yaml)
     .description
 }
 func validateDocument(_ data: Data?, name: String) throws {
   guard let data, let text = String(data: data, encoding: .utf8) else {
     throw HubError("SKILL.md must be UTF-8.")
   }
-  let lines = text.prefix(16_385).components(separatedBy: "\n").map {
+  let lines = text.prefix(16_385).replacingOccurrences(of: "\r\n", with: "\n").components(
+    separatedBy: "\n"
+  ).map {
     $0.trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
   }
   guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") else {
     throw HubError("SKILL.md requires YAML frontmatter with name and description (up to 16 KiB).")
   }
   let yaml = lines[1..<end].joined(separator: "\n")
+  try ContextShare.checkHeader(yaml)
   guard yaml.utf8.count <= 16_384, let header = try? YAMLDecoder().decode(Header.self, from: yaml),
     header.name == name, (1...64).contains(name.utf8.count),
     name.range(of: #"^[a-z0-9]+(-[a-z0-9]+)*$"#, options: .regularExpression) != nil,
@@ -47,8 +53,8 @@ func textPreview(before: Data?, after: Data?) -> String? {
     let b = String(data: after ?? Data(), encoding: .utf8),
     !a.contains("\0"), !b.contains("\0"), a != b
   else { return nil }
-  var old = ArraySlice(a.components(separatedBy: "\n"))
-  var new = ArraySlice(b.components(separatedBy: "\n"))
+  var old = ArraySlice(a.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n"))
+  var new = ArraySlice(b.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n"))
   while let line = old.first, line == new.first {
     old.removeFirst()
     new.removeFirst()
@@ -58,7 +64,7 @@ func textPreview(before: Data?, after: Data?) -> String? {
     new.removeLast()
   }
   var lines =
-    old.prefix(24).map { "- " + $0.prefix(240) } + new.prefix(24).map { "+ " + $0.prefix(240) }
+    old.prefix(24).map { "- " + $0 } + new.prefix(24).map { "+ " + $0 }
   if old.count > 24 || new.count > 24 { lines.append("… preview truncated") }
   return lines.joined(separator: "\n")
 }
