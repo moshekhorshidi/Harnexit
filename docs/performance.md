@@ -43,8 +43,9 @@ It exits with status 1 when a target is missed, unless `--baseline` is given. Th
 test run (`scripts/test-macos`) builds the benchmarks but skips them: they run only when
 `HARNEXIT_PERF=1` is set.
 
-The **Performance** GitHub workflow runs the same script on demand
-(`workflow_dispatch`) and uploads the report. Hosted runners vary from run to run, so
+The **Performance** workflow records a quick baseline every Monday at 04:23 UTC.
+It uploads the report even when a benchmark misses its target. Run it manually
+for custom profiles or to enforce targets. Hosted runners vary from run to run, so
 compare reports from the same kind of machine.
 
 ## Workspaces

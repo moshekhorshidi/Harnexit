@@ -6,7 +6,7 @@ Harnexit 0.7 is distributed through a Homebrew source formula. Keep Gatekeeper e
 
 Run `./scripts/test-macos`, `./scripts/test-container`, `HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos`, then `python3 scripts/check-cli "build/Harnexit.app/Contents/Helpers/harnexit"` (Python 3.11+). Set the version in macos/Sources/SkillInventory/Version.swift and record the release in the changelog. The build derives the numeric bundle version and full prerelease label from the CLI. Set `HARNEXIT_BUILD_NUMBER` to an increasing integer for distribution.
 
-The source-tag workflow verifies the packaged CLI version against the tag. Repository maintainers should require both Verify jobs before merging. A local signature supports testing on the build Mac.
+The source-tag workflow verifies the packaged CLI version against the tag. Check Verify, Linux CLI and Homebrew results when their inputs change. Run Mac compatibility manually for a release candidate before tagging. A local signature supports testing on the build Mac.
 
 ## Homebrew source formula
 
@@ -24,7 +24,7 @@ Set `DEVELOPER_ID_APPLICATION` and `NOTARY_PROFILE` to your Apple signing identi
 ### Release gates
 
 1. Check out the exact release commit. Require passing Verify, Security, Pages checks and Mac compatibility results. Test the specific compiler regression with `scripts/check-swift-compatibility 6.3.3`. An unavailable compiler is a missing result. Use a Mac with the matching Apple toolchain if the hosted image lacks it.
-2. Run `scripts/test-performance --quick` on a consistent machine. Investigate missed targets. Run `scripts/check-homebrew` on a clean runner to exercise a temporary tap. Separately test upgrading a previous Homebrew installation and verify workspace files and backups.
+2. Run `scripts/test-performance --quick` on a consistent machine. Investigate missed targets. Run `scripts/check-homebrew --upgrade` on a clean runner with the full Git history and tags to exercise a temporary tap. Separately test upgrading a previous Homebrew installation and verify workspace files and backups.
 3. Set the signing variables above. Run `scripts/package-release` on the signing Mac. Verify both checksums and run `scripts/prepare-cask`. This checks the stapled ZIP contents and writes a candidate under `build/Casks/`. Keep it out of the public tap until the release URL works.
 4. Test the DMG and ZIP on macOS 14 and the latest macOS, including an M1 and a supported Intel Mac. Record results in the release review. Verify both processors on real hardware before advertising support.
 5. After approval, publish the exact signed archives and their checksums on the matching GitHub release. Test the candidate in an isolated tap with `brew install --cask`, launch the app and CLI, then uninstall and reinstall. Confirm the downloaded digest. Submit the reviewed file under `Casks/harnexit.rb` and update the installation guides together. Keep the source formula available via `--formula`. Never install both providers of the same CLI together.

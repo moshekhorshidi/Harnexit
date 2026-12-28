@@ -1,7 +1,8 @@
 name: Performance
-# Manual only: a full run takes a while on hosted macOS runners. Timings on
-# shared runners vary between runs, so compare reports from the same machine type.
+# Record a weekly baseline on the default branch. Larger profiles remain opt-in.
 on:
+  schedule:
+    - cron: '23 4 * * 1'
   workflow_dispatch:
     inputs:
       profiles:
@@ -22,11 +23,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/swift-cache
       - name: Run the performance suite
         env:
           PROFILES: ${{ inputs.profiles }}
           BASELINE: ${{ inputs.baseline }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            exec python3 scripts/test-performance --quick --baseline
+          fi
           set -- --profiles "$PROFILES"
           if [ "$BASELINE" = "true" ]; then set -- "$@" --baseline; fi
           python3 scripts/test-performance "$@"

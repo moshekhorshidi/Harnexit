@@ -36,7 +36,19 @@ Run `./scripts/test-container` with Docker and Compose for the Linux CLI. For ch
 
 ## Open a pull request
 
-Explain the user-visible problem, the change and how to verify it. Record commands, outcomes and skipped checks. Update the guide or changelog when behavior changes. Remove personal paths, credentials and private configuration from logs, screenshots and fixtures. Wait for both Verify jobs before merging.
+Explain the user-visible problem, the change and how to verify it. Record commands, outcomes and skipped checks. Update the guide or changelog when behavior changes. Remove personal paths, credentials and private configuration from logs, screenshots and fixtures. Wait for the checks triggered by your changes before merging.
+
+## Which checks run
+
+- **Security** scans every push and pull request.
+- **Pages** checks site changes and publishes them from main. Documentation edits skip Mac builds.
+- **Verify** tests and builds the Mac app when its source, tests or build inputs change. Swift edits also run the formatter check. The README badge tracks this workflow.
+- **Linux CLI** runs the container test for shared inventory code, CLI, package, fixture and container changes.
+- **Homebrew** tests formula and installer pull requests on a clean Mac runner, including an upgrade from the previous stable version.
+- **Mac compatibility** and **Verify source release** run for version tags. Mac compatibility also supports manual runs before tagging.
+- **Performance** uploads a weekly baseline and supports manual benchmarks.
+
+Use the Actions tab to run Verify or Linux CLI manually when a change needs wider coverage.
 
 ## Check for secrets before pushing
 
