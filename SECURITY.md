@@ -17,7 +17,7 @@ Include the Harnexit version or commit, macOS version, affected operation, expec
 
 | Action | What happens |
 | --- | --- |
-| Open Documentation | Harnexit opens GitHub Pages in your browser. Help → Offline Guide opens the bundled site. No workspace data is sent. |
+| Open Documentation | The GitHub Pages site uses Cloudflare Web Analytics for visit counts and page performance. No workspace data is sent. Help → Offline Guide opens the bundled copy without analytics. |
 | Check for updates | Harnexit requests release metadata from GitHub. You can disable automatic checks in Settings. |
 | Test an MCP connection | Harnexit contacts the HTTPS service to initialize a session and request its tool list. The probe does not supply stored credentials. Only test addresses you trust. |
 | Enable Git Sync | Harnexit uses system Git and your configured authentication. Trusted repositories can fetch automatically. Sharing pushes a branch to the configured remote. |
