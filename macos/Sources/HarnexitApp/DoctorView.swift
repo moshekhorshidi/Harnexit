@@ -233,8 +233,9 @@ struct HealthComparisonView: View {
               Text(paths[i]).bold().textSelection(.enabled)
               if contents.indices.contains(i) {
                 ScrollView {
-                  Text(verbatim: contents[i]).codePreview().textSelection(.enabled).frame(
-                    maxWidth: .infinity, alignment: .leading)
+                  Text(verbatim: revealingHidden(contents[i])).codePreview().textSelection(.enabled)
+                    .frame(
+                      maxWidth: .infinity, alignment: .leading)
                 }
               } else {
                 ProgressView()

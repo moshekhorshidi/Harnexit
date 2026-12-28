@@ -11,16 +11,17 @@ struct RepoDetail: View {
   let incoming: Bool
   let explanation: String
   var state: TeamRepo.State?
-  @ViewState var text: String?
+  @ViewState var change: TeamRepo.FileChange?
   @ViewState var problem: String?
 
   var body: some View {
     let url = model.home?.appendingPathComponent(path)
-    let exists = url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    let exists = model.home.map { TeamRepo.isRegularFile($0, path: path) } ?? false
     ScrollView {
       VStack(alignment: .leading, spacing: 12) {
-        Text((path as NSString).lastPathComponent).scaledFont(.title2, weight: .bold)
-        Text(path).font(display.pathFont).foregroundStyle(Palette.detail)
+        Text(verbatim: revealingHidden((path as NSString).lastPathComponent)).scaledFont(
+          .title2, weight: .bold)
+        Text(verbatim: revealingHidden(path)).font(display.pathFont).foregroundStyle(Palette.detail)
         VStack(alignment: .leading, spacing: 10) {
           Label(labels.joined(separator: ", "), systemImage: "doc.text").scaledFont(.headline)
           let readers =
@@ -52,15 +53,24 @@ struct RepoDetail: View {
         if let problem {
           Label(problem, systemImage: "exclamationmark.triangle").scaledFont(.callout)
             .foregroundStyle(Palette.detail)
-        } else if let text {
-          if text.hasPrefix("diff --git") {
-            ChangeComparison(patch: text)
-            DisclosureGroup("Git details") { DiffText(text: text) }
+        } else if let change {
+          if let notice = change.notice {
+            Label(notice.rawValue, systemImage: "exclamationmark.triangle")
+              .scaledFont(.headline).foregroundStyle(Palette.warningInk)
+          }
+          if change.isPatch {
+            ChangeComparison(patch: change.text, hasModeNotice: change.notice != nil)
+            DisclosureGroup("Git details") { DiffText(text: change.text) }
           } else {
             if state == .new || state == .added {
               Text("This file has never been committed. There is no previous version to compare.")
             }
-            Text(text.isEmpty ? "Empty" : text).codePreview()
+            Text(verbatim: change.text.isEmpty ? "Empty" : revealingHidden(change.text))
+              .codePreview()
+            if change.truncated {
+              Label("Only the first 256 KB are shown.", systemImage: "exclamationmark.triangle")
+                .scaledFont(.callout)
+            }
           }
         } else {
           ProgressView().controlSize(.small)
@@ -83,7 +93,7 @@ struct RepoDetail: View {
   }
 
   func load() async {
-    text = nil
+    change = nil
     problem = nil
     guard let home = model.home else { return }
     let path = path
@@ -93,14 +103,15 @@ struct RepoDetail: View {
     }.value
     guard !Task.isCancelled else { return }
     switch result {
-    case .success(let value): text = value
-    case .failure(let error): problem = error.localizedDescription
+    case .success(let value): change = value
+    case .failure(let error): problem = revealingHidden(error.localizedDescription)
     }
   }
 }
 
 struct ChangeComparison: View {
   let patch: String
+  var hasModeNotice = false
   var changes: ArraySlice<DiffLine> { DiffLine.changes(in: patch, limit: 5001) }
   var body: some View {
     let allChanges = changes
@@ -108,7 +119,7 @@ struct ChangeComparison: View {
     if changes.isEmpty {
       Text("File contents or permissions changed. Open Git details for the file metadata.")
     } else {
-      if allChanges.count <= 5000 && Self.sameText(allChanges) {
+      if !hasModeNotice && allChanges.count <= 5000 && Self.sameText(allChanges) {
         Text("The text is the same. Only line endings change.")
       }
       ForEach([true, false], id: \.self) { before in

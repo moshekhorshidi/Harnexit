@@ -298,8 +298,10 @@ import Testing
         try await render("repo-connect", Workspace(section: .repo), model: unconnected)
         try await render(
           "diff",
-          DiffText(text: try TeamRepo.diff(clone, path: ".claude/settings.json", incoming: false))
-            .frame(width: 760).padding().workspaceSurface(), sheet: true, model: team)
+          DiffText(
+            text: try TeamRepo.diff(clone, path: ".claude/settings.json", incoming: false).text
+          )
+          .frame(width: 760).padding().workspaceSurface(), sheet: true, model: team)
         try await render(
           "repo-share", RepoShareSheet(repo: try #require(team.repo)), sheet: true, model: team)
         try await render(

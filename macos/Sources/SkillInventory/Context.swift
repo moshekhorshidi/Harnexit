@@ -267,7 +267,7 @@ public func contextPreview(home: URL, item: ContextItem) throws -> String {
 }
 
 /// UTF-8 text that may have been cut inside a character.
-private func decodeText(_ data: Data) -> String? {
+package func decodeText(_ data: Data) -> String? {
   for drop in 0...3 where data.count >= drop {
     if let text = String(data: data.dropLast(drop), encoding: .utf8) { return text }
   }

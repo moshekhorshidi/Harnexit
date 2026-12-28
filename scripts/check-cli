@@ -52,6 +52,16 @@ listing = run("context", root)
 assert b"Subagents: 1" in listing and b"npm run lint" not in listing
 assert b"context [--json]" in run("--help")
 
+# Text from a scanned file must not reach the terminal as control characters.
+with tempfile.TemporaryDirectory() as folder:
+    hooks = Path(folder) / ".claude"
+    hooks.mkdir()
+    (hooks / "settings.json").write_text(json.dumps({"hooks": {"Pre\x1b[2J\u202e": [
+        {"matcher": "Bash", "hooks": [{"type": "command", "command": "true"}]}]}}))
+    hostile = run("context", folder)
+    assert b"\x1b" not in hostile and "\u202e".encode() not in hostile
+    assert "⟨U+001B⟩".encode() in hostile
+
 config = tomllib.loads(run("mcp", "render", "codex", "docs", "https://example.org/mcp").decode())
 assert config == {"mcp_servers": {"docs": {"url": "https://example.org/mcp"}}}
 
