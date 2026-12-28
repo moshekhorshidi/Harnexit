@@ -57,6 +57,7 @@ struct AddMenu: View {
       .background(Palette.change, in: Capsule())
       .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.25)))
       .contentShape(Capsule())
+      .padding(.horizontal, 4)
     }
     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Add to workspace")
     .accessibilityLabel("Add to workspace")
