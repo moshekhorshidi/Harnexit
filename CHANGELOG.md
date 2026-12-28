@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.4
+
+- Give the Add button space inside the toolbar so its border stays separate from the toolbar outline. The sidebar, Home layout and window size are unchanged.
+- Reduce duplicate GitHub Actions runs and share a macOS 26 runner for Homebrew and Swift compatibility checks.
+
 ## 0.7.3
 
 - Use **Add** in the toolbar to create skills, instructions, rules, commands, subagents and MCP servers. Review skills and context files from a folder or public GitHub repository. Adding a skill to the library and installing it into a harness are separate steps.
