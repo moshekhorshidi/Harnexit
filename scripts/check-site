@@ -22,7 +22,7 @@ class Page(HTMLParser):
         a = dict(attrs)
         if a.get("id"):
             self.ids.add(a["id"])
-        for key in ("href", "src"):
+        for key in ("href", "src", "poster"):
             if a.get(key):
                 self.refs.append((tag, key, a[key]))
         if tag == "meta" and a.get("property") == "og:image":

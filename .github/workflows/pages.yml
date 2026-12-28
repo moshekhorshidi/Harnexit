@@ -44,6 +44,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Include the product tour without adding it to source downloads
+        run: |
+          curl --fail --location --retry 3 --max-time 120 --proto '=https' \
+            https://github.com/moshekhorshidi/Harnexit/releases/download/v0.7.3/harnexit-tour.mp4 \
+            --output site/harnexit-tour.mp4
+          echo "082060ea454638965bcf927c6251ae47f600fb9f8eaab8a312d76113f702132c  site/harnexit-tour.mp4" | sha256sum --check
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site

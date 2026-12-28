@@ -84,7 +84,7 @@ th{text-align:start;font-weight:600;font-size:13.5px;color:var(--ink);background
 td{border-bottom:1px solid var(--line);padding:11px 14px;vertical-align:top}td:first-child{font-weight:500}td code{font-weight:400;overflow-wrap:break-word}#loc td code{overflow-wrap:anywhere}
 .note{background:var(--wash);border:1px solid var(--edge);border-left:3px solid var(--link);border-radius:8px;padding:14px 18px;margin-top:22px}.note p{margin:0;max-width:none}
 .warn{background:var(--warn);border-color:#f2dfb0;border-left-color:var(--warnline);color:var(--warnink)}.warn code{background:none;border:0;padding:0}.warn a{color:inherit}
-figure{margin-top:28px}figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 48px -36px rgba(13,54,59,.5)}figcaption{font-size:14px;color:var(--soft);margin-top:10px}
+figure{margin-top:28px}figure img,figure video{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 48px -36px rgba(13,54,59,.5)}figcaption{font-size:14px;color:var(--soft);margin-top:10px}
 .scroll{overflow-x:auto}
 .go{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
 .go a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--rule);background:#fff;color:var(--ink);font-weight:600;font-size:15px;text-decoration:none}
@@ -190,11 +190,14 @@ figure{margin-top:28px}figure img{display:block;width:100%;height:auto;border:1p
 <h1 tabindex="-1">Harnexit documentation</h1>
 <p class="lead">Harnexit is a native Mac app and command-line tool for the files coding agents read: skills, instructions, rules, hooks, settings and MCP servers. It shows which tools read each file, and lets you review every change before it is written or shared.</p>
 <div class="go"><a href="#install">Get started</a><a href="#quickstart">Try the demo</a></div></div>
+<figure>
+<video id="tour" controls playsinline preload="none" width="1920" height="1080" poster="tour.jpg" aria-label="Harnexit product tour" src="https://moshekhorshidi.github.io/Harnexit/harnexit-tour.mp4"></video>
+<figcaption>Harnexit tour · 2 min 15 sec · <a href="https://github.com/moshekhorshidi/Harnexit/releases/download/v0.7.3/harnexit-tour.mp4">Download MP4 (34 MB)</a></figcaption>
+</figure>
 <pre data-label="Terminal">brew tap moshekhorshidi/harnexit \
   https://github.com/moshekhorshidi/Harnexit.git
 brew harnexit install</pre>
 <p class="hint">Open Harnexit in Finder → Applications or run <code>harnexit app</code>. See <a href="#install">Installation</a> for requirements.</p>
-<figure><img src="workspace.png" width="1280" height="952" alt="Harnexit Home page with a sidebar of workspace and context sections, and entries for Harnesses, Context, Skill library, Projects, MCP servers, Git Sync, and Trash and backups."><figcaption>Home, with the sample workspace open. Captured in version 0.3.0-alpha.1.</figcaption></figure>
 <h2>One file, several readers</h2>
 <p>Coding agents such as Claude Code, Cursor and Codex each load context from their own folders, and several also read each other's. A single skill can reach seven tools, or only one, depending on where it is saved. Harnexit calls these tools <em>harnesses</em>. It scans the folder you open and reports what each one would find there. Pick a location to see who reads it.</p>
 <div class="who"><div class="pick" id="pick" role="group" aria-label="File location"></div><p id="verdict" aria-live="polite"></p><ul class="tools" id="readers"></ul><p id="why"></p></div>
@@ -754,7 +757,9 @@ secs.slice(1).forEach(s=>{const p=document.createElement('p'),a=document.createE
 let cur=-1,heads=[];
 const spy=()=>{let c=-1;heads.forEach((x,i)=>{if(x.getBoundingClientRect().top<150)c=i});if(heads.length&&scrollY>0&&innerHeight+scrollY>=document.documentElement.scrollHeight-4)c=heads.length-1;
   document.querySelectorAll('#toc button').forEach((b,i)=>i===c?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'))};
-const go=first=>{let k=secs.findIndex(s=>'#'+s.id===location.hash);if(k<0)k=0;if(k===cur)return;cur=k;
+const go=first=>{let k=secs.findIndex(s=>'#'+s.id===location.hash);if(k<0)k=0;if(k===cur)return;
+  if(cur===0)$('tour').pause();
+  cur=k;
   secs.forEach((s,i)=>s.classList.toggle('on',i===k));links.forEach((a,i)=>i===k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   const s=secs[k],P=secs[k-1],N=secs[k+1];document.title=(k?name(s)+' - ':'')+'Harnexit documentation';
   document.querySelectorAll('.links a').forEach(a=>a.dataset.g===s.dataset.g?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'));
