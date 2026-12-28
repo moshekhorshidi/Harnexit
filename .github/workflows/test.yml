@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: Mac runner for desktop verification
+        type: choice
+        default: macos-15-intel
+        options:
+          - macos-15-intel
+          - macos-15
+          - macos-26
 concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
@@ -19,7 +28,9 @@ jobs:
           persist-credentials: false
       - run: ./scripts/test-container
   desktop:
-    runs-on: macos-15
+    # Use the Intel pool for routine runs. Source release and Mac compatibility
+    # still build and test on Apple Silicon. A manual run can switch pools.
+    runs-on: ${{ inputs.mac_runner || 'macos-15-intel' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
