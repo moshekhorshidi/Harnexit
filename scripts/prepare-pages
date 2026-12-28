@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Add analytics only to the Pages deployment, never to the bundled guide."""
+import os
+import re
+from pathlib import Path
+
+token = os.environ.get("CLOUDFLARE_WEB_ANALYTICS_TOKEN", "")
+if not re.fullmatch(r"[0-9a-f]{32}", token):
+    raise SystemExit("Check the CLOUDFLARE_WEB_ANALYTICS_TOKEN repository variable.")
+
+page = Path("site/index.html")
+html = page.read_text(encoding="utf-8")
+if html.count("</body>") != 1 or "data-cf-beacon" in html:
+    raise SystemExit("Expected one closing body tag and no existing analytics script.")
+
+beacon = """<!-- Cloudflare Web Analytics -->
+<script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "SITE_TOKEN"}'></script>
+<!-- End Cloudflare Web Analytics -->""".replace("SITE_TOKEN", token)
+page.write_text(html.replace("</body>", beacon + "\n</body>"), encoding="utf-8")
