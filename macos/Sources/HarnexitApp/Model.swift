@@ -57,6 +57,9 @@ struct FileEditor: Identifiable, Sendable {
   @Published var context: ContextInventory?
   /// The tool the Context screens are filtered by, kept across kinds.
   @Published var contextTool: Harness?
+  @Published var adding: AddRoute?
+  @Published var newServerRequest = 0
+  var startAddingServer = false
   /// Changes after every refresh, so open previews reload.
   @Published var contextVersion = 0 {
     didSet {
@@ -547,7 +550,10 @@ struct FileEditor: Identifiable, Sendable {
     loadWorkspace(
       home, successMessage: "", reviewShare: false, enableGit: repo != nil, localOnly: localOnly)
   }
-  func plan(_ names: [String], _ harness: Harness, _ deploy: Bool, source: SkillRoot? = nil) {
+  func plan(
+    _ names: [String], _ harness: Harness, _ deploy: Bool, source: SkillRoot? = nil,
+    allowNewRoot: Bool = false
+  ) {
     guard let home else { return }
     run {
       let lib = try Library(home: home)
@@ -556,7 +562,9 @@ struct FileEditor: Identifiable, Sendable {
       for name in names {
         do {
           plans.append(
-            try lib.preview(name: name, harness: harness, deploy: deploy, source: source))
+            try lib.preview(
+              name: name, harness: harness, deploy: deploy, source: source,
+              allowNewRoot: allowNewRoot))
         } catch {
           if !deploy { throw error }
           issues.append(name + " · " + error.localizedDescription)

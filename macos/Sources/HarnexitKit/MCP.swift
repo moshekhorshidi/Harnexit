@@ -121,6 +121,31 @@ public struct ServerFile: Identifiable, Sendable {
       return Self(target: paths[path]!, path: path, text: text)
     }
   }
+  /// Every configuration path Harnexit has written, including project files that
+  /// earlier versions also managed in a home folder.
+  static let knownPaths: [String: MCPTarget] = Dictionary(
+    MCPTarget.allCases.map { ($0.configurationPath, $0) }
+      + [("opencode.jsonc", .opencode), (".github/mcp.json", .copilot)],
+    uniquingKeysWith: { a, _ in a })
+  /// Project configuration files in a home folder, which the server list leaves out.
+  public static func unlisted(in home: URL) -> [String] {
+    guard ContextShare.userScope(home) else { return [] }
+    let listed = Set(MCPTarget.available(in: home).map(\.configurationPath))
+    return knownPaths.keys.sorted().filter { path in
+      !listed.contains(path)
+        && ((try? ContextShare.read(home: home, path: path)) ?? nil) != nil
+    }
+  }
+  /// The server a Codex table belongs to. `[mcp_servers.files.env]` belongs to `files`.
+  static func codexServer(_ row: String) -> (name: String, root: Bool)? {
+    guard row.hasPrefix("[mcp_servers."), row.hasSuffix("]") else { return nil }
+    let path = row.dropFirst(13).dropLast()
+    guard
+      let name = path.range(
+        of: #"^("(\\.|[^"\\])*"|'[^']*'|[A-Za-z0-9_-]+)"#, options: .regularExpression)
+    else { return nil }
+    return (String(path[name]), name.upperBound == path.endIndex)
+  }
   typealias Object = [String: Any]
   private var directOpenCode = false
   var keys: [String] {
@@ -148,10 +173,9 @@ public struct ServerFile: Identifiable, Sendable {
           let row = line.trimmingCharacters(in: .whitespaces)
           if row.hasPrefix("[") {
             current = nil
-            if row.hasPrefix("[mcp_servers."), row.hasSuffix("]") {
-              let name = String(row.dropFirst(13).dropLast())
-              current = name
-              entries[name] = ""
+            if let server = Self.codexServer(row) {
+              if server.root { current = server.name }
+              entries[server.name] = entries[server.name] ?? ""
             }
           } else if let current, row.hasPrefix("url"), let eq = row.firstIndex(of: "="),
             row[..<eq].trimmingCharacters(in: .whitespaces) == "url",
@@ -194,6 +218,11 @@ public struct ServerFile: Identifiable, Sendable {
     } catch { manual = true }
   }
   public func changing(_ name: String, to endpoint: String?) throws -> String {
+    try changing(name, to: endpoint, sortingAll: false)
+  }
+  /// `sortingAll` reproduces how 0.7.1 and earlier wrote OpenCode files, so a server
+  /// they moved to Trash can still be matched with the file they left behind.
+  func changing(_ name: String, to endpoint: String?, sortingAll: Bool) throws -> String {
     let fallback = HubError("Use the file editor to preserve this configuration.")
     guard !manual else { throw fallback }
     let config = try MCPConfig(
@@ -273,7 +302,7 @@ public struct ServerFile: Identifiable, Sendable {
       sample["mcp"] = servers
     }
     try update(&root, keys[...], sample)
-    if target == .opencode { return try replacingMCP(root) }
+    if target == .opencode && !sortingAll { return try replacingMCP(root) }
     return String(
       decoding: try JSONSerialization.data(
         withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),

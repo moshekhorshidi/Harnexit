@@ -53,7 +53,9 @@ struct HarnessesView: View {
   @ViewState private var filter = SkillInventoryFilter()
   @ViewState private var expansion = HarnessExpansion()
 
-  init(harness: Harness? = nil, path: String = "") {
+  var navigate: ((SectionID) -> Void)?
+  init(harness: Harness? = nil, path: String = "", navigate: ((SectionID) -> Void)? = nil) {
+    self.navigate = navigate
     _filter = ViewState(initialValue: SkillInventoryFilter(harness: harness, query: path))
     var initial = HarnessExpansion()
     initial.search(path)
@@ -121,6 +123,27 @@ struct HarnessesView: View {
               }.buttonStyle(.plain).textSelection(.disabled)
                 .accessibilityValue(closed ? "Collapsed" : "Expanded")
               if !closed {
+                if let navigate {
+                  HStack {
+                    Button("Install skills…") { model.adding = .sources(group.id) }
+                    Menu("View context") {
+                      ForEach(ContextKind.allCases, id: \.self) { kind in
+                        let count =
+                          model.context?.items.filter {
+                            $0.kind == kind && $0.readers.contains(group.id)
+                          }.count ?? 0
+                        if count > 0 {
+                          Button(kind.title + " (" + String(count) + ")") {
+                            model.contextTool = group.id
+                            navigate(.context(kind))
+                          }
+                        }
+                      }
+                      Divider()
+                      Button("MCP servers") { navigate(.mcp) }
+                    }.fixedSize()
+                  }.padding(.leading, 18)
+                }
                 ForEach(row.issues, id: \.self) { issue in
                   Label(issue.path + " · " + issue.message, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Palette.warningInk)

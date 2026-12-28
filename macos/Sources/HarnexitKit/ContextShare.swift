@@ -258,7 +258,7 @@ public enum ContextShare {
         $0.trimmingCharacters(in: .whitespacesAndNewlines) == "---"
       })
     else { return ([:], text) }
-    let yaml = lines[1..<end].joined(separator: "\n")
+    let yaml = lines[1..<end].map(quotingGlob).joined(separator: "\n")
     try checkHeader(yaml)
     guard let fields = (try? Yams.load(yaml: yaml)) as? [String: Any] ?? (yaml.isEmpty ? [:] : nil)
     else {
@@ -267,6 +267,14 @@ public enum ContextShare {
     }
     let body = lines[(end + 1)...].joined(separator: "\n")
     return (fields, body.hasPrefix("\n") ? String(body.dropFirst()) : body)
+  }
+
+  /// Cursor writes `globs: *.ts` without quotes, which YAML reads as an alias.
+  private static func quotingGlob(_ line: String) -> String {
+    guard line.hasPrefix("globs:") else { return line }
+    let value = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
+    guard value.hasPrefix("*") else { return line }
+    return "globs: '" + value.replacingOccurrences(of: "'", with: "''") + "'"
   }
 
   static func join(_ fields: [(String, Any)], _ body: String) throws -> String {

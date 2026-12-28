@@ -65,6 +65,7 @@ public struct Plan: Sendable {
   public let bytes: Int
   public let deploying: Bool
   public var summary: String? = nil
+  public internal(set) var allowNewRoot = false
 }
 
 private struct Transaction: Codable {
@@ -75,6 +76,7 @@ private struct Transaction: Codable {
   var stage: String
   var old: String?
   var new: String
+  var cleanupDigest: String?
 }
 
 public final class Library {
@@ -183,7 +185,9 @@ public final class Library {
     var warning: String? = nil
   }
 
-  private func destination(_ name: String, _ harness: Harness) throws -> Destination {
+  private func destination(_ name: String, _ harness: Harness, allowNewRoot: Bool) throws
+    -> Destination
+  {
     let rows = try discover(home: home)
     let writeRoot: SkillRoot = harness == .cursor ? .shared : harness.roots(in: home)[0]
     let readers = rows.filter { $0.roots.contains(writeRoot) }
@@ -207,7 +211,7 @@ public final class Library {
           + ". Manage the original location to change its contents.")
     }
     let root = visible.first?.root ?? writeRoot
-    if root != .shared, try baseDirectory(home, root) == nil {
+    if !allowNewRoot, root != .shared, try baseDirectory(home, root) == nil {
       throw HubError("The selected harness directory is absent.")
     }
     let others = matches.subtracting(visible)
@@ -245,7 +249,10 @@ public final class Library {
   }
 
   public func state() throws -> LibraryState { try locked { $0 } }
-  public func preview(name: String, harness: Harness, deploy: Bool, source: SkillRoot? = nil) throws
+  public func preview(
+    name: String, harness: Harness, deploy: Bool, source: SkillRoot? = nil,
+    allowNewRoot: Bool = false
+  ) throws
     -> Plan
   {
     try Self.validate(name)
@@ -254,7 +261,7 @@ public final class Library {
       let physical: SkillRoot
       var warning: String?
       if deploy {
-        let choice = try destination(name, harness)
+        let choice = try destination(name, harness, allowNewRoot: allowNewRoot)
         physical = choice.root
         warning = choice.warning
         if let notice = choice.notice {
@@ -263,7 +270,7 @@ public final class Library {
             name: name, harness: harness, digest: known.current, previous: nil,
             root: physical, path: name, notice: notice, overlapWarning: nil, files: [], changes: [],
             textChanges: [:],
-            bytes: 0, deploying: true)
+            bytes: 0, deploying: true, allowNewRoot: allowNewRoot)
         }
       } else {
         physical = source ?? harness.roots(in: home)[0]
@@ -308,7 +315,7 @@ public final class Library {
       where textChanges.count < 12 {
         if oldEntries[path] == nil, let data = newEntries[path]?.data, !data.contains(0) {
           textChanges[path] =
-            String(decoding: data.prefix(24576), as: UTF8.self)
+            revealingHidden(String(decoding: data.prefix(24576), as: UTF8.self))
             + (data.count > 24576 ? "… (truncated)" : "")
           continue
         }
@@ -325,7 +332,7 @@ public final class Library {
         bytes: bundle.entries.reduce(0) { $0 + ($1.data?.count ?? 0) }, deploying: deploy,
         summary: bundle.entries.first { $0.path == "SKILL.md" }?.data.flatMap {
           skillSummary(String(decoding: $0, as: UTF8.self))
-        })
+        }, allowNewRoot: allowNewRoot)
     }
   }
 
@@ -333,7 +340,7 @@ public final class Library {
     try Self.validate(plan.name)
     try locked { state in
       if plan.deploying {
-        let choice = try destination(plan.name, plan.harness)
+        let choice = try destination(plan.name, plan.harness, allowNewRoot: plan.allowNewRoot)
         guard choice.root == plan.root, choice.notice == plan.notice,
           choice.warning == plan.overlapWarning
         else {
@@ -381,6 +388,11 @@ public final class Library {
       guard let staging = try baseDirectory(home, plan.root) else {
         throw HubError("Destination disappeared.")
       }
+      // Record this exact stage before the first write. Never infer ownership from a filename.
+      guard try staging.info(txn.stage) == nil else {
+        throw HubError("Staging path already exists.")
+      }
+      try recordCleanup(txn, digest: txn.new)
       try content.materialize(in: staging.child(txn.stage, create: true))
       try vault.atomic("pending.json", encoder.encode(txn))
       // Atomic directory switch. The previous bundle stays in the stage until verified.
@@ -421,10 +433,22 @@ public final class Library {
       throw HubError(
         "Cannot recover pending operation. Keep the vault and harness copies for review.")
     }
-    let live = try snapshot(dir, txn.name)?.digest
     guard let staging = txn.physicalRoot == nil ? dir : try baseDirectory(home, physical) else {
       throw HubError("Missing recovery directory.")
     }
+    if let digest = txn.cleanupDigest {
+      guard digest == txn.new || digest == txn.old else {
+        throw HubError("Invalid staging record.")
+      }
+      if let stage = try? staging.child(txn.stage), let entries = try? revision(digest).entries {
+        let files = Dictionary(
+          entries.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        if (try? holds(stage, in: files)) == true { try removeTree(staging, txn.stage) }
+      }
+      try completeTransaction()
+      return
+    }
+    let live = try snapshot(dir, txn.name)?.digest
     let staged = try snapshot(staging, txn.stage)?.digest
     if txn.removal == true {
       if live == nil && staged == txn.old {
@@ -444,11 +468,21 @@ public final class Library {
     } else if live != txn.old || staged != txn.new {
       throw HubError("A file changed during sync. Both copies were retained for manual review.")
     }
-    // Clear journal before best-effort cleanup. A crash can leave a hidden backup,
-    // never a partial live skill or a journal pointing at half-deleted files.
+    // The state is durable. A kill during cleanup must never replay the swap.
+    if let staged {
+      try recordCleanup(txn, digest: staged)
+      try removeStage(staging, txn.stage)
+    }
+    try completeTransaction()
+  }
+  private func recordCleanup(_ txn: Transaction, digest: String) throws {
+    var record = txn
+    record.cleanupDigest = digest
+    try vault.atomic("pending.json", encoder.encode(record))
+  }
+  private func completeTransaction() throws {
     try check(unlinkat(vault.fd, "pending.json", 0) == 0, "Complete transaction")
     try vault.flush()
-    if staged != nil { try removeStage(staging, txn.stage) }
   }
   private func update(_ state: inout LibraryState, name: String, bundle: BundleData) {
     let digest = bundle.digest
@@ -667,21 +701,25 @@ public final class Library {
       if restore {
         let prefix = try Self.vaultName(in: home) + "/replaced/"
         guard item.backup.hasPrefix(prefix), !item.backup.dropFirst(prefix.count).contains("/"),
-          let file = ServerFile.discover(workspace).first(where: { $0.id == item.path }),
+          let target = ServerFile.knownPaths[item.path],
+          let current = try ContextShare.read(home: workspace, path: item.path),
           let original = try ContextShare.read(home: workspace, path: item.backup),
           Data(SHA256.hash(data: Data(original.utf8))) == item.checksum
         else { throw HubError("The original configuration or its backup is missing or changed.") }
-        let prior = ServerFile(target: file.target, path: file.id, text: original)
+        let prior = ServerFile(target: target, path: item.path, text: original)
         guard prior.entries[item.name] != nil else {
           throw HubError("The backup doesn't contain this server.")
         }
-        let expected = try prior.changing(item.name, to: nil)
-        guard expected.utf8.elementsEqual(file.original.utf8) else {
+        let matches = try [false, true].contains { sortingAll in
+          try prior.changing(item.name, to: nil, sortingAll: sortingAll).utf8.elementsEqual(
+            current.utf8)
+        }
+        guard matches else {
           throw HubError(
             "The configuration changed. Restore newer removals first or review the backup at "
               + item.backup)
         }
-        try ContextShare.save(home: workspace, path: item.path, before: expected, text: original)
+        try ContextShare.save(home: workspace, path: item.path, before: current, text: original)
       }
       state.serverTrash?.removeAll { $0.id == item.id }
       if state.serverTrash?.isEmpty == true { state.serverTrash = nil }
@@ -751,6 +789,27 @@ public final class Library {
       try? objects.flush()
       try? removeTree(objects, stage)
     }
+  }
+  /// Whether a possibly unfinished copy contains only folders and file contents from `files`.
+  private func holds(_ dir: Directory, in files: [String: Entry], prefix: String = "") throws
+    -> Bool
+  {
+    for name in try dir.names(limit: 512) {
+      guard let expected = files[prefix + name], let type = try dir.info(name)?.st_mode else {
+        return false
+      }
+      switch (type & S_IFMT, expected.data) {
+      case (S_IFDIR, nil):
+        guard try holds(dir.child(name), in: files, prefix: prefix + name + "/") else {
+          return false
+        }
+      case (S_IFREG, .some(let data)):
+        let (bytes, executable) = try dir.readFile(name, limit: data.count)
+        guard executable == expected.executable, data.starts(with: bytes) else { return false }
+      default: return false
+      }
+    }
+    return true
   }
   /// Deletes a hidden vault directory, partial or damaged, without following links.
   private func removeTree(_ parent: Directory, _ name: String, depth: Int = 0) throws {
@@ -830,6 +889,8 @@ extension Library {
       let name = "Harnexit Backup " + suffix
       let stage = ".hub-backup-" + suffix
       let backup = try parent.child(stage, create: true)
+      var finished = false
+      defer { if !finished { try? removeTree(parent, stage) } }
       let revisions = try backup.child("revisions", create: true)
       for digest in try Self.checkedBackup(state) {
         try revision(digest).materialize(in: revisions.child(digest, create: true))
@@ -845,6 +906,7 @@ extension Library {
       try backup.flush()
       try check(
         renameatx_np(parent.fd, stage, parent.fd, name, UInt32(RENAME_EXCL)) == 0, "Finish backup")
+      finished = true
       try parent.flush()
       return name
     }
@@ -869,6 +931,20 @@ extension Library {
       archived.trash = state.trash
       archived.serverTrash = state.serverTrash
       try save(archived)
+    }
+  }
+}
+
+extension Library {
+  func addExternal(_ bundle: BundleData, name: String) throws {
+    try Self.validate(name)
+    try locked { state in
+      guard try asset(state, name) == nil,
+        !(state.trash ?? []).contains(where: { $0.asset.name == name })
+      else { throw HubError("A skill with this name already exists in the library or Trash.") }
+      try remember(bundle)
+      update(&state, name: name, bundle: bundle)
+      try save(state)
     }
   }
 }

@@ -68,12 +68,13 @@ struct Entry {
 struct BundleData {
   static let byteLimit = 16 * 1024 * 1024
   var entries: [Entry]
-  init(_ root: Directory) throws {
+  init(_ root: Directory, omitRootGit: Bool = false) throws {
     var files = [Entry]()
     var bytes = 0
     func walk(_ dir: Directory, _ prefix: String, _ depth: Int) throws {
       guard depth <= 12 else { throw HubError("Bundle is nested too deeply.") }
       for name in try dir.names(limit: 512) {
+        if omitRootGit && depth == 0 && name == ".git" { continue }
         let path = prefix + name
         guard files.count < 512, name != ".git" else {
           throw HubError("Bundle contains repository data or too many entries.")

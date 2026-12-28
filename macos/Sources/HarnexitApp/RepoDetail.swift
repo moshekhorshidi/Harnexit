@@ -101,16 +101,16 @@ struct RepoDetail: View {
 
 struct ChangeComparison: View {
   let patch: String
-  var changes: ArraySlice<Substring> {
-    patch.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline })
-      .drop(while: { !$0.hasPrefix("@@") }).prefix(5001)
-  }
+  var changes: ArraySlice<DiffLine> { DiffLine.changes(in: patch, limit: 5001) }
   var body: some View {
     let allChanges = changes
     let changes = allChanges.prefix(5000)
     if changes.isEmpty {
       Text("File contents or permissions changed. Open Git details for the file metadata.")
     } else {
+      if allChanges.count <= 5000 && Self.sameText(allChanges) {
+        Text("The text is the same. Only line endings change.")
+      }
       ForEach([true, false], id: \.self) { before in
         Text(before ? "Before" : "After").scaledFont(.headline)
         Text(excerpt(changes, before: before)).codePreview()
@@ -118,18 +118,25 @@ struct ChangeComparison: View {
       if allChanges.count > 5000 { Text("Showing the first 5,000 lines of changes.") }
     }
   }
-  func excerpt(_ lines: ArraySlice<Substring>, before: Bool) -> AttributedString {
+  static func sameText(_ lines: ArraySlice<DiffLine>) -> Bool {
+    func side(_ kind: DiffLine.Kind) -> [Data] {
+      lines.filter { $0.kind == kind || $0.kind == .context || $0.kind == .hunk }
+        .map { Data($0.original.utf8) }
+    }
+    return lines.contains { $0.kind == .added } && side(.removed) == side(.added)
+  }
+  func excerpt(_ lines: ArraySlice<DiffLine>, before: Bool) -> AttributedString {
     var output = AttributedString()
     for line in lines {
-      if line.hasPrefix("@@") {
+      if line.kind == .hunk {
         if !output.characters.isEmpty { output += AttributedString("…\n") }
         continue
       }
-      guard let prefix = line.first, prefix == " " || prefix == (before ? "-" : "+") else {
-        continue
-      }
-      var fragment = AttributedString(String(line.dropFirst()) + "\n")
-      if prefix != " " {
+      // Git adds only the "No newline at end of file" note. Anything else is shown.
+      if line.kind == .note && (line.text.isEmpty || line.text.hasPrefix("\\")) { continue }
+      guard line.kind != (before ? .added : .removed) else { continue }
+      var fragment = AttributedString(line.text + "\n")
+      if line.kind == .added || line.kind == .removed {
         fragment[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] =
           before ? Palette.destructive : Palette.added
       }
@@ -143,20 +150,22 @@ struct ChangeComparison: View {
 struct DiffText: View {
   let text: String
   var body: some View {
-    Text(text.hasPrefix("diff --git") ? colored : AttributedString(text)).codePreview()
+    Text(text.hasPrefix("diff --git") ? colored : AttributedString(revealingHidden(text)))
+      .codePreview()
   }
   var colored: AttributedString {
     var result = AttributedString()
-    let lines = text.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline })
+    let lines = reviewLines(text)
     for line in lines.prefix(5000) {
-      var part = AttributedString(line + "\n")
+      var part = AttributedString(revealingHidden(line) + "\n")
+      let marker = line.utf8.first
       if line.hasPrefix("+++") || line.hasPrefix("---") || line.hasPrefix("diff ")
         || line.hasPrefix("index ")
       {
         part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.detail
-      } else if line.hasPrefix("+") {
+      } else if marker == UInt8(ascii: "+") {
         part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.added
-      } else if line.hasPrefix("-") {
+      } else if marker == UInt8(ascii: "-") {
         part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.destructive
       } else if line.hasPrefix("@@") {
         part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Palette.accent

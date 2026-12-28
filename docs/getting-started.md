@@ -33,7 +33,7 @@ For an independent copy, [build from a clone](../README.md#run-from-a-checkout).
 
 ## Verify installation
 
-Run these commands after a source install. After upgrading, verify that the CLI reports `harnexit 0.7.2`.
+Run these commands after a source install. After upgrading, verify that the CLI reports `harnexit 0.7.3`.
 
 ```sh
 brew list --versions harnexit
@@ -102,7 +102,17 @@ Use the backup menu to export a library into a private location. In **Workspace 
 | Review recent operations or cancel a fetch | Activity in the toolbar |
 | Get shortcut help or release highlights | Help menu |
 
-Drop a folder to open it. Drop a recognized installed skill folder or its SKILL.md from the current workspace to review an import. For unsupported source folders, inspect their contents before installing them with your harness.
+Drop a workspace folder to open it. With a destination workspace open, drop a skill folder or its SKILL.md to review an import.
+
+## Add to workspace (local preview)
+
+1. Open a destination workspace. Use **Try demo workspace** for a disposable test.
+2. In **Skill library**, choose **Import skill** for a skill already installed in a harness. Choose **Install skill** for a local folder or public GitHub repository. The toolbar **Add** menu also offers **New skill** and other workspace resources. Use a local checkout for a private repository.
+3. For GitHub, use a repository URL such as `https://github.com/owner/repository`. The app checks out the default branch temporarily. Review the source, select items with the checkboxes and inspect files using the file picker. **Skipped** lists conflicts and unsupported items. Only use trusted sources. Credential checks can miss secrets.
+4. Choose **Add selected**. Each selected item is saved separately. Check the summary for failures. Existing files and library entries are protected. Instructions, rules, commands and subagents are created at matching supported paths. MCP servers use their own connection form. Project hooks and permission settings are excluded.
+5. New skills go into the library. Choose a harness and **Review installation** to see which tools will read each copy. Approve the sync to install, or choose **Done** to keep the skills in the library.
+
+The preview accepts a skill folder, immediate child skill folders, and skills under recognized harness directories or `skills/`. It limits a review to 512 candidates and 32 MiB of accepted content. Those limits do not cap the Git download. Linked files, unsupported binary formats and Git LFS pointers can prevent import. Review bundled scripts before using a skill.
 
 ## Get help
 

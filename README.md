@@ -54,7 +54,8 @@ Choose **Try demo workspace**, then **Health**. Compare two copies of a sample s
 
 1. Click **Choose folder…** and select your project. Choose **Open without Git Sync** to explore a repository without connecting to its remote.
 2. Press **⇧⌘F** and find a file such as `AGENTS.md` or `SKILL.md`. Choose a destination to see which tools use it.
-3. Open **Skill library** to import a skill. Save a revision and choose **Sync to** to review changes before applying them.
+3. Choose **Add → Install skill** in the toolbar to review a folder or public GitHub repository. Inspect the files, including scripts, before choosing **Add selected**. Keep the skill in your library or choose **Review installation** to sync it to a harness.
+4. For skills already on your Mac in a harness, use **Skill library → Import skill**.
 
 ## Sync an MCP server across tools
 

@@ -24,7 +24,7 @@ Include the Harnexit version or commit, macOS version, affected operation, expec
 
 ## Git trust and sharing limits
 
-Choose **Open without Git Sync** to browse an unfamiliar repository. Git Sync disables Git hooks and filesystem monitors and checks local and worktree settings for unsafe commands, credential handlers and transport overrides. These controls do not sandbox Git. Verify both fetch and push destinations before sharing.
+Choose **Open without Git Sync** to browse an unfamiliar repository. Git Sync disables Git hooks and filesystem monitors and checks local and worktree settings for unsafe commands, Git LFS transfer programs, credential handlers and transport overrides. Reviews show invisible and text-reordering characters as code points. These controls do not sandbox Git. Verify both fetch and push destinations before sharing.
 
 Review each diff and any earlier commits that could be pushed. Harnexit checks selected files, branch names and commit messages for likely credentials. It also checks outgoing objects beyond locally known origin references, or the reachable history for a separate push address. A pattern scan can miss a credential or flag a harmless example. Use environment references such as `${ENV_VAR}` where supported.
 

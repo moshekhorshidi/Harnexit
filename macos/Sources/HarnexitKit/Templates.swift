@@ -178,6 +178,25 @@ public enum Templates {
   public static func replacingPrompt(in text: String, path: String, with prompt: String) throws
     -> String
   {
+    try keepingLineEndings(of: text) { try replaced(in: $0, path: path, with: prompt) }
+  }
+
+  /// Runs an edit on LF text, then puts back CRLF if every line of the file uses it.
+  /// Files with mixed endings go to the edit unchanged.
+  private static func keepingLineEndings(of text: String, _ edit: (String) throws -> String) throws
+    -> String
+  {
+    let plain = text.replacingOccurrences(of: "\r\n", with: "\n")
+    let windows = plain.replacingOccurrences(of: "\n", with: "\r\n")
+    guard plain.utf8.count != text.utf8.count, windows.utf8.elementsEqual(text.utf8) else {
+      return try edit(text)
+    }
+    return try edit(plain).replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\n", with: "\r\n")
+  }
+
+  private static func replaced(in text: String, path: String, with prompt: String) throws -> String
+  {
     let info = try inspect(text, path: path)
     guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !info.body.isEmpty else {
       throw HubError("Instructions cannot be empty.")
@@ -196,6 +215,10 @@ public enum Templates {
   }
 
   public static func duplicate(_ text: String, path: String, name: String) throws -> String {
+    try keepingLineEndings(of: text) { try renamed($0, path: path, name: name) }
+  }
+
+  private static func renamed(_ text: String, path: String, name: String) throws -> String {
     let info = try inspect(text, path: path)
     guard let old = info.fields["name"] else { return text }
     let toml = path.hasSuffix(".toml")
