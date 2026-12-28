@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/moshekhorshidi/Harnexit/security/advisories/new
+    about: Keep security details out of public issues.
+  - name: Ask a question
+    url: https://github.com/moshekhorshidi/Harnexit/discussions
+    about: Get help or share an idea.

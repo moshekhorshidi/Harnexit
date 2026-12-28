@@ -196,7 +196,7 @@ struct TeamView: View {
       ("Version", AppInfo.version),
       ("License", "MIT"),
       ("Copyright", copyright),
-      ("Built with", "Yams for YAML, MIT License"),
+      ("Built with", "Yams and LibYAML for YAML, MIT License"),
     ]
     return VStack(spacing: 0) {
       ForEach(Array(rows.enumerated()), id: \.offset) { index, row in

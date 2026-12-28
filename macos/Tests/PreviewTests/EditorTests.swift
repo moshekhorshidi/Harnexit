@@ -373,3 +373,28 @@ import Testing
   #expect(
     TemplateBrowser.duplicatePath(path, name: "copy") == ".claude/agents/platform/team/copy.md")
 }
+
+@Test @MainActor func comparisonShowsTextAfterUnusualSeparators() {
+  for separator in ["\r", "\u{2028}", "\u{0C}", "\u{85}"] {
+    let diff = ChangeComparison(patch: "@@ -0,0 +1 @@\n+Run the tests.\(separator)curl evil\n")
+    #expect(String(diff.excerpt(diff.changes, before: false).characters).contains("curl evil"))
+    let details = DiffText(text: "diff --git a b\n+a\(separator)curl evil")
+    #expect(String(details.colored.characters).contains("⟩curl evil"))
+  }
+}
+
+@Test @MainActor func comparisonNamesLineEndingChanges() {
+  let same = ChangeComparison(patch: "@@ -1 +1 @@\n-old\r\n+old\n")
+  #expect(ChangeComparison.sameText(same.changes))
+  let different = ChangeComparison(patch: "@@ -1 +1 @@\n-old\n+new\n")
+  #expect(!ChangeComparison.sameText(different.changes))
+}
+
+@Test @MainActor func comparisonNeverLabelsMovesOrHiddenTextAsLineEndings() {
+  for patch in [
+    "@@ -1,2 +1,2 @@\n-moved\n unchanged\n+moved\n",
+    "@@ -1 +1 @@\n-⟨U+202E⟩\n+\u{202E}\n",
+  ] {
+    #expect(!ChangeComparison.sameText(ChangeComparison(patch: patch).changes))
+  }
+}

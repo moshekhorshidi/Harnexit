@@ -134,8 +134,11 @@ extension Model {
     if isManifest
       || FileManager.default.fileExists(atPath: folder.appendingPathComponent("SKILL.md").path)
     {
-      error =
-        "Open the workspace containing this skill first. Drop an installed skill from a recognized harness folder to review its import."
+      guard home != nil else {
+        error = "Open a destination workspace first."
+        return true
+      }
+      adding = .folder(folder)
       return true
     }
     open(folder)

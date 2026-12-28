@@ -11,7 +11,7 @@ Harnexit helps developers understand what their coding agents read and choose wh
 - Explore an isolated demo and navigate with the command palette.
 - Review Workspace Health findings and prepare selected copies for AI-assisted repairs.
 - Verify exported revisions before restoring a library.
-- Open workspace folders by dropping them into the window. Review an installed skill before importing it.
+- Open workspace folders by dropping them into the window. Review skills from an existing harness, a folder or a public GitHub repository before adding them to the library.
 
 ## Next up
 

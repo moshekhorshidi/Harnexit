@@ -10,6 +10,7 @@ struct MCPView: View {
   @ViewState var testing = false
   @ViewState var report: (endpoint: String, result: MCPConnectionReport)?
   @ViewState var files: [ServerFile] = []
+  @ViewState var unlisted: [String] = []
   @ViewState var filter: MCPTarget?
   @ViewState var selectedPath: String?
   @ViewState var selectedName: String?
@@ -61,27 +62,30 @@ struct MCPView: View {
       } else if !loaded && files.isEmpty {
         ProgressView("Finding servers…")
       } else if configured.isEmpty {
-        FirstSteps(
-          icon: "point.3.connected.trianglepath.dotted", title: "Connect your first MCP server",
-          detail:
-            "MCP lets a harness use tools from another service, such as a documentation search.",
-          steps: [
-            (
-              "desktopcomputer", "Choose a harness",
-              "Pick the app that should have access to the tools."
-            ),
-            (
-              "link", "Enter a server address",
-              "Use an HTTPS address from your provider or try Microsoft Learn."
-            ),
-            (
-              "checkmark.shield", "Test and review",
-              "See the available tools before saving to this workspace."
-            ),
-          ]
-        ) {
-          Button("Add server…") { begin() }.buttonStyle(HarnexitButtonStyle(primary: true))
-          Button("Try example") { begin(example: true) }
+        VStack(spacing: 0) {
+          FirstSteps(
+            icon: "point.3.connected.trianglepath.dotted", title: "Connect your first MCP server",
+            detail:
+              "MCP lets a harness use tools from another service, such as a documentation search.",
+            steps: [
+              (
+                "desktopcomputer", "Choose a harness",
+                "Pick the app that should have access to the tools."
+              ),
+              (
+                "link", "Enter a server address",
+                "Use an HTTPS address from your provider or try Microsoft Learn."
+              ),
+              (
+                "checkmark.shield", "Test and review",
+                "See the available tools before saving to this workspace."
+              ),
+            ]
+          ) {
+            Button("Add server…") { begin() }.buttonStyle(HarnexitButtonStyle(primary: true))
+            Button("Try example") { begin(example: true) }
+          }
+          unlistedFiles.padding(24)
         }
       } else {
         browser
@@ -94,12 +98,18 @@ struct MCPView: View {
           loaded = true
           return
         }
-        let list = await Task.detached { ServerFile.discover(home) }.value
+        let (list, others) = await Task.detached {
+          (ServerFile.discover(home), ServerFile.unlisted(in: home))
+        }.value
         if !Task.isCancelled && !editing {
           files = list
+          unlisted = others
           loaded = true
           do {
-            if let initialServer,
+            if model.startAddingServer {
+              model.startAddingServer = false
+              begin()
+            } else if let initialServer,
               let item = configured.first(where: { $0.id == initialServer.path })
             {
               choose(item, initialServer.name)
@@ -163,7 +173,7 @@ struct MCPView: View {
     name = key ?? ""
     harness = filter ?? item.target
     endpoint = item.entries[name] ?? ""
-    report = nil
+    if report?.endpoint != endpoint { report = nil }
   }
   func begin(example: Bool = false) {
     reset()
@@ -195,6 +205,7 @@ struct MCPView: View {
             ForEach(serverRows) { row in entry(row.file, row.key) }
           }
         }
+        unlistedFiles
       }.padding(16).frame(
         minWidth: 190, idealWidth: 245, maxWidth: 285, maxHeight: .infinity, alignment: .top
       ).background(Palette.surface)
@@ -215,6 +226,23 @@ struct MCPView: View {
         .padding(.vertical, 9)
         .padding(.horizontal, 24).frame(maxWidth: .infinity, alignment: .leading)
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  /// Names files the list leaves out, so their servers don't seem to be gone.
+  @ViewBuilder var unlistedFiles: some View {
+    if !unlisted.isEmpty {
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Also in your home folder").scaledFont(.caption, weight: .bold)
+        Text(
+          "Harnexit manages these project files only when you open a project. You can still edit them."
+        ).scaledFont(.caption).foregroundStyle(Palette.detail)
+          .fixedSize(horizontal: false, vertical: true)
+        ForEach(unlisted, id: \.self) { path in
+          Button(path) { model.editFile(path) }
+            .buttonStyle(.link).accessibilityLabel("Edit " + path)
+        }
+      }
     }
   }
 

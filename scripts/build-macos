@@ -20,6 +20,8 @@ sed '/^<link .*fonts[.]googleapis[.]com/d' site/index.html > "$docs/index.html"
 cp site/*.png site/*.jpg site/*.svg "$docs/"
 cp LICENSE "$app/Contents/Resources/LICENSE"
 cp macos/.build/checkouts/Yams/LICENSE "$app/Contents/Resources/Yams-LICENSE"
+# Yams compiles LibYAML into both executables.
+cp macos/LibYAML-LICENSE "$app/Contents/Resources/LibYAML-LICENSE"
 cp macos/PrivacyInfo.xcprivacy "$app/Contents/Resources/"
 cp macos/Info.plist "$app/Contents/Info.plist"
 version=$("$app/Contents/Helpers/harnexit" --version | awk '{print $2}')

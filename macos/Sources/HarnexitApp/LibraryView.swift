@@ -56,7 +56,7 @@ struct LibraryView: View {
           steps: [
             (
               "square.and.arrow.down", "Choose a skill",
-              "In Harnesses, expand an app and select Review import."
+              "Import an existing skill from a harness or install a new one from a folder or GitHub."
             ),
             (
               "doc.text.magnifyingglass", "Review the files",
@@ -68,8 +68,7 @@ struct LibraryView: View {
             ),
           ]
         ) {
-          Button("Browse harnesses", action: importSkill).buttonStyle(
-            HarnexitButtonStyle(primary: true))
+          skillActions.frame(maxWidth: 300)
         }
       } else {
         GeometryReader { bounds in
@@ -105,12 +104,26 @@ struct LibraryView: View {
     }
   }
 
+  private var skillActions: some View {
+    VStack(spacing: 7) {
+      Button(action: importSkill) {
+        Label("Import skill…", systemImage: "square.stack")
+          .frame(maxWidth: .infinity).contentShape(Rectangle())
+      }.buttonStyle(HarnexitButtonStyle(primary: true))
+        .help("Copy an existing skill from a harness into your library.")
+      Button {
+        model.adding = .sources(nil)
+      } label: {
+        Label("Install skill…", systemImage: "square.and.arrow.down")
+          .frame(maxWidth: .infinity).contentShape(Rectangle())
+      }.buttonStyle(HarnexitButtonStyle())
+        .help("Review a new skill from a folder or GitHub before installing it.")
+    }.disabled(model.busy)
+  }
+
   private func skillList(_ items: [Asset], current: Asset?) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      Button(action: importSkill) {
-        Label("Import skill…", systemImage: "plus").frame(maxWidth: .infinity)
-      }.buttonStyle(HarnexitButtonStyle(primary: true)).help(
-        "Choose Review import in Harnesses.")
+      skillActions
       Picker("Skills", selection: $archived) {
         Text("Active").tag(false)
         Text("Archived").tag(true)

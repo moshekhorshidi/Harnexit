@@ -171,7 +171,7 @@ import Testing
           window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
           window.contentView = view
           window.displayIfNeeded()
-          try await Task.sleep(for: .milliseconds(100))
+          try await Task.sleep(for: .milliseconds(name == "import" ? 600 : 100))
           view.layoutSubtreeIfNeeded()
           // The system composites the sidebar separately, so capture it on its own.
           var bounds = view.bounds
@@ -190,6 +190,18 @@ import Testing
           view.cacheDisplay(in: bounds, to: bitmap)
           let png = try #require(bitmap.representation(using: .png, properties: [:]))
           try png.write(to: output.appendingPathComponent("\(name)-\(suffix).png"))
+        }
+        if ProcessInfo.processInfo.environment["HARNEXIT_ADD_ONLY"] != nil {
+          if panel == .medium {
+            try await render("library-actions", Workspace(section: .library), model: live)
+            try await render(
+              "add", ImportSheet(home: home, route: .sources(nil), navigate: { _ in }), sheet: true,
+              model: live)
+            try await render(
+              "import", ImportSheet(home: home, route: .folder(fixture), navigate: { _ in }),
+              sheet: true, model: live)
+          }
+          continue
         }
         try await render(
           "servers",

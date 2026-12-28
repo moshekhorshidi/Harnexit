@@ -118,11 +118,13 @@ struct Workspace: View {
     section = target.tab
   }
   @AppStorage(AppInfo.automaticUpdatesKey) var automaticUpdates = true
+
   var body: some View {
     NavigationSplitView {
       WorkspaceSidebar(
         section: Binding(
-          get: { section }, set: { if $0 == section || model.allowDiscard() { section = $0 } }))
+          get: { section }, set: { if $0 == section || model.allowDiscard() { section = $0 } })
+      )
     } detail: {
       VStack(alignment: .leading, spacing: 0) {
         let destination = section ?? .home
@@ -136,15 +138,15 @@ struct Workspace: View {
             case .team: TeamView()
             case .harnesses:
               if case .harness(let harness, let path) = fileTarget {
-                HarnessesView(harness: harness, path: path)
+                HarnessesView(harness: harness, path: path, navigate: { section = $0 })
               } else {
-                HarnessesView()
+                HarnessesView(navigate: { section = $0 })
               }
             case .library:
               if case .library(let id, let archived) = fileTarget {
                 LibraryView(
-                  choice: id, archived: archived, importSkill: { section = .harnesses },
-                  projects: { section = .projects })
+                  choice: id, archived: archived,
+                  importSkill: { section = .harnesses }, projects: { section = .projects })
               } else {
                 LibraryView(
                   importSkill: { section = .harnesses }, projects: { section = .projects })
@@ -156,7 +158,7 @@ struct Workspace: View {
               if case .server(let path, let key) = fileTarget {
                 MCPView(initialServer: (path, key))
               } else {
-                MCPView()
+                MCPView().id(model.newServerRequest)
               }
             case .repo:
               if case .git(let id) = fileTarget {
@@ -206,6 +208,12 @@ struct Workspace: View {
         model.home.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? ""
       )
       .toolbar {
+        if model.home != nil {
+          AddMenu { tab in
+            fileTarget = nil
+            section = tab
+          }
+        }
         Button {
           model.tool = .commands
         } label: {
@@ -289,6 +297,19 @@ struct Workspace: View {
     }
     .task(id: model.contextVersion) { await model.scanHealth() }
     .dropDestination(for: URL.self) { urls, _ in model.handleDrop(urls) }
+    .sheet(item: $model.adding) { route in
+      if let home = model.home {
+        if case .template(let kind) = route {
+          TemplateBrowser(kind: kind, home: home)
+        } else {
+          ImportSheet(home: home, route: route) { tab in
+            fileTarget = nil
+            model.contextTool = nil
+            section = tab
+          }
+        }
+      }
+    }
     .sheet(item: $model.tool) { tool in
       WorkspaceToolSheet(tool: tool) { item in
         if item == section || model.allowDiscard() { section = item }

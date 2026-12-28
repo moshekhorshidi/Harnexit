@@ -27,7 +27,7 @@ enum ShareSafety {
     }
   }
 
-  private static func inspect(_ data: Data, location: String) throws {
+  static func inspect(_ data: Data, location: String) throws {
     // Recognize image signatures rather than exempting anything with an image extension.
     if data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) || data.starts(with: [255, 216, 255])
       || data.starts(with: "GIF89a".utf8) || data.starts(with: "GIF87a".utf8)

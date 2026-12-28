@@ -103,7 +103,7 @@ public struct Git: Sendable {
     if blocked.contains(key)
       || [
         "include.", "includeif.", "credential.", "url.", "alias.", "pager.", "protocol.",
-        "difftool.", "mergetool.",
+        "difftool.", "mergetool.", "hook.", "lfs.customtransfer.", "lfs.extension.",
       ].contains(where: key.hasPrefix)
     {
       return true
@@ -125,6 +125,9 @@ public struct Git: Sendable {
       return !["version", "postbuffer", "lowspeedlimit", "lowspeedtime"].contains(suffix)
     case "submodule": return suffix == "update" && value.hasPrefix("!")
     case "tar": return suffix == "command"
+    case "trailer": return suffix == "command" || suffix == "cmd"
+    // Git LFS starts this program for uploads and downloads.
+    case "lfs": return suffix == "standalonetransferagent"
     default: return false
     }
   }

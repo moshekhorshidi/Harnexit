@@ -38,6 +38,10 @@ struct TOMLCheck {
   private let text: [Character]
   private var index = 0
   private var line = 1
+  // Tables are unique. Keep only current-table keys to avoid copying long prefixes per key.
+  private var tables = Set<[String]>()
+  private var keys = Set<[String]>()
+  private var lists = [[String]: Int]()
 
   init(_ text: String) { self.text = Array(text.replacingOccurrences(of: "\r\n", with: "\n")) }
 
@@ -75,7 +79,16 @@ struct TOMLCheck {
     }
   }
 
+  /// The full name of a table, with the current item of any [[list]] it sits in.
+  private func resolved(_ path: [String]) -> [String] {
+    path.reduce(into: []) { result, part in
+      result.append(part)
+      if let count = lists[result] { result.append("[\(count)]") }
+    }
+  }
+
   mutating func run(_ name: String) throws {
+    var table = [String]()
     while current != nil {
       spaces()
       guard let character = current else { break }
@@ -89,21 +102,33 @@ struct TOMLCheck {
       }
       if character == "[" {
         advance()
+        keys.removeAll(keepingCapacity: true)
         let array = current == "["
         if array { advance() }
         spaces()
-        try key(name)
+        let path = try key(name)
         spaces()
         guard current == "]" else { throw fail(name, "close the table name with ].") }
         advance()
         if array {
           guard current == "]" else { throw fail(name, "close the table name with ]].") }
           advance()
+          let list = resolved(Array(path.dropLast())) + path.suffix(1)
+          lists[list, default: 0] += 1
+          table = resolved(path)
+        } else {
+          table = resolved(path)
+          guard tables.insert(table).inserted else {
+            throw fail(name, "the table [\(path.joined(separator: "."))] is already defined.")
+          }
         }
         try endOfLine(name)
         continue
       }
-      try key(name)
+      let path = try key(name)
+      guard keys.insert(path).inserted else {
+        throw fail(name, "\(path.joined(separator: ".")) is already set in this table.")
+      }
       spaces()
       guard current == "=" else { throw fail(name, "put = between the key and its value.") }
       advance()
@@ -114,11 +139,17 @@ struct TOMLCheck {
   }
 
   /// A bare, quoted or dotted key.
-  private mutating func key(_ name: String) throws {
+  private mutating func key(_ name: String) throws -> [String] {
+    var parts = [String]()
     repeat {
+      guard parts.count < 64 else { throw fail(name, "a dotted name exceeds 64 levels.") }
       spaces()
       if current == "\"" || current == "'" {
+        let start = index
         try string(name, multiline: false)
+        let raw = String(text[start..<index])
+        // Keep the quotes when escapes could give two spellings different meanings.
+        parts.append(raw.contains("\\") ? raw : String(raw.dropFirst().dropLast()))
       } else {
         let start = index
         while let character = current,
@@ -127,9 +158,10 @@ struct TOMLCheck {
           advance()
         }
         guard index > start else { throw fail(name, "expected a key name.") }
+        parts.append(String(text[start..<index]))
       }
       spaces()
-      guard current == "." else { return }
+      guard current == "." else { return parts }
       advance()
     } while true
   }
@@ -168,11 +200,15 @@ struct TOMLCheck {
     case "{":
       advance()
       spaces()
+      var fields = Set<[String]>()
       while current != "}" {
         guard current != nil, current != "\n" else {
           throw fail(name, "close the inline table with } on the same line.")
         }
-        try key(name)
+        let path = try key(name)
+        guard fields.insert(path).inserted else {
+          throw fail(name, "\(path.joined(separator: ".")) is already set in this table.")
+        }
         spaces()
         guard current == "=" else { throw fail(name, "put = between the key and its value.") }
         advance()
@@ -192,7 +228,8 @@ struct TOMLCheck {
       let start = index
       while let next = current,
         next.isLetter || next.isNumber || "+-_.:".contains(next)
-          || (next == " " && peek(1)?.isNumber == true && text[start..<index].contains("-"))
+          || (next == " " && index - start == 10 && peek(1)?.isNumber == true
+            && text[start + 4] == "-")
       {
         advance()
       }
@@ -200,11 +237,51 @@ struct TOMLCheck {
       guard !token.isEmpty else { throw fail(name, "a value is missing or isn't quoted.") }
       let words = ["true", "false", "inf", "+inf", "-inf", "nan", "+nan", "-nan"]
       guard
-        words.contains(token) || token.first.map({ $0.isNumber || $0 == "+" || $0 == "-" }) == true
-      else {
-        throw fail(name, "\(token) needs quotes, like \"\(token)\".")
-      }
+        words.contains(token)
+          || Self.literal.firstMatch(
+            in: token, range: NSRange(location: 0, length: token.utf16.count)) != nil
+      else { throw fail(name, "invalid number or date. Put text in quotes.") }
     }
+  }
+
+  // Structural validation only. Possessive repetitions keep long numbers linear.
+  private static let literal: NSRegularExpression = {
+    let digits = #"[0-9](?:_?[0-9])*+"#
+    let decimal = #"[+-]?(?:0|[1-9](?:_?[0-9])*+)(?:\.\#(digits))?(?:[eE][+-]?\#(digits))?"#
+    let base = #"0(?:x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*+|o[0-7](?:_?[0-7])*+|b[01](?:_?[01])*+)"#
+    let date = #"[0-9]{4}-[0-9]{2}-[0-9]{2}"#
+    let time = #"[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]++)?)?"#
+    let stamp = #"\#(date)(?:[Tt ]\#(time)(?:[Zz]|[+-][0-9]{2}:[0-9]{2})?)?"#
+    return try! NSRegularExpression(pattern: #"\A(?:\#(decimal)|\#(base)|\#(stamp)|\#(time))\z"#)
+  }()
+
+  private mutating func escape(_ name: String, multiline: Bool) throws {
+    advance()
+    if multiline && (current == "\n" || current == " " || current == "\t") {
+      spaces()
+      guard current == "\n" else { throw fail(name, "expected a line continuation.") }
+      advance()
+      return
+    }
+    guard let code = current else { throw fail(name, "unfinished escape.") }
+    advance()
+    if "btnfre\"\\".contains(code) { return }
+    let size: Int
+    switch code {
+    case "x": size = 2
+    case "u": size = 4
+    case "U": size = 8
+    default: throw fail(name, "unknown escape. Use a literal string for backslashes.")
+    }
+    var value: UInt32 = 0
+    for _ in 0..<size {
+      guard let character = current, character.isASCII, let digit = character.hexDigitValue else {
+        throw fail(name, "expected a hexadecimal escape.")
+      }
+      value = value * 16 + UInt32(digit)
+      advance()
+    }
+    guard Unicode.Scalar(value) != nil else { throw fail(name, "invalid Unicode scalar.") }
   }
 
   private mutating func string(_ name: String, multiline: Bool) throws {
@@ -216,8 +293,7 @@ struct TOMLCheck {
       advance()
       while current != nil {
         if quote == "\"" && current == "\\" {
-          advance()
-          advance()
+          try escape(name, multiline: true)
           continue
         }
         if current == quote && peek(1) == quote && peek(2) == quote {
@@ -236,8 +312,7 @@ struct TOMLCheck {
     advance()
     while let character = current, character != "\n" {
       if quote == "\"" && character == "\\" {
-        advance()
-        advance()
+        try escape(name, multiline: false)
         continue
       }
       advance()

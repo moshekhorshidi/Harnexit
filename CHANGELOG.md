@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.3
+
+- Use **Add** in the toolbar to create skills, instructions, rules, commands, subagents and MCP servers. Review skills and context files from a folder or public GitHub repository. Adding a skill to the library and installing it into a harness are separate steps.
+- Security: Git Sync and repair reviews no longer drop text after a lone carriage return, U+2028 or similar separator, or after a combining character at the start of a line. Control, bidirectional and invisible characters appear as `⟨U+202E⟩`.
+- Security: Git Sync stops for repository settings that start Git LFS transfer programs, LFS extensions, configured hooks or trailer commands.
+- Restore OpenCode servers and home folder servers that 0.7.1 moved to Trash. The MCP screen lists home folder configuration files it does not manage.
+- Say when a change only affects line endings. Editing or duplicating a subagent keeps Windows line endings.
+- Recover interrupted syncs using the recorded staging folder and saved revision. Leave unrelated hidden folders untouched. A failed backup leaves no hidden folder.
+- Accept unquoted Cursor globs such as `*.ts`. Report repeated TOML keys and tables, invalid numeric syntax and malformed escapes. Limit dotted names to 64 levels. Count a Codex server with an `env` table once.
+- Keep MCP connection results across refreshes. Include the LibYAML license in the app.
+
 ## 0.7.2
 
 - Bound TOML nesting and YAML header processing to protect startup and workspace scans. YAML aliases require manual editing.
