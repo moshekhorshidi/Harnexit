@@ -58,12 +58,13 @@ public struct Git: Sendable {
   @discardableResult
   public func run(
     _ arguments: [String], timeout: TimeInterval = 60, environment extra: [String: String] = [:],
-    input: Data? = nil
+    input: Data? = nil, outputLimit: UInt64? = nil
   ) throws -> Data {
     if TeamRepo.isRepository(root) {
       try checkConfiguration()
     }
-    return try execute(arguments, timeout: timeout, environment: extra, input: input)
+    return try execute(
+      arguments, timeout: timeout, environment: extra, input: input, outputLimit: outputLimit)
   }
 
   // Inspect the repository configuration before every operation, including background refresh.
@@ -134,7 +135,7 @@ public struct Git: Sendable {
 
   private func execute(
     _ arguments: [String], timeout: TimeInterval, environment extra: [String: String],
-    input: Data? = nil
+    input: Data? = nil, outputLimit: UInt64? = nil
   ) throws -> Data {
     if cancellation?.isCancelled == true { throw CancellationError() }
     let process = Process()
@@ -216,6 +217,11 @@ public struct Git: Sendable {
       throw Failure(
         command: arguments.first ?? "",
         output: String(decoding: try errors.read(upToCount: 65536) ?? Data(), as: UTF8.self))
+    }
+    if let outputLimit, try output.seekToEnd() > outputLimit {
+      throw HubError(
+        "Git output exceeds the review limit. Inspect the complete change in Git before continuing."
+      )
     }
     try output.seek(toOffset: 0)
     return try output.readToEnd() ?? Data()

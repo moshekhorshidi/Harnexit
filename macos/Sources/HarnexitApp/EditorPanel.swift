@@ -172,15 +172,16 @@ struct RevisionDocument: View {
   let digest: String
   @ViewState var document = ""
   var body: some View {
-    Text(document.isEmpty ? "Loading revision…" : document).codePreview().task(id: digest) {
-      document = ""
-      guard let home = model.home else { return }
-      let item = asset
-      let version = digest
-      let value = await Task.detached {
-        try? Library(home: home).previewDocument(item, digest: version)
-      }.value
-      if !Task.isCancelled { document = value ?? "Revision unavailable" }
-    }
+    Text(verbatim: document.isEmpty ? "Loading revision…" : revealingHidden(document)).codePreview()
+      .task(id: digest) {
+        document = ""
+        guard let home = model.home else { return }
+        let item = asset
+        let version = digest
+        let value = await Task.detached {
+          try? Library(home: home).previewDocument(item, digest: version)
+        }.value
+        if !Task.isCancelled { document = value ?? "Revision unavailable" }
+      }
   }
 }

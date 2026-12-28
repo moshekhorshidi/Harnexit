@@ -321,29 +321,116 @@ public enum TeamRepo {
     return changes
   }
 
-  /// The change to show for a file: what the team changed, what changed
-  /// here, or the file itself.
-  public static func diff(_ root: URL, path: String, incoming: Bool) throws -> String {
-    let git = Git(root: root)
-    let options = ["diff", "--no-color", "--no-ext-diff", "--no-textconv"]
-    if incoming {
-      if let base = try? git.text(["merge-base", "HEAD", "@{u}"]), git.show(base, path) == nil,
-        let added = git.show("@{u}", path)
-      {
-        return added
+  /// What to show for a file. Git makes a patch. Without an earlier version it is the
+  /// file's own text, which must never be read as a patch, whatever it starts with.
+  public struct FileChange: Sendable, Equatable {
+    public let text: String
+    public let isPatch: Bool
+    public var truncated = false
+    public enum Notice: String, Sendable {
+      case link = "This change introduces a symbolic link. Its target is not opened."
+      case executable = "This change makes the file executable."
+      case submodule = "This change introduces a Git submodule."
+    }
+    public var notice: Notice? = nil
+
+    static let previewLimit = 262_144
+    static let gitLimit: UInt64 = 4_194_304
+
+    static func plain(_ data: Data, size: Int, notice: Notice?) -> FileChange {
+      let truncated = size > previewLimit
+      let text =
+        truncated
+        ? decodeText(Data(data.prefix(previewLimit))) : String(data: data, encoding: .utf8)
+      guard let text, !text.contains("\0") else {
+        return FileChange(text: "This file isn't text.", isPatch: false, notice: notice)
       }
-      return String(
-        decoding: try git.run(options + ["HEAD...@{u}", "--", path]), as: UTF8.self)
+      return FileChange(text: text, isPatch: false, truncated: truncated, notice: notice)
     }
-    if (try? git.run(["rev-parse", "--verify", "--quiet", "HEAD:" + path])) != nil {
-      let local = String(decoding: try git.run(options + ["HEAD", "--", path]), as: UTF8.self)
-      if !local.isEmpty { return local }
+
+    /// Git can emit two patch headers for a type change. Read the NUL-delimited
+    /// mode record from the same invocation, independently of all patch content.
+    static func fromGit(_ data: Data, path: String, git: Git) throws -> FileChange {
+      let parts = data.split(separator: 0, maxSplits: 3, omittingEmptySubsequences: false)
+      guard parts.count == 4, parts[1].elementsEqual(path.utf8), parts[2].isEmpty else {
+        throw HubError("Cannot verify the file metadata. Refresh Git Sync and review this path.")
+      }
+      let fields = String(decoding: parts[0], as: UTF8.self).split(separator: " ")
+      guard fields.count == 5, fields[0].first == ":" else {
+        throw HubError("Cannot verify Git file permissions.")
+      }
+      let old = fields[0].dropFirst()
+      let new = fields[1]
+      let notice: Notice?
+      switch new {
+      case "120000": notice = .link
+      case "100755" where old != new: notice = .executable
+      case "160000": notice = .submodule
+      default: notice = nil
+      }
+      if old == "000000", new != "160000" {
+        // New incoming files have no previous text. Read the exact blob, even
+        // if the upstream ref moves between the diff and the preview.
+        let oid = fields[3]
+        guard [40, 64].contains(oid.count), oid.allSatisfy({ $0.isHexDigit }) else {
+          throw HubError("Cannot verify the incoming file.")
+        }
+        let bytes = try git.run(["cat-file", "blob", String(oid)], outputLimit: gitLimit)
+        return plain(bytes, size: bytes.count, notice: notice)
+      }
+      return FileChange(
+        text: String(decoding: parts[3], as: UTF8.self), isPatch: true, notice: notice)
     }
-    let file = root.appendingPathComponent(path)
-    guard let handle = try? FileHandle(forReadingFrom: file) else { return "" }
-    defer { try? handle.close() }
-    let data = (try? handle.read(upToCount: 262_144)) ?? Data()
-    return String(data: data, encoding: .utf8) ?? "This file isn't text."
+  }
+
+  private static func parent(_ root: URL, path: String) throws -> (Directory, String) {
+    var parts = try ContextShare.checked(path).split(separator: "/").map(String.init)
+    let name = parts.removeLast()
+    var folder = try Directory(home: root)
+    for part in parts { folder = try folder.child(part) }
+    return (folder, name)
+  }
+
+  public static func isRegularFile(_ root: URL, path: String) -> Bool {
+    guard let (folder, name) = try? parent(root, path: path),
+      let info = try? folder.info(name)
+    else { return false }
+    return info.st_mode & S_IFMT == S_IFREG
+  }
+
+  public static func diff(_ root: URL, path: String, incoming: Bool) throws -> FileChange {
+    if path.hasSuffix("/") {
+      return FileChange(text: "This folder is a separate Git repository.", isPatch: false)
+    }
+    _ = try ContextShare.checked(path)
+    let git = Git(root: root)
+    let options = [
+      "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+      "--no-renames", "--raw", "-z", "--no-abbrev", "--patch",
+    ]
+    let committed =
+      !incoming
+      && (try? git.run(["rev-parse", "--verify", "--quiet", "HEAD:" + path])) != nil
+    if incoming || committed {
+      let data = try git.run(
+        options + [incoming ? "HEAD...@{u}" : "HEAD", "--", path], outputLimit: FileChange.gitLimit)
+      if !data.isEmpty { return try FileChange.fromGit(data, path: path, git: git) }
+      if incoming {
+        throw HubError("The incoming change is no longer available. Refresh Git Sync.")
+      }
+    }
+    let (folder, name) = try parent(root, path: path)
+    guard let info = try folder.info(name) else { throw HubError("File no longer exists.") }
+    // A committed file that reaches this point is unchanged, so there is no change to flag.
+    if info.st_mode & S_IFMT == S_IFLNK {
+      return FileChange(
+        text: "Symbolic link", isPatch: false, notice: committed ? nil : .link)
+    }
+    guard info.st_mode & S_IFMT == S_IFREG else { throw HubError("Not a regular file.") }
+    let notice: FileChange.Notice? =
+      !committed && info.st_mode & 0o111 != 0 ? .executable : nil
+    let file = try folder.head(name, limit: FileChange.previewLimit)
+    return FileChange.plain(file.data, size: file.size, notice: notice)
   }
 
   // MARK: Changing the repository

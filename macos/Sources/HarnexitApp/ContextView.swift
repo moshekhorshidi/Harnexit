@@ -247,7 +247,7 @@ struct ContextDetail: View {
               }
             }
             Text("Instructions").bold()
-            Text(info.body)
+            Text(verbatim: revealingHidden(info.body))
           } else {
             Text("Invalid or advanced configuration. Review in the raw editor.").foregroundStyle(
               Palette.warningInk)
@@ -299,7 +299,7 @@ struct ContextDetail: View {
             .foregroundStyle(Palette.detail)
         } else if let text {
           if item.kind == .subagents { Text("Configuration file").bold() }
-          Text(text.isEmpty ? "Empty" : text).codePreview()
+          Text(verbatim: text.isEmpty ? "Empty" : revealingHidden(text)).codePreview()
         } else {
           ProgressView().controlSize(.small)
         }
@@ -364,12 +364,16 @@ struct ShareReviewView: View {
               .background(Palette.warning, in: RoundedRectangle(cornerRadius: 8))
           }
           if plan.item.kind == .subagents {
-            DisclosureGroup("Source configuration") { Text(plan.source).codePreview() }
-            DisclosureGroup("Converted configuration") { Text(plan.text).codePreview() }
+            DisclosureGroup("Source configuration") {
+              Text(verbatim: revealingHidden(plan.source)).codePreview()
+            }
+            DisclosureGroup("Converted configuration") {
+              Text(verbatim: revealingHidden(plan.text)).codePreview()
+            }
           }
           if plan.before == nil {
             DisclosureGroup("New file", isExpanded: $showingPreview) {
-              Text(plan.text).codePreview()
+              Text(verbatim: revealingHidden(plan.text)).codePreview()
             }
           } else if let change = plan.change {
             DisclosureGroup("Changes", isExpanded: $showingPreview) { Text(change).codePreview() }

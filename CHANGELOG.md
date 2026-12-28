@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.5
+
+- Security: Git Sync shows a new file as plain text. A file that starts like a Git patch can no longer hide its first lines from review. Harnexit does not follow links, and says when it shows only the first 256 KB.
+- Security: Git Sync uses Git file modes to flag executable files, symbolic links and submodules, including replacements split across two patch headers. Git previews reject output above 4 MiB.
+- Security: the CLI and connection tests replace control and invisible characters in names and server messages, so they cannot control your terminal. File previews show these characters too.
+- Open a library after an interrupted sync, even if its skills folder was deleted afterwards.
+
 ## 0.7.4
 
 - Give the Add button space inside the toolbar so its border stays separate from the toolbar outline. The sidebar, Home layout and window size are unchanged.

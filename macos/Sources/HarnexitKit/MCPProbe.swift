@@ -25,19 +25,26 @@ public struct MCPConnectionReport: Equatable, Sendable {
     switch outcome {
     case .connected:
       return "Connected to "
-        + ([serverName, serverVersion].compactMap { $0 }.joined(separator: " "))
+        + ([serverName, serverVersion].compactMap { $0.map(Self.shown) }.joined(separator: " "))
     case .signInRequired: return "Reachable. Sign-in required"
     case .olderTransport: return "Reachable. Older transport"
     case .failed: return "Connection failed"
     }
   }
 
+  /// A server chooses its names and messages, so keep them short, on one line and free of
+  /// characters that could control a terminal.
+  private static func shown(_ text: String) -> String {
+    let line = revealingHidden(text.prefix(300)).replacingOccurrences(of: "\n", with: " ")
+    return text.count > 300 ? line + "…" : line
+  }
+
   /// Report lines for the CLI and the app.
   public var lines: [String] {
-    var result = [title, message]
-    if let protocolVersion { result.append("MCP protocol " + protocolVersion) }
+    var result = [title, Self.shown(message)]
+    if let protocolVersion { result.append("MCP protocol " + Self.shown(protocolVersion)) }
     if let tools {
-      let shown = tools.prefix(12).joined(separator: ", ")
+      let shown = tools.prefix(12).map(Self.shown).joined(separator: ", ")
       result.append(
         tools.isEmpty
           ? "No tools listed"

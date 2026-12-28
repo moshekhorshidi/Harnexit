@@ -47,11 +47,11 @@ struct TemplateBrowser: View {
             Text(review.path).bold()
             if let before = review.before {
               Text("Before").bold()
-              Text(before).codePreview()
+              Text(verbatim: revealingHidden(before)).codePreview()
               Text("The vault will keep the previous version.")
             }
             Text("After").bold()
-            Text(review.text).codePreview()
+            Text(verbatim: revealingHidden(review.text)).codePreview()
           } else if source != nil {
             TextField("Unique name", text: $name)
             Text("Keep the original configuration and permissions.")

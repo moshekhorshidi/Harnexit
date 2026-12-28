@@ -427,26 +427,31 @@ public final class Library {
     // Legacy journals stored stages inside the live directory.
     let physical = txn.physicalRoot ?? (txn.harness.readRoots[0])
     guard txn.harness.readRoots.contains(physical), txn.stage.hasPrefix(".hub-"),
-      UUID(uuidString: String(txn.stage.dropFirst(5))) != nil,
-      let dir = try skillDirectory(home, physical)
+      UUID(uuidString: String(txn.stage.dropFirst(5))) != nil
     else {
       throw HubError(
         "Cannot recover pending operation. Keep the vault and harness copies for review.")
-    }
-    guard let staging = txn.physicalRoot == nil ? dir : try baseDirectory(home, physical) else {
-      throw HubError("Missing recovery directory.")
     }
     if let digest = txn.cleanupDigest {
       guard digest == txn.new || digest == txn.old else {
         throw HubError("Invalid staging record.")
       }
-      if let stage = try? staging.child(txn.stage), let entries = try? revision(digest).entries {
+      // The swap is settled, so a folder deleted since then has nothing left to clear.
+      if let staging = try? baseDirectory(home, physical),
+        let stage = try? staging.child(txn.stage), let entries = try? revision(digest).entries
+      {
         let files = Dictionary(
           entries.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        if (try? holds(stage, in: files)) == true { try removeTree(staging, txn.stage) }
+        if (try? holds(stage, in: files)) == true { try? removeTree(staging, txn.stage) }
       }
       try completeTransaction()
       return
+    }
+    guard let dir = try skillDirectory(home, physical),
+      let staging = txn.physicalRoot == nil ? dir : try baseDirectory(home, physical)
+    else {
+      throw HubError(
+        "Cannot recover pending operation. Keep the vault and harness copies for review.")
     }
     let live = try snapshot(dir, txn.name)?.digest
     let staged = try snapshot(staging, txn.stage)?.digest

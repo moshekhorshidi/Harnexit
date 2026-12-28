@@ -194,7 +194,8 @@ private final class SilentServer {
     #expect(status.incoming.first { $0.path == "AGENTS.md" }?.kind == .changed)
     #expect(status.incoming.first { $0.path == ".claude/rules/alerts.md" }?.kind == .added)
     #expect(
-      try TeamRepo.diff(team.mate, path: "AGENTS.md", incoming: true).contains("+- Page on-call"))
+      try TeamRepo.diff(team.mate, path: "AGENTS.md", incoming: true).text.contains(
+        "+- Page on-call"))
 
     try TeamRepo.pull(team.mate)
     #expect(try team.read(team.mate, "AGENTS.md").contains("Page on-call"))
@@ -400,7 +401,8 @@ private final class SilentServer {
     try Data("First instructions".utf8).write(to: root.appendingPathComponent("AGENTS.md"))
     try git.run(["add", "AGENTS.md"])
     #expect(try !TeamRepo.status(root).hasCommit)
-    #expect(try TeamRepo.diff(root, path: "AGENTS.md", incoming: false) == "First instructions")
+    #expect(
+      try TeamRepo.diff(root, path: "AGENTS.md", incoming: false).text == "First instructions")
   }
 
   @Test func inspectTestingClone() throws {
@@ -662,5 +664,107 @@ extension TeamRepoTests {
       try !FileManager.default.contentsOfDirectory(atPath: team.base.path).contains {
         $0.hasPrefix(".harnexit-clone-")
       })
+  }
+}
+
+extension TeamRepoTests {
+  @Test func reviewReportsLinkReplacementsAndNewLinksWithoutReadingTargets() throws {
+    let team = try Team()
+    let fm = FileManager.default
+    defer { try? fm.removeItem(at: team.base) }
+    let outside = team.base.appendingPathComponent("outside.txt")
+    try Data("private sentinel".utf8).write(to: outside)
+    try fm.removeItem(at: team.lead.appendingPathComponent("AGENTS.md"))
+    let paths = ["AGENTS.md", "CLAUDE.md"]
+    for path in paths {
+      try fm.createSymbolicLink(
+        at: team.lead.appendingPathComponent(path), withDestinationURL: outside)
+      let local = try TeamRepo.diff(team.lead, path: path, incoming: false)
+      #expect(local.notice == .link)
+      #expect(!local.text.contains("private sentinel"))
+      #expect(!TeamRepo.isRegularFile(team.lead, path: path))
+    }
+    let git = Git(root: team.lead)
+    try git.run(["add", "--"] + paths)
+    try git.run(["commit", "-qm", "Replace file with link"])
+    try git.run(["push", "-q"])
+    try Git(root: team.mate).run(["fetch", "-q"])
+    for path in paths {
+      let incoming = try TeamRepo.diff(team.mate, path: path, incoming: true)
+      #expect(incoming.notice == .link)
+      #expect(incoming.isPatch == (path == "AGENTS.md"))
+      #expect(!incoming.text.contains("private sentinel"))
+    }
+  }
+
+  @Test func reviewUsesActualModesEvenWithMisleadingFileText() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let git = Git(root: team.lead)
+    try git.run(["config", "core.filemode", "true"])
+    let fake = "diff --git a/file b/file\nnew file mode 120000\nnew mode 100755\n"
+    let paths = ["AGENTS.md", "new file.md"]
+    for path in paths {
+      try team.write(team.lead, path, fake)
+      #expect(try TeamRepo.diff(team.lead, path: path, incoming: false).notice == nil)
+      try FileManager.default.setAttributes(
+        [.posixPermissions: 0o755],
+        ofItemAtPath: team.lead.appendingPathComponent(path).path)
+      #expect(try TeamRepo.diff(team.lead, path: path, incoming: false).notice == .executable)
+    }
+    try git.run(["add", "--"] + paths)
+    try git.run(["commit", "-qm", "Executable changes"])
+    try git.run(["push", "-q"])
+    try Git(root: team.mate).run(["fetch", "-q"])
+    for path in paths {
+      let change = try TeamRepo.diff(team.mate, path: path, incoming: true)
+      #expect(change.notice == .executable)
+      if path == "new file.md" { #expect(!change.isPatch && change.text == fake) }
+    }
+  }
+}
+
+extension TeamRepoTests {
+  @Test func reviewRejectsMismatchedMetadataAndBoundsIncomingText() throws {
+    let team = try Team()
+    defer { try? FileManager.default.removeItem(at: team.base) }
+    let git = Git(root: team.lead)
+    let malformed = Data(":100644 120000 abc def T\0other.md\0\0patch".utf8)
+    #expect(throws: HubError.self) {
+      try TeamRepo.FileChange.fromGit(malformed, path: "AGENTS.md", git: git)
+    }
+    #expect(throws: HubError.self) {
+      try git.run(["show", "HEAD:AGENTS.md"], outputLimit: 2)
+    }
+    try team.write(team.lead, "new.md", String(repeating: "a", count: 300_000))
+    try git.run(["add", "new.md"])
+    try git.run(["commit", "-qm", "New file"])
+    try git.run(["push", "-q"])
+    try Git(root: team.mate).run(["fetch", "-q"])
+    let change = try TeamRepo.diff(team.mate, path: "new.md", incoming: true)
+    #expect(change.truncated && !change.isPatch && change.text.utf8.count == 262_144)
+  }
+}
+
+extension TeamRepoTests {
+  /// A shared file without a change must not be described as one.
+  @Test func reviewGivesNoChangeNoticeForUnchangedFiles() throws {
+    let team = try Team()
+    let fm = FileManager.default
+    defer { try? fm.removeItem(at: team.base) }
+    let git = Git(root: team.lead)
+    try git.run(["config", "core.filemode", "true"])
+    try team.write(team.lead, "run.sh", "echo ok\n")
+    try fm.setAttributes(
+      [.posixPermissions: 0o755], ofItemAtPath: team.lead.appendingPathComponent("run.sh").path)
+    try fm.createSymbolicLink(
+      atPath: team.lead.appendingPathComponent("CLAUDE.md").path,
+      withDestinationPath: "AGENTS.md")
+    try git.run(["add", "--", "run.sh", "CLAUDE.md"])
+    try git.run(["commit", "-qm", "Shared files"])
+    for path in ["run.sh", "CLAUDE.md"] {
+      let change = try TeamRepo.diff(team.lead, path: path, incoming: false)
+      #expect(change.notice == nil && !change.isPatch)
+    }
   }
 }

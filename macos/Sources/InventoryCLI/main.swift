@@ -5,6 +5,12 @@ import SkillInventory
   import HarnexitKit
 #endif
 
+/// Names, paths and messages come from files or servers. Keep them from controlling the terminal.
+func show(_ text: String) { print(revealingHidden(text)) }
+func warn(_ text: String) {
+  FileHandle.standardError.write(Data((revealingHidden(text) + "\n").utf8))
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 let tool = URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent
 var usage = """
@@ -54,7 +60,7 @@ if args == ["--version"] || args == ["-V"] {
   // Exit 0 when the server accepted an MCP session, 1 otherwise.
   if args.count == 3, Array(args.prefix(2)) == ["mcp", "test"] {
     let report = MCPProbe().checkAndWait(endpoint: args[2])
-    for line in report.lines { print(line) }
+    for line in report.lines { show(line) }
     exit(report.outcome == .connected ? 0 : 1)
   }
   do {
@@ -84,13 +90,13 @@ if args == ["--version"] || args == ["-V"] {
     {
       let plan = try Library.reviewSync(
         home: URL(fileURLWithPath: args[4]), name: args[3], harness: harness)
-      print(plan.notice ?? (plan.root.rawValue + "/skills/" + plan.name))
-      if let warning = plan.overlapWarning { print("Confirmation required. " + warning) }
-      for change in plan.changes { print(change) }
+      show(plan.notice ?? (plan.root.rawValue + "/skills/" + plan.name))
+      if let warning = plan.overlapWarning { show("Confirmation required. " + warning) }
+      for change in plan.changes { show(change) }
       exit(0)
     }
   } catch {
-    FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+    warn(error.localizedDescription)
     exit(1)
   }
 #endif
@@ -103,21 +109,20 @@ if args.first == "context", args.count == 2 || (args.count == 3 && args[1] == "-
       print(String(decoding: try encoder.encode(found), as: UTF8.self))
     } else {
       for issue in found.issues {
-        FileHandle.standardError.write(
-          Data(("Partial inventory at " + issue.path + ". " + issue.message + "\n").utf8))
+        warn("Partial inventory at " + issue.path + ". " + issue.message)
       }
       for kind in ContextKind.allCases {
         let items = found.items.filter { $0.kind == kind }
         print("\(kind.title): \(items.count)")
         for item in items {
           let readers = item.readers.map(\.rawValue).joined(separator: ", ")
-          print("  \(item.name)  \(item.path)" + (readers.isEmpty ? "" : "  [\(readers)]"))
+          show("  \(item.name)  \(item.path)" + (readers.isEmpty ? "" : "  [\(readers)]"))
         }
       }
     }
     exit(0)
   } catch {
-    FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+    warn(error.localizedDescription)
     exit(1)
   }
 }
@@ -135,8 +140,7 @@ do {
   if !args.contains("--json") {
     var reported = Set<InventoryIssue>()
     for issue in rows.flatMap(\.issues) where reported.insert(issue).inserted {
-      FileHandle.standardError.write(
-        Data(("Partial inventory at " + issue.path + ". " + issue.message + "\n").utf8))
+      warn("Partial inventory at " + issue.path + ". " + issue.message)
     }
   }
   if args.count == 3 && args[1] == "--json" {
@@ -163,10 +167,10 @@ do {
   } else {
     for row in rows {
       print("\(row.harness.rawValue): names=\(row.uniqueCount) entries=\(row.skills.count)")
-      for item in row.skills { print("  \(item.id)" + (item.linked ? " (linked, unmanaged)" : "")) }
+      for item in row.skills { show("  \(item.id)" + (item.linked ? " (linked, unmanaged)" : "")) }
     }
   }
 } catch {
-  FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+  warn(error.localizedDescription)
   exit(1)
 }
