@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.6
 
 - Use Rename skill or edit the YAML name to move tracked folders and update their headers together. Projects and revision history stay with the skill. Restore a version to recover its previous name. Conflicts and local edits stop the rename.
 
