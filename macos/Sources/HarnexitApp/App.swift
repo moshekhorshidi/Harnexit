@@ -341,7 +341,7 @@ struct Workspace: View {
       DocumentEditor(
         title: editor.name, subtitle: "SKILL.md",
         note:
-          "Edit name in the header to rename the skill (e.g. optimal-coder). Sync separately. Old folders stay in place.",
+          "Changing name also renames tracked folders, including imported originals. Sync other edits separately.",
         action: "Save revision", original: editor.text, cancel: { model.editor = nil },
         save: { model.save(editor, text: $0) })
     }

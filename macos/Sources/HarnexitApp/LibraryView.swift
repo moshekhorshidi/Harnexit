@@ -10,6 +10,8 @@ struct LibraryView: View {
   @ViewState var recent = false
   @ViewState var selected: Asset?
   @ViewState var revision = ""
+  @ViewState var renaming: Asset?
+  @ViewState var newName = ""
   @ViewState var operation: LibraryOperation?
   var importSkill: () -> Void
   var projects: () -> Void
@@ -41,6 +43,25 @@ struct LibraryView: View {
         Button("Cancel", role: .cancel) {}
       } message: { op in
         Text(op.detail)
+      }
+      .alert(
+        "Rename skill",
+        isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
+        presenting: renaming
+      ) { asset in
+        TextField("Skill name", text: $newName)
+        Button("Cancel", role: .cancel) {}
+        Button("Rename") {
+          let target = newName
+          model.changeLibrary(done: "Renamed to " + target + ".") {
+            try $0.renameSkill(asset, to: target)
+          }
+        }.disabled(newName.isEmpty || newName == asset.name)
+      } message: { asset in
+        Text(
+          "Rename " + asset.name
+            + " and its tracked folders in this workspace, including imported originals. Use lowercase letters, digits and single hyphens, up to 64 characters."
+        )
       }
       .sheet(item: $selected) { asset in
         history(asset)
@@ -165,7 +186,7 @@ struct LibraryView: View {
       }.workspacePicker()
       ScrollView { RevisionDocument(asset: asset, digest: revision).id(revision) }
       Text(
-        "Restoring also restores the name “\(asset.revisionNames?[revision] ?? asset.name)”. Installed folders stay unchanged."
+        "Restoring also restores the name “\(asset.revisionNames?[revision] ?? asset.name)”. Tracked folders, including imported originals, follow name changes."
       ).scaledFont(.callout).foregroundStyle(Palette.detail)
       HStack {
         Spacer()
@@ -205,6 +226,10 @@ struct LibraryView: View {
         ActionRow {
           Button("Edit skill…") { model.edit(asset.name) }.buttonStyle(
             HarnexitButtonStyle(primary: !archived))
+          Button("Rename skill…") {
+            newName = asset.name
+            renaming = asset
+          }
           Menu {
             Section("Choose a destination") {
               ForEach(Harness.allCases) { h in

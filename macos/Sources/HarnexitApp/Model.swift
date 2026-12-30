@@ -619,7 +619,7 @@ struct FileEditor: Identifiable, Sendable {
       self.message =
         target == item.name
         ? "Revision saved to the library."
-        : "Renamed to " + target + ". Sync separately. Old installed folders remain in place."
+        : "Renamed to " + target + ". Tracked folders renamed. Sync other edits separately."
       self.refresh()
     }
   }

@@ -137,10 +137,11 @@ public final class Library {
       guard state.version == 1 else { throw HubError("Unsupported vault version.") }
     }
     if readOnly {
-      if try vault.info("pending.json") != nil {
+      if try vault.info("pending.json") != nil || vault.info("rename.json") != nil {
         throw HubError("An interrupted transaction needs recovery in the desktop app.")
       }
     } else {
+      try recoverRename(state)
       try recover(&state)
     }
     return try action(&state)
@@ -540,6 +541,179 @@ public final class Library {
       return (known.current, text)
     }
   }
+  public func renameSkill(_ asset: Asset, to name: String) throws {
+    let (baseline, text) = try document(name: asset.name)
+    guard asset.current == baseline else { throw HubError("Refresh before renaming this skill.") }
+    let data = try renamedDocument(Data(text.utf8), from: asset.name, to: name)
+    try edit(name: asset.name, baseline: baseline, text: String(decoding: data, as: UTF8.self))
+  }
+
+  private struct Move: Codable {
+    let root: SkillRoot
+    let before: String
+    let after: String
+    let token: UUID
+    var stage: String { ".hub-" + token.uuidString }
+  }
+  private struct RenameJournal: Codable {
+    let id: UUID
+    let source: String
+    let target: String
+    var moves: [Move] = []
+  }
+
+  // Keep installed versions independent of library edits. Only the YAML name travels
+  // with the folder. The library manifest is the commit point for all roots.
+  private func saveRename(_ state: inout LibraryState, from source: String, to target: String)
+    throws
+  {
+    guard source != target else { return try save(state) }
+    try Self.validate(source)
+    guard let asset = state.assets.first(where: { $0.name == target }) else {
+      throw HubError("Skill unavailable.")
+    }
+    for row in try discover(home: home) {
+      for location in row.skills {
+        if location.name.caseInsensitiveCompare(target) == .orderedSame
+          || (location.name.caseInsensitiveCompare(source) == .orderedSame
+            && (location.path != source || location.linked))
+        {
+          throw HubError("Resolve the overlapping skill at " + location.id + " before renaming.")
+        }
+      }
+    }
+    var journal = RenameJournal(id: asset.id, source: source, target: target)
+    for root in SkillRoot.allCases {
+      let old = key(root, source)
+      let new = key(root, target)
+      let dir = try skillDirectory(home, root)
+      guard try dir?.info(target) == nil else {
+        throw HubError("A folder already exists at \(root.rawValue)/skills/\(target).")
+      }
+      let expected = state.deployments.removeValue(forKey: old)
+      let owned = state.ownedCopies?.remove(old) != nil
+      state.deployments.removeValue(forKey: new)
+      state.ownedCopies?.remove(new)
+      guard var bundle = try snapshot(dir, source) else { continue }
+      guard bundle.digest == expected,
+        let i = bundle.entries.firstIndex(where: { $0.path == "SKILL.md" }),
+        let data = bundle.entries[i].data
+      else {
+        throw HubError(
+          "Review or import the untracked or changed copy at \(root.rawValue)/skills/\(source) before renaming."
+        )
+      }
+      let before = bundle.digest
+      let updated = try renamedDocument(data, from: source, to: target)
+      bundle.entries[i] = Entry(
+        path: "SKILL.md", data: updated, executable: bundle.entries[i].executable)
+      guard updated.count <= 4_194_304,
+        bundle.entries.reduce(0, { $0 + ($1.data?.count ?? 0) }) <= BundleData.byteLimit
+      else {
+        throw HubError("Renamed copy exceeds the bundle size limit.")
+      }
+      let move = Move(root: root, before: before, after: bundle.digest, token: UUID())
+      journal.moves.append(move)
+      state.deployments[new] = move.after
+      if owned { state.ownedCopies = (state.ownedCopies ?? []).union([new]) }
+    }
+    guard !journal.moves.isEmpty else { return try save(state) }
+    try vault.atomic("rename.json", encoder.encode(journal))
+    do {
+      for move in journal.moves {
+        guard let dir = try skillDirectory(home, move.root),
+          let base = try baseDirectory(home, move.root),
+          try snapshot(dir, source)?.digest == move.before
+        else { throw HubError("Installed skill changed during rename.") }
+        let folder = try dir.child(source)
+        let (data, _) = try folder.readFile("SKILL.md", limit: 4_194_304)
+        let updated = try renamedDocument(data, from: source, to: target)
+        guard let info = try folder.info("SKILL.md") else { throw HubError("Missing SKILL.md.") }
+        let mode = info.st_mode & 0o777
+        try base.writeNew(move.stage, updated, mode: mode)
+        try base.flush()
+        try check(
+          renameatx_np(dir.fd, source, dir.fd, target, UInt32(RENAME_EXCL)) == 0,
+          "Rename skill folder")
+        try dir.flush()
+        try check(
+          renameatx_np(base.fd, move.stage, folder.fd, "SKILL.md", UInt32(RENAME_SWAP)) == 0,
+          "Rename skill header")
+        try folder.flush()
+        try base.flush()
+        guard try snapshot(dir, target)?.digest == move.after,
+          try base.readFile(move.stage, limit: 4_194_304).0 == data
+        else {
+          throw HubError("Installed copy changed during rename.")
+        }
+      }
+      try save(state)
+    } catch {
+      // Reload the on-disk commit point even if flushing the manifest failed.
+      let saved = try JSONDecoder().decode(
+        LibraryState.self, from: vault.readFile("library.json", limit: 8_388_608).0)
+      try recoverRename(saved)
+      throw error
+    }
+    try recoverRename(state)
+  }
+
+  private func recoverRename(_ state: LibraryState) throws {
+    guard try vault.info("rename.json") != nil else { return }
+    let journal = try JSONDecoder().decode(
+      RenameJournal.self, from: vault.readFile("rename.json", limit: 16384).0)
+    let source = journal.source
+    let target = journal.target
+    try Self.validate(source)
+    try Self.validate(target)
+    let problem = HubError(
+      "A copy changed during rename. Keep the workspace and staging files for review.")
+    guard let asset = state.assets.first(where: { $0.id == journal.id }),
+      source != target, asset.name == source || asset.name == target
+    else { throw problem }
+    let committed = asset.name == target
+    for move in journal.moves.reversed() {
+      guard state.deployments[key(move.root, asset.name)] == (committed ? move.after : move.before),
+        let dir = try skillDirectory(home, move.root), let base = try baseDirectory(home, move.root)
+      else { throw problem }
+      let staged = try base.info(move.stage) != nil
+      if !committed, staged, try dir.info(source) == nil {
+        guard var live = try snapshot(dir, target) else { throw problem }
+        if live.digest == move.after {
+          let folder = try dir.child(target)
+          let (original, executable) = try base.readFile(move.stage, limit: 4_194_304)
+          guard let i = live.entries.firstIndex(where: { $0.path == "SKILL.md" }) else {
+            throw problem
+          }
+          live.entries[i] = Entry(path: "SKILL.md", data: original, executable: executable)
+          guard live.digest == move.before else { throw problem }
+          try check(
+            renameatx_np(base.fd, move.stage, folder.fd, "SKILL.md", UInt32(RENAME_SWAP)) == 0,
+            "Restore skill header")
+          try folder.flush()
+          try base.flush()
+        }
+        guard live.digest == move.before else { throw problem }
+        try check(
+          renameatx_np(dir.fd, target, dir.fd, source, UInt32(RENAME_EXCL)) == 0,
+          "Restore skill folder")
+        try dir.flush()
+      }
+      if staged {
+        let folder = try dir.child(asset.name)
+        let current = try folder.readFile("SKILL.md", limit: 4_194_304).0
+        let backup = try base.readFile(move.stage, limit: 4_194_304).0
+        let renamed = try renamedDocument(committed ? backup : current, from: source, to: target)
+        // A failed write can leave a partial temporary file before any move.
+        guard committed ? renamed == current : renamed.starts(with: backup) else { throw problem }
+        try check(unlinkat(base.fd, move.stage, 0) == 0, "Clear rename stage")
+        try base.flush()
+      }
+    }
+    try check(unlinkat(vault.fd, "rename.json", 0) == 0, "Complete rename")
+    try vault.flush()
+  }
+
   private func rename(_ state: inout LibraryState, from name: String, to target: String) throws {
     guard name != target else { return }
     try Self.validate(target)
@@ -577,7 +751,7 @@ public final class Library {
       }
       try remember(bundle)
       update(&state, name: target, bundle: bundle)
-      try save(state)
+      try saveRename(&state, from: name, to: target)
       return target
     }
   }
@@ -589,7 +763,7 @@ public final class Library {
       let target = existing.revisionNames?[digest] ?? name
       try rename(&state, from: name, to: target)
       update(&state, name: target, bundle: try revision(digest))
-      try save(state)
+      try saveRename(&state, from: name, to: target)
     }
   }
   public func removeCopy(name: String, root: SkillRoot, expected: String) throws {

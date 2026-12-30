@@ -57,7 +57,7 @@ Choose **Try demo workspace**, then **Health**. Compare two copies of a sample s
 3. Choose **Add → Install skill** in the toolbar to review a folder or public GitHub repository. Inspect the files, including scripts, before choosing **Add selected**. Keep the skill in your library or choose **Review installation** to sync it to a harness.
 4. For skills already on your Mac in a harness, use **Skill library → Import skill**.
 
-To rename a skill, choose **Skill library → Edit skill**, change the YAML header to `name: optimal-coder` (for example), then choose **Save revision**. Use up to 64 lowercase letters and digits with single hyphens between words. Sync to install under the new name. Check for old folders to avoid duplicates. Harnexit can uninstall unchanged copies it created. Restoring a revision also restores its name.
+Choose **Skill library → Rename skill** and enter a name such as `optimal-coder`. Use up to 64 lowercase letters and digits with single hyphens between words. Saving a new YAML `name` in **Edit skill** or restoring a previous name does the same thing. Harnexit moves tracked folders in this workspace, including imported originals, and updates their `SKILL.md` names. It keeps each copy's other content intact. Sync other edits separately. A conflicting destination, untracked copy or local change stops the rename for review.
 
 ## Sync an MCP server across tools
 
