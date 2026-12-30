@@ -103,6 +103,8 @@ harnexit app
 
 ## Update or uninstall
 
+You can keep using your installed version without running Homebrew. Starting with 0.7.6, only critical fixes trigger an update notice at launch. Choose **Harnexit → Check for Updates** to see optional releases. Harnexit never runs a Homebrew upgrade automatically.
+
 Quit Harnexit before updating. Run `brew update` followed by `brew upgrade moshekhorshidi/harnexit/harnexit`. The app lives at `$(brew --prefix harnexit)/Harnexit.app`. If another copy opens, check `which -a harnexit` for an older shortcut.
 
 To remove the Homebrew app and command, keeping your project files and local libraries, run

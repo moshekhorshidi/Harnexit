@@ -33,7 +33,7 @@ For an independent copy, [build from a clone](../README.md#run-from-a-checkout).
 
 ## Verify installation
 
-Run these commands after a source install. After upgrading, verify that the CLI reports `harnexit 0.7.5`.
+Run these commands after a source install. After upgrading, verify that the CLI reports `harnexit 0.7.6`.
 
 ```sh
 brew list --versions harnexit
@@ -45,7 +45,7 @@ harnexit app
 - **Swift missing**. Run `xcode-select --install` and check `swift --version` after installation.
 - **Compiler timeout in MCPView.swift**. Run `brew update` and retry the install. The revised formula simplifies the two server prompts. If it still fails, report the first error, macOS version, processor and Swift version. Remove personal paths and secrets first.
 - **Wrong app opens**. Check `which -a harnexit`. The source formula leaves existing copies in Applications alone. Launch the installed copy with `"$(brew --prefix)/bin/harnexit" app`.
-- **Upgrading**. Back up the workspace and export the library. Quit Harnexit, run `brew update` and then `brew upgrade moshekhorshidi/harnexit/harnexit`. Check the version again. In-app update checks report GitHub releases, so formula-only revisions may appear only in Homebrew.
+- **Optional upgrades**. You can skip routine releases. From 0.7.6, launch notices are reserved for critical fixes. Use **Harnexit → Check for Updates** to see all stable releases available to you. When you choose to upgrade, follow these steps. Back up the workspace and export the library. Quit Harnexit, run `brew update` and then `brew upgrade moshekhorshidi/harnexit/harnexit`. Check the version again. In-app update checks report GitHub releases, so formula-only revisions may appear only in Homebrew.
 - **Removing the app**. Quit and run `brew harnexit uninstall` before `brew untap moshekhorshidi/harnexit`. The uninstall command removes the Homebrew shortcut and leaves independent copies alone. Project files and local libraries remain in place. To recover, restore your previous app from a trusted backup and verify your workspace on a copy before writing changes.
 
 ## Try a safe first change

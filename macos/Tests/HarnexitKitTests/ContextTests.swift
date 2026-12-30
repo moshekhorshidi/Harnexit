@@ -20,6 +20,25 @@ private let fixture = URL(fileURLWithPath: #filePath)
   .deletingLastPathComponent().appendingPathComponent("tests/fixtures/home")
 
 @Suite struct ContextTests {
+  @Test func launchOnlyShowsApplicableCriticalFixes() throws {
+    func status(_ threshold: String, current: String = "0.7.6") throws -> UpdateCheck.Status {
+      let body = try JSONSerialization.data(withJSONObject: [
+        "tag_name": "v0.8.1",
+        "body": "Notes\r\n<!-- harnexit-critical-before: " + threshold + " -->\r\n",
+      ])
+      return UpdateCheck.status(code: 200, body: body, current: current)
+    }
+    #expect(
+      try status("0.8.0").launchNotice
+        == .available(version: "0.8.1", page: UpdateCheck.releasesPage, critical: true))
+    #expect(try status("0.8.0", current: "0.8.0").launchNotice == nil)
+    for value in ["", "bad", "0.9.0", "0.7.6", "0.8.0-beta"] {
+      let result = try status(value)
+      #expect(result == .available(version: "0.8.1", page: UpdateCheck.releasesPage))
+      #expect(result.launchNotice == nil)
+    }
+    #expect(UpdateCheck.Status.failed("Offline").launchNotice == nil)
+  }
   @Test func fixtureHasEveryKindWithItsReaders() throws {
     let found = try discoverContext(home: fixture)
     #expect(found.issues.isEmpty)

@@ -517,6 +517,13 @@ struct FileEditor: Identifiable, Sendable {
       self.refresh()
     }
   }
+  func checkForCriticalUpdates() {
+    Task {
+      let result = await UpdateCheck().check(current: AppInfo.version)
+      guard !checkingForUpdates, update == nil else { return }
+      update = result.launchNotice
+    }
+  }
   func checkForUpdates() {
     guard !checkingForUpdates else { return }
     checkingForUpdates = true

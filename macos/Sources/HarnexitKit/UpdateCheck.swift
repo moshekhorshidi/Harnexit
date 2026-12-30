@@ -11,7 +11,12 @@ public struct UpdateCheck {
 
   public enum Status: Equatable, Sendable {
     case upToDate(latest: String)
-    case available(version: String, page: URL)
+    case available(version: String, page: URL, critical: Bool = false)
+
+    public var launchNotice: Status? {
+      if case .available(_, _, true) = self { return self }
+      return nil
+    }
     case noRelease
     case failed(String)
   }
@@ -54,7 +59,20 @@ public struct UpdateCheck {
     guard let mine = parse(current), mine.lexicographicallyPrecedes(version) else {
       return .upToDate(latest: name)
     }
-    return .available(version: name, page: page)
+    // The threshold is the first fixed version. Later releases carry it forward
+    // so users who skipped the fix still see the advisory.
+    let notes = json["body"] as? String ?? ""
+    let critical = notes.split(whereSeparator: { $0.isNewline }).contains { line in
+      let prefix = "<!-- harnexit-critical-before: "
+      let suffix = " -->"
+      guard line.hasPrefix(prefix), line.hasSuffix(suffix) else { return false }
+      let value = line.dropFirst(prefix.count).dropLast(suffix.count)
+      guard value.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil,
+        let fixed = parse(String(value))
+      else { return false }
+      return mine.lexicographicallyPrecedes(fixed) && !version.lexicographicallyPrecedes(fixed)
+    }
+    return .available(version: name, page: page, critical: critical)
   }
 
   /// "v1.2.3", "1.2" or "1.2.3-beta.1" become [1, 2, 3]. Prerelease labels are ignored.
