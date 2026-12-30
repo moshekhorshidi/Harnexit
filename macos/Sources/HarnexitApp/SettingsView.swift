@@ -45,9 +45,9 @@ struct UpdateSettings: View {
   var body: some View {
     Form {
       Section {
-        Toggle("Check for updates when Harnexit opens", isOn: $automaticUpdates)
+        Toggle("Check for critical updates when Harnexit opens", isOn: $automaticUpdates)
         Text(
-          "Asks GitHub for the latest published release. Nothing about you or your files is sent. You can also choose Harnexit ▸ Check for Updates…"
+          "Only critical fixes trigger a notice at launch. You can keep using Harnexit without upgrading. Choose Harnexit ▸ Check for Updates… to see optional releases on GitHub."
         ).scaledFont(.caption).foregroundStyle(Palette.detail)
       }
       Section {

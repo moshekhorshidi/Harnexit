@@ -508,7 +508,7 @@ harnexit --help</pre>
 <table class="stack"><thead><tr><th>Shortcut</th><th>Action</th></tr></thead><tbody>
 <tr><td><kbd>⌘K</kbd></td><td>Open the command palette</td></tr><tr><td><kbd>⇧⌘F</kbd></td><td>Search the workspace</td></tr><tr><td><kbd>⌘R</kbd></td><td>Refresh</td></tr><tr><td><kbd>⌘S</kbd></td><td>Save in an editor</td></tr><tr><td><kbd>⌘=</kbd> <kbd>⌘-</kbd> <kbd>⌘0</kbd></td><td>Larger text, smaller text, actual size</td></tr><tr><td><kbd>⌘,</kbd></td><td>Open Settings</td></tr><tr><td><kbd>Esc</kbd></td><td>Close a dialog</td></tr>
 </tbody></table>
-<p>Settings has four tabs. General can reopen the last workspace at launch. Appearance controls text size, light or dark mode, row spacing, dates and the editor font. Sidebar reorders or hides sections. Updates turns the update check at launch on or off.</p>
+<p>Settings has four tabs. General can reopen the last workspace at launch. Appearance controls text size, light or dark mode, row spacing, dates and the editor font. Sidebar reorders or hides sections. Updates turns the critical update check at launch on or off.</p>
 <p>The Help menu has Keyboard Shortcuts, What's New, and links to this documentation, the release notes and the contributing guide. What's New also opens by itself the first time Harnexit starts after an update.</p>
 </section>
 
@@ -530,6 +530,7 @@ harnexit --help</pre>
 <section id="releases" data-g="Reference" data-n="Release notes"><h1 tabindex="-1">Release notes</h1>
 <p class="lead">What changed in recent versions. The full history is in the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/CHANGELOG.md">changelog</a>.</p>
 <h2>0.7.6</h2>
+<p>Only critical fixes trigger a notice at launch. Choose <strong>Check for Updates</strong> to see optional upgrades. You can keep working without running Homebrew.</p>
 <p>Choose <strong>Rename skill</strong> to move tracked folders and update their <code>SKILL.md</code> names together. History and project memberships stay with the skill. Restoring an earlier name moves the folders back. Harnexit stops if it finds a conflict or an independently edited copy.</p>
 <h2>0.7.5</h2>
 <p>Git Sync shows new files as plain text, so a file cannot pose as a patch to hide its first lines. Git Sync flags executable files, symbolic links and submodules. New text previews show up to 256 KiB. If Git output exceeds 4 MiB, inspect the complete change in Git before sharing or pulling.</p>

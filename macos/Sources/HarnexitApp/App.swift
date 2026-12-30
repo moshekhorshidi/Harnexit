@@ -356,7 +356,7 @@ struct Workspace: View {
     .onChange(of: model.cloning) { _, open in if open { section = .repo } }
     .task {
       model.startSession()
-      if automaticUpdates && AppInfo.isInstalledApp { model.checkForUpdates() }
+      if automaticUpdates && AppInfo.isInstalledApp { model.checkForCriticalUpdates() }
     }
     .alert(
       "Harnexit",
