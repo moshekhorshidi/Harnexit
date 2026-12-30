@@ -20,7 +20,8 @@ public func skillSummary(_ text: String) -> String? {
   return try? YAMLDecoder().decode(Header.self, from: yaml)
     .description
 }
-func validateDocument(_ data: Data?, name: String) throws {
+@discardableResult
+func validateDocument(_ data: Data?, name expected: String? = nil) throws -> String {
   guard let data, let text = String(data: data, encoding: .utf8) else {
     throw HubError("SKILL.md must be UTF-8.")
   }
@@ -35,14 +36,24 @@ func validateDocument(_ data: Data?, name: String) throws {
   let yaml = lines[1..<end].joined(separator: "\n")
   try ContextShare.checkHeader(yaml)
   guard yaml.utf8.count <= 16_384, let header = try? YAMLDecoder().decode(Header.self, from: yaml),
-    header.name == name, (1...64).contains(name.utf8.count),
-    name.range(of: #"^[a-z0-9]+(-[a-z0-9]+)*$"#, options: .regularExpression) != nil,
     !header.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
     header.description.count <= 1024
   else {
     throw HubError(
-      "SKILL.md needs a valid name matching the folder and a description of 1 to 1024 characters.")
+      "SKILL.md needs a name and a description of 1 to 1024 characters.")
   }
+  let name = header.name
+  guard (1...64).contains(name.utf8.count),
+    name.range(of: #"^[a-z0-9]+(-[a-z0-9]+)*\z"#, options: .regularExpression) != nil
+  else {
+    throw HubError(
+      "Use 1 to 64 lowercase letters or digits, with single hyphens between words. Example: optimal-coder."
+    )
+  }
+  if let expected, expected != name {
+    throw HubError("The SKILL.md name must match the folder.")
+  }
+  return name
 }
 
 // Limit review work independently of bundle size. Large or binary changes keep

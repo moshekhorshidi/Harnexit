@@ -340,7 +340,8 @@ struct Workspace: View {
     .sheet(item: $model.editor) { editor in
       DocumentEditor(
         title: editor.name, subtitle: "SKILL.md",
-        note: "Sync separately to update installed copies.",
+        note:
+          "Edit name in the header to rename the skill (e.g. optimal-coder). Sync separately. Old folders stay in place.",
         action: "Save revision", original: editor.text, cancel: { model.editor = nil },
         save: { model.save(editor, text: $0) })
     }

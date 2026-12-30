@@ -614,9 +614,12 @@ struct FileEditor: Identifiable, Sendable {
       try Library(home: home).edit(name: item.name, baseline: item.baseline, text: text)
     } failed: { problem in
       self.fileProblem = problem
-    } done: {
+    } done: { target in
       self.editor = nil
-      self.message = "Revision saved to the library."
+      self.message =
+        target == item.name
+        ? "Revision saved to the library."
+        : "Renamed to " + target + ". Sync separately. Old installed folders remain in place."
       self.refresh()
     }
   }

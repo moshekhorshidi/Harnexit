@@ -7,6 +7,7 @@ public struct Asset: Codable, Identifiable, Sendable {
   public var id: UUID
   public var name: String
   public var revisions: [String]
+  public var revisionNames: [String: String]?
   public var savedAt: [String: Date]?
   public var summary: String?
   public var modifiedAt: Date?
@@ -499,6 +500,7 @@ public final class Library {
       var dates = state.assets[i].savedAt ?? [:]
       if dates[digest] == nil { dates[digest] = Date() }
       state.assets[i].savedAt = dates
+      state.assets[i].revisionNames?[digest] = name
       state.assets[i].summary = summary
       if state.assets[i].current != digest { state.assets[i].modifiedAt = Date() }
       state.assets[i].current = digest
@@ -538,7 +540,25 @@ public final class Library {
       return (known.current, text)
     }
   }
-  public func edit(name: String, baseline: String, text: String) throws {
+  private func rename(_ state: inout LibraryState, from name: String, to target: String) throws {
+    guard name != target else { return }
+    try Self.validate(target)
+    let conflicts: (Asset) -> Bool = {
+      $0.name.compare(target, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+    guard let i = state.assets.firstIndex(where: { $0.name == name }),
+      !state.assets.contains(where: { $0.name != name && conflicts($0) }),
+      !(state.trash ?? []).contains(where: { conflicts($0.asset) })
+    else { throw HubError("A skill with this name already exists in the library or Trash.") }
+    // Older libraries have no per-revision names. Record them before changing the asset.
+    var names = state.assets[i].revisionNames ?? [:]
+    for digest in state.assets[i].revisions where names[digest] == nil { names[digest] = name }
+    state.assets[i].revisionNames = names
+    state.assets[i].name = target
+  }
+
+  @discardableResult
+  public func edit(name: String, baseline: String, text: String) throws -> String {
     try locked { state in
       guard try asset(state, name)?.current == baseline else {
         throw HubError("The skill changed. Reopen the editor.")
@@ -548,15 +568,17 @@ public final class Library {
       guard data.count <= 4_194_304,
         let i = bundle.entries.firstIndex(where: { $0.path == "SKILL.md" })
       else { throw HubError("Invalid skill document.") }
-      try validateDocument(data, name: name)
+      let target = try validateDocument(data)
+      try rename(&state, from: name, to: target)
       bundle.entries[i] = Entry(
         path: "SKILL.md", data: data, executable: bundle.entries[i].executable)
       guard bundle.entries.reduce(0, { $0 + ($1.data?.count ?? 0) }) <= BundleData.byteLimit else {
         throw HubError("Bundle exceeds size limit.")
       }
       try remember(bundle)
-      update(&state, name: name, bundle: bundle)
+      update(&state, name: target, bundle: bundle)
       try save(state)
+      return target
     }
   }
   public func restore(name: String, baseline: String, to digest: String) throws {
@@ -564,7 +586,9 @@ public final class Library {
       guard let existing = try asset(state, name), existing.current == baseline,
         existing.revisions.contains(digest)
       else { throw HubError("Refresh before restoring this revision.") }
-      update(&state, name: name, bundle: try revision(digest))
+      let target = existing.revisionNames?[digest] ?? name
+      try rename(&state, from: name, to: target)
+      update(&state, name: target, bundle: try revision(digest))
       try save(state)
     }
   }
@@ -761,6 +785,9 @@ public final class Library {
         state.assets[i].revisions == item.revisions
       else { throw HubError("History changed. Review again.") }
       let removed = Set(state.prunableRevisions(of: state.assets[i]))
+      state.assets[i].revisionNames = state.assets[i].revisionNames?.filter {
+        !removed.contains($0.key)
+      }
       state.assets[i].revisions.removeAll { removed.contains($0) }
       state.assets[i].savedAt = state.assets[i].savedAt?.filter { !removed.contains($0.key) }
       try save(state)

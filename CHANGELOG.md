@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Rename a library skill by editing its YAML name. Projects and revision history stay with the skill. Restore a version to recover its previous name. Installed copies remain separate.
+
 ## 0.7.5
 
 - Security: Git Sync shows a new file as plain text. A file that starts like a Git patch can no longer hide its first lines from review. Harnexit does not follow links, and says when it shows only the first 256 KB.

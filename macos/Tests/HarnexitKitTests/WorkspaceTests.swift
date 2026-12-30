@@ -44,6 +44,45 @@ import Testing
     #expect(fm.fileExists(atPath: path(legacy + "/library.json").path))
   }
 
+  @Test func renameByEditingHeader() throws {
+    try lib.apply(importPlan())
+    let original = try lib.state().assets[0]
+    try lib.saveProfile("QA", assets: [original.id])
+    let target = "optimal-coder"
+    let text = revised.replacingOccurrences(of: "name: review", with: "name: " + target)
+    for bad in ["Optimal-Coder", "../escape", "two--words", "bad\\n"] {
+      #expect(throws: (any Error).self) {
+        try lib.edit(
+          name: name, baseline: original.current,
+          text: text.replacingOccurrences(of: target, with: "\"" + bad + "\""))
+      }
+    }
+    try lib.edit(name: name, baseline: original.current, text: text)
+    let state = try Library(home: home).state()
+    #expect(state.assets.count == 1)
+    let renamed = state.assets[0]
+    #expect(renamed.name == target)
+    #expect(renamed.id == original.id)
+    #expect(state.profiles["QA"] == [original.id])
+    #expect(try lib.document(name: target).1 == text)
+    #expect(throws: (any Error).self) { try lib.document(name: name) }
+    let plan = try lib.preview(name: target, harness: .cursor, deploy: true)
+    try lib.apply(plan)
+    #expect(
+      try Data(contentsOf: path(plan.root.rawValue + "/skills/" + target + "/references/guide.bin"))
+        == Data([0, 1, 2]))
+    #expect(try Data(contentsOf: path(".claude/skills/review/SKILL.md")) == Data(first.utf8))
+    try lib.restore(name: target, baseline: renamed.current, to: original.current)
+    #expect(try lib.document(name: name).1 == first)
+    try lib.restore(name: name, baseline: original.current, to: renamed.current)
+    #expect(try lib.document(name: target).1 == text)
+    try lib.apply(importPlan())
+    #expect(throws: (any Error).self) {
+      try lib.edit(name: name, baseline: original.current, text: text)
+    }
+    #expect(try lib.state().assets.count == 2)
+  }
+
   @Test func archiveKeepsRevisions() throws {
     try Data([1]).write(to: path(".claude/skills/review/references/.DS_Store"))
     let preview = try importPlan()
