@@ -367,6 +367,7 @@ harnexit app</pre>
 <p>If the tool can already see the skill somewhere else, Harnexit tells you and does not install a duplicate. A Cursor skill that already lives in <code>.cursor/skills</code> is updated there. A second copy for Claude Code or Codex that other tools would also see needs your confirmation.</p>
 <h2>Skill requirements</h2>
 <p>A skill is a folder with a <code>SKILL.md</code> file. Its header must contain a <code>name</code> that matches the folder and a <code>description</code> of 1 to 1,024 characters. Names use lowercase letters, digits and single hyphens, up to 64 characters.</p>
+<p>Choose <strong>Rename skill</strong> and enter a name such as <code>optimal-coder</code>. You can also edit the YAML <code>name</code> or restore an earlier version. Name changes move tracked folders in this workspace, including imported originals, and update their headers. Projects and history follow the rename. Sync other edits separately. Conflicts and untracked or changed copies stop the rename for review.</p>
 <h2>Projects, backups and Trash</h2>
 <ul><li><strong>Projects</strong> are named groups of library skills that you sync together. Deleting a project leaves its skills in place.</li>
 <li><strong>Library backups</strong>, in the toolbar, export every skill, revision and project. Restore one into a workspace with an empty library. Trash is not included.</li>

@@ -44,6 +44,102 @@ import Testing
     #expect(fm.fileExists(atPath: path(legacy + "/library.json").path))
   }
 
+  @Test func renameByEditingHeader() throws {
+    try lib.apply(importPlan())
+    try detachOriginal()
+    try lib.apply(syncPlan())
+    try fm.moveItem(at: path("saved-original"), to: path(".claude/skills/review"))
+    let original = try lib.state().assets[0]
+    try lib.saveProfile("QA", assets: [original.id])
+    let target = "optimal-coder"
+    let text = revised.replacingOccurrences(of: "name: review", with: "name: " + target)
+    for bad in ["Optimal-Coder", "../escape", "two--words", "bad\\n"] {
+      #expect(throws: (any Error).self) {
+        try lib.edit(
+          name: name, baseline: original.current,
+          text: text.replacingOccurrences(of: target, with: "\"" + bad + "\""))
+      }
+    }
+    try lib.edit(name: name, baseline: original.current, text: text)
+    let state = try Library(home: home).state()
+    #expect(state.assets.count == 1)
+    let renamed = state.assets[0]
+    #expect(renamed.name == target)
+    #expect(renamed.id == original.id)
+    #expect(state.profiles["QA"] == [original.id])
+    #expect(try lib.document(name: target).1 == text)
+    #expect(throws: (any Error).self) { try lib.document(name: name) }
+    for root in [".claude", ".agents"] {
+      #expect(!fm.fileExists(atPath: path(root + "/skills/review").path))
+      #expect(
+        try Data(contentsOf: path(root + "/skills/optimal-coder/references/guide.bin"))
+          == Data([0, 1, 2]))
+      #expect(
+        try Data(contentsOf: path(root + "/skills/optimal-coder/SKILL.md"))
+          == Data(first.replacingOccurrences(of: "review", with: target).utf8))
+    }
+    #expect(state.ownedCopies == [".agents/optimal-coder"])
+    #expect(state.deployments.count == 2)
+
+    try lib.restore(name: target, baseline: renamed.current, to: original.current)
+    #expect(try lib.document(name: name).1 == first)
+    #expect(!fm.fileExists(atPath: path(".agents/skills/optimal-coder").path))
+    try lib.restore(name: name, baseline: original.current, to: renamed.current)
+    #expect(try lib.document(name: target).1 == text)
+    try lib.removeCopy(
+      name: target, root: .shared, expected: #require(state.deployments[".agents/optimal-coder"]))
+    #expect(!fm.fileExists(atPath: path(".agents/skills/optimal-coder").path))
+  }
+
+  @Test func renameStopsAtConflictOrEditedCopy() throws {
+    try lib.apply(importPlan())
+    try detachOriginal()
+    try lib.apply(syncPlan())
+    try fm.moveItem(at: path("saved-original"), to: path(".claude/skills/review"))
+    let skill = try lib.state().assets[0]
+    let conflict = path(".agents/skills/another")
+    try fm.createDirectory(at: conflict, withIntermediateDirectories: false)
+    #expect(throws: (any Error).self) { try lib.renameSkill(skill, to: "another") }
+    try fm.removeItem(at: conflict)
+    try Data(revised.utf8).write(to: path(".agents/skills/review/SKILL.md"))
+    #expect(throws: (any Error).self) { try lib.renameSkill(skill, to: "another") }
+    #expect(try lib.state().assets[0].name == name)
+    #expect(try Data(contentsOf: path(".claude/skills/review/SKILL.md")) == Data(first.utf8))
+    #expect(!fm.fileExists(atPath: path(".claude/skills/another").path))
+  }
+
+  @Test func recoverInterruptedFolderRename() throws {
+    try lib.apply(importPlan())
+    let asset = try lib.state().assets[0]
+    let manifest = path(".harnexit/library.json")
+    let before = try Data(contentsOf: manifest)
+    try lib.renameSkill(asset, to: "another")
+    let after = try lib.state().assets[0].current
+    let token = UUID().uuidString
+    let record: [String: Any] = [
+      "id": asset.id.uuidString, "source": name, "target": "another",
+      "moves": [["root": ".claude", "before": asset.current, "after": after, "token": token]],
+    ]
+    try before.write(to: manifest)
+    try Data(first.utf8).write(to: path(".claude/.hub-" + token))
+    try JSONSerialization.data(withJSONObject: record).write(to: path(".harnexit/rename.json"))
+    #expect(try Library(home: home).state().assets[0].name == name)
+    #expect(!fm.fileExists(atPath: path(".claude/skills/another").path))
+    #expect(!fm.fileExists(atPath: path(".harnexit/rename.json").path))
+    #expect(try Data(contentsOf: path(".claude/skills/review/SKILL.md")) == Data(first.utf8))
+  }
+
+  @Test func renamePreservesFormatting() throws {
+    let doc =
+      "---\r\ndescription: café 🐈\r\nmetadata:\r\n  name: nested\r\nname: 'review' # keep\r\n---\r\nreview"
+    try Data(doc.utf8).write(to: path(".claude/skills/review/SKILL.md"))
+    try lib.apply(importPlan())
+    try lib.renameSkill(lib.state().assets[0], to: "another")
+    let expected = doc.replacingOccurrences(of: "'review'", with: "another")
+    #expect(try lib.document(name: "another").1 == expected)
+    #expect(try Data(contentsOf: path(".claude/skills/another/SKILL.md")) == Data(expected.utf8))
+  }
+
   @Test func archiveKeepsRevisions() throws {
     try Data([1]).write(to: path(".claude/skills/review/references/.DS_Store"))
     let preview = try importPlan()

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Use Rename skill or edit the YAML name to move tracked folders and update their headers together. Projects and revision history stay with the skill. Restore a version to recover its previous name. Conflicts and local edits stop the rename.
+
 ## 0.7.5
 
 - Security: Git Sync shows a new file as plain text. A file that starts like a Git patch can no longer hide its first lines from review. Harnexit does not follow links, and says when it shows only the first 256 KB.
