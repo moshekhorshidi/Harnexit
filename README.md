@@ -21,30 +21,23 @@ Use [Homebrew](https://brew.sh/) to build the Mac app and CLI together. The curr
 
 [Getting started](docs/getting-started.md) · [Releases](https://github.com/moshekhorshidi/Harnexit/releases) · [Roadmap](ROADMAP.md) · [Discussions](https://github.com/moshekhorshidi/Harnexit/discussions)
 
-```sh
-brew tap moshekhorshidi/harnexit https://github.com/moshekhorshidi/Harnexit.git
-brew harnexit install
-```
-
-If Homebrew blocks the command, verify that the tap points to [the Harnexit repository](https://github.com/moshekhorshidi/Harnexit). If you trust that source, authorize the command and retry.
+Quit Harnexit, then copy this whole block into Terminal. It adds the [Harnexit repository](https://github.com/moshekhorshidi/Harnexit) to Homebrew, installs or updates the app and opens the Homebrew copy.
 
 ```sh
-brew trust --command moshekhorshidi/harnexit/harnexit
-brew harnexit install
+brew tap moshekhorshidi/harnexit https://github.com/moshekhorshidi/Harnexit.git &&
+brew install --formula moshekhorshidi/harnexit/harnexit &&
+"$(brew --prefix)/bin/harnexit" app
 ```
+
+**“No available formula with the name harnexit”?** Use the block above even if you already have the app. Homebrew needs the repository before it can find Harnexit. A standalone app in Applications stays separate. If you only want to keep using that copy, you can skip Homebrew.
 
 ### Add a missing Finder shortcut
 
-If you already installed the formula, run these commands once to add the shortcut.
+Optional. Run `brew harnexit install` to add a shortcut that follows upgrades. If Homebrew blocks this command, review the [tap command](https://github.com/moshekhorshidi/Harnexit/blob/main/cmd/brew-harnexit) first. If you trust it, run `brew trust --command moshekhorshidi/harnexit/harnexit` and retry.
 
-```sh
-brew update
-brew harnexit install
-```
+Existing apps in Applications are preserved. If an older copy opens, use `"$(brew --prefix)/bin/harnexit" app`.
 
-Open **Finder → Applications → Harnexit**. If your Mac restricts that folder, press **⇧⌘G** in Finder and enter `~/Applications`. The shortcut follows Homebrew upgrades. Existing app copies are preserved. You can also launch the Homebrew app with `"$(brew --prefix)/bin/harnexit" app`.
-
-If a previous installation stopped in `MCPView.swift`, run `brew update` and repeat the install command. If Harnexit is already installed, quit it and run `brew upgrade moshekhorshidi/harnexit/harnexit`. [Verify or troubleshoot your installation](docs/getting-started.md#verify-installation).
+[Verify or troubleshoot your installation](docs/getting-started.md#verify-installation).
 
 ### A first look without opening your files
 
@@ -105,14 +98,9 @@ harnexit app
 
 You can keep using your installed version without running Homebrew. Starting with 0.7.6, only critical fixes trigger an update notice at launch. Choose **Harnexit → Check for Updates** to see optional releases. Harnexit never runs a Homebrew upgrade automatically.
 
-Quit Harnexit before updating. Run `brew update` followed by `brew upgrade moshekhorshidi/harnexit/harnexit`. The app lives at `$(brew --prefix harnexit)/Harnexit.app`. If another copy opens, check `which -a harnexit` for an older shortcut.
+To update, repeat the [install steps](#install-on-macos). If Homebrew still shows an older version, run `brew update` first.
 
-To remove the Homebrew app and command, keeping your project files and local libraries, run
-
-```sh
-brew harnexit uninstall
-brew untap moshekhorshidi/harnexit
-```
+To remove the Homebrew copy, quit Harnexit and run `brew uninstall moshekhorshidi/harnexit/harnexit`. If you added the optional Finder shortcut, use `brew harnexit uninstall` instead to remove it too. Then run `brew untap moshekhorshidi/harnexit`. Your projects and libraries stay in place.
 
 ## What you can manage
 
