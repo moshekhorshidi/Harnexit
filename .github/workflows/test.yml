@@ -6,6 +6,7 @@ on:
       - 'tests/**'
       - 'LICENSE'
       - 'scripts/build-macos'
+      - 'scripts/check-app'
       - 'scripts/test-macos'
       - 'scripts/check-cli'
       - 'scripts/finder-install'
@@ -41,20 +42,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - name: Check formatting when Swift files change
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [[ -n "$BASE" ]] && git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null; then
-            if git diff --quiet "$BASE" HEAD -- 'macos/Sources/*.swift' 'macos/Tests/*.swift'; then
-              echo "No Swift source or test changes."
-              exit 0
-            fi
-          fi
-          xcrun swift-format lint --strict --recursive macos/Sources macos/Tests
       - uses: ./.github/actions/swift-cache
-      - run: ./scripts/test-macos
-      - run: ./scripts/build-macos
-      - run: ./scripts/check-finder-install
-      - run: python3 scripts/check-cli "build/Harnexit.app/Contents/Helpers/harnexit"
+      - name: Test and package the app using one build
+        if: github.event_name == 'pull_request'
+        run: ./scripts/check-app
+      - name: Test and verify the optimized release build
+        if: github.event_name != 'pull_request'
+        run: ./scripts/check-app --release

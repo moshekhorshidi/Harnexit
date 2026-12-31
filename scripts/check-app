@@ -1,0 +1,18 @@
+#!/bin/sh
+# One local check, also used by CI. Never install or replace the user's app.
+set -eu
+cd "$(dirname "$0")/.."
+export HARNEXIT_SKIP_INSTALL=1
+case "${1:-}" in
+    "") app=build/test/Harnexit.app; set -- --from-tests ;;
+    --release) app=build/Harnexit.app; set -- ;;
+    *) echo "Usage: $0 [--release]" >&2; exit 2 ;;
+esac
+xcrun swift-format lint --strict --recursive macos/Sources macos/Tests
+python3 scripts/check-site
+./scripts/test-macos
+./scripts/build-macos "$@"
+./scripts/check-finder-install "$app"
+python3 scripts/check-cli "$app/Contents/Helpers/harnexit"
+"$app/Contents/Helpers/harnexit" --version
+echo "App checks passed for $app"
