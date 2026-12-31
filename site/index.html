@@ -194,10 +194,10 @@ figure{margin-top:28px}figure img,figure video{display:block;width:100%;height:a
 <video id="tour" controls playsinline preload="none" width="1920" height="1080" poster="tour.jpg?v=c603a34532" aria-label="Harnexit product tour" src="https://moshekhorshidi.github.io/Harnexit/harnexit-tour.mp4?v=c603a34532"></video>
 <figcaption>Harnexit tour · 2 min 15 sec · <a href="https://github.com/moshekhorshidi/Harnexit/releases/download/v0.7.5/harnexit-tour-075.mp4">Download MP4 (38.6 MB)</a></figcaption>
 </figure>
-<pre data-label="Terminal">brew tap moshekhorshidi/harnexit \
-  https://github.com/moshekhorshidi/Harnexit.git
-brew harnexit install</pre>
-<p class="hint">Open Harnexit in Finder → Applications or run <code>harnexit app</code>. See <a href="#install">Installation</a> for requirements.</p>
+<pre data-label="Install or update">brew tap moshekhorshidi/harnexit https://github.com/moshekhorshidi/Harnexit.git &amp;&amp;
+brew install --formula moshekhorshidi/harnexit/harnexit &amp;&amp;
+"$(brew --prefix)/bin/harnexit" app</pre>
+<p class="hint">Quit Harnexit first. Copy the entire block into Terminal to install or update and open the Homebrew app. <a href="#install">Requirements and troubleshooting</a></p>
 <h2>One file, several readers</h2>
 <p>Coding agents such as Claude Code, Cursor and Codex each load context from their own folders, and several also read each other's. A single skill can reach seven tools, or only one, depending on where it is saved. Harnexit calls these tools <em>harnesses</em>. It scans the folder you open and reports what each one would find there. Pick a location to see who reads it.</p>
 <div class="who"><div class="pick" id="pick" role="group" aria-label="File location"></div><p id="verdict" aria-live="polite"></p><ul class="tools" id="readers"></ul><p id="why"></p></div>
@@ -218,33 +218,21 @@ brew harnexit install</pre>
 <div class="note"><p><strong>Built on your Mac.</strong> Harnexit 0.7 is distributed as a Homebrew source formula pinned to a verified commit. The current installer requires Swift. A notarized download and a Homebrew Cask are in preparation.</p></div>
 <h2>Requirements</h2>
 <ul><li>macOS 14 Sonoma or later on Apple silicon (M1 or later). Intel validation is pending.</li><li><a href="https://brew.sh/">Homebrew</a></li><li>Xcode Command Line Tools with Swift 6.1 or newer. To install them, run <code>xcode-select --install</code>.</li></ul>
-<h2>Install with Homebrew</h2>
-<pre data-label="Terminal">brew tap moshekhorshidi/harnexit \
-  https://github.com/moshekhorshidi/Harnexit.git
-brew harnexit install</pre>
-<p>Open <strong>Finder → Applications → Harnexit</strong>. The installer adds a shortcut to the Homebrew app and keeps any existing copy intact. On a restricted Mac, press <strong>⇧⌘G</strong> in Finder and enter <code>~/Applications</code>.</p>
-<h3>If Homebrew blocks the command</h3>
-<p>Verify that the tap points to <a href="https://github.com/moshekhorshidi/Harnexit">the Harnexit repository</a>. If you trust that source, authorize the command and retry.</p>
-<pre data-label="Terminal">brew trust --command moshekhorshidi/harnexit/harnexit
-brew harnexit install</pre>
+<h2>Install or update with Homebrew</h2>
+<p>Quit Harnexit and paste the whole block into Terminal. It adds the Harnexit repository, installs or updates the app and opens the Homebrew copy.</p>
+<pre data-label="Install or update">brew tap moshekhorshidi/harnexit https://github.com/moshekhorshidi/Harnexit.git &amp;&amp;
+brew install --formula moshekhorshidi/harnexit/harnexit &amp;&amp;
+"$(brew --prefix)/bin/harnexit" app</pre>
+<h3>“No available formula with the name harnexit”</h3>
+<p>Use the block above to register the repository. A standalone app in Applications stays separate. You can keep using it without Homebrew. If Homebrew still shows an older version, run <code>brew update</code> before repeating the block.</p>
 <h3>Add a missing Finder shortcut</h3>
-<p>Already installed the formula? Keep your installation and run these commands once. The shortcut follows future upgrades.</p>
-<pre data-label="Terminal">brew update
-brew harnexit install</pre>
-<p>To launch the Homebrew copy directly, run <code>"$(brew --prefix)/bin/harnexit" app</code>.</p>
+<p>Optional. Run <code>brew harnexit install</code> to add a shortcut that follows upgrades. If Homebrew blocks it, review the <a href="https://github.com/moshekhorshidi/Harnexit/blob/main/cmd/brew-harnexit">tap command</a>. If you trust it, run <code>brew trust --command moshekhorshidi/harnexit/harnexit</code> and try again.</p>
+<p>Existing apps are preserved. If an older copy opens, launch the Homebrew copy with <code>"$(brew --prefix)/bin/harnexit" app</code>.</p>
 <h2>Verify installation</h2>
-<pre data-label="Terminal">brew list --versions harnexit
-brew test moshekhorshidi/harnexit/harnexit
-harnexit --version</pre>
-<p>If the compiler stopped in <code>MCPView.swift</code>, run <code>brew update</code> and retry the install. After upgrading, the app should report <code>0.7.7</code>.</p>
-<h2>Update or uninstall</h2>
-<p>Quit Harnexit before updating, then run:</p>
-<pre data-label="Terminal">brew update
-brew upgrade moshekhorshidi/harnexit/harnexit</pre>
-<p>If an older copy opens afterwards, run <code>which -a harnexit</code> to find an earlier shortcut ahead of Homebrew's in your PATH.</p>
-<p>To remove the app and the command, run the commands below. Your project files and their <code>.harnexit</code> libraries are kept.</p>
-<pre data-label="Terminal">brew harnexit uninstall
-brew untap moshekhorshidi/harnexit</pre>
+<p>For this release the following command should print <code>harnexit 0.7.7</code>.</p>
+<pre data-label="Terminal">"$(brew --prefix)/bin/harnexit" --version</pre>
+<h2>Uninstall</h2>
+<p>Quit Harnexit. Run <code>brew uninstall moshekhorshidi/harnexit/harnexit</code> or, if you added the Finder shortcut, <code>brew harnexit uninstall</code> to remove it too. Then run <code>brew untap moshekhorshidi/harnexit</code>. Your projects and libraries stay in place.</p>
 <h2>Build from source</h2>
 <p>To work on Harnexit, build it from a clone. The first build downloads one pinned dependency, the Yams YAML parser.</p>
 <pre data-label="Terminal">git clone https://github.com/moshekhorshidi/Harnexit.git
