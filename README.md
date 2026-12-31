@@ -1,6 +1,6 @@
 # Harnexit
 
-[![Verify](https://github.com/moshekhorshidi/Harnexit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/moshekhorshidi/Harnexit/actions/workflows/test.yml) · [MIT license](LICENSE) · macOS 14+
+[![Quick checks](https://github.com/moshekhorshidi/Harnexit/actions/workflows/quick.yml/badge.svg?branch=main)](https://github.com/moshekhorshidi/Harnexit/actions/workflows/quick.yml) · [![Verify](https://github.com/moshekhorshidi/Harnexit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/moshekhorshidi/Harnexit/actions/workflows/test.yml) · [MIT license](LICENSE) · macOS 14+
 
 Harnexit is a native macOS app and CLI for managing the skills, instructions and MCP settings your coding agents read. Find duplicate skills and broken links, compare instructions across tools, and review changes before they reach your project.
 

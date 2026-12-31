@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
 # Select the most recent older stable release reachable from this checkout.
 # On a tag or a same-version formula revision, skip the current version.
+previous_ref=
 if [[ ${1:-} == --upgrade ]]; then
     current=$(sed -n 's/^  version "\(.*\)"/\1/p' Formula/harnexit.rb)
     previous=$(git tag --merged HEAD --sort=-version:refname --list 'v*' | python3 -c '
@@ -15,6 +16,16 @@ for line in sys.stdin.read().splitlines():
         print(line)
         break
 ' "$current")
+    # The live tap may be newer than the last GitHub release tag.
+    base=${HARNEXIT_UPGRADE_BASE:-}
+    if [[ -n "$base" ]]; then
+        [[ $base =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$base" HEAD || exit 2
+        prior=$(git show "$base:Formula/harnexit.rb" | sed -n 's/^  version "\(.*\)"/\1/p')
+        if [[ "$prior" != "$current" && "$prior" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            previous="v$prior"
+            previous_ref="$base"
+        fi
+    fi
     [[ -n "$previous" ]] || { echo "No previous release found. Fetch the complete Git history and tags." >&2; exit 1; }
     echo "Testing upgrade from $previous to $current"
     set -- "$previous"
@@ -38,9 +49,9 @@ brew tap-new --no-git "$tap"
 trap 'brew uninstall --force --formula "$formula" 2>/dev/null || true; brew untap "$tap"' EXIT
 candidate="$(brew --repo "$tap")/Formula/harnexit.rb"
 if [[ -n "${1:-}" ]]; then
-    # Use only a reviewed release tag from this repository.
+    # Use only a release tag or the reviewed PR base from this repository.
     [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
-    git show "refs/tags/$1:Formula/harnexit.rb" > "$candidate"
+    git show "${previous_ref:-refs/tags/$1}:Formula/harnexit.rb" > "$candidate"
     brew install --formula "$formula"
     test "$("$cli" --version)" = "harnexit ${1#v}"
     cp Formula/harnexit.rb "$candidate"

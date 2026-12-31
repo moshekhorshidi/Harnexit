@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.7
+
+- Contributors can run `./scripts/quick-check` locally or `./scripts/push-check` to push a committed branch and follow its GitHub result. App pull requests reuse the Swift test build for Finder and CLI checks.
+- This optional maintenance release includes the skill renaming and update preferences from 0.7.6. No workspace migration is required.
+
 ## 0.7.6
 
 - Only critical fixes prompt you at launch. Check for Updates still shows optional releases. You can keep working without running Homebrew.

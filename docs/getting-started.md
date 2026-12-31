@@ -33,7 +33,7 @@ For an independent copy, [build from a clone](../README.md#run-from-a-checkout).
 
 ## Verify installation
 
-Run these commands after a source install. After upgrading, verify that the CLI reports `harnexit 0.7.6`.
+Run these commands after a source install. After upgrading, verify that the CLI reports `harnexit 0.7.7`.
 
 ```sh
 brew list --versions harnexit
