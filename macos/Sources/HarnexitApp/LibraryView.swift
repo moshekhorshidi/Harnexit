@@ -10,6 +10,8 @@ struct LibraryView: View {
   @ViewState var recent = false
   @ViewState var selected: Asset?
   @ViewState var revision = ""
+  @ViewState var renaming: Asset?
+  @ViewState var newName = ""
   @ViewState var operation: LibraryOperation?
   var importSkill: () -> Void
   var projects: () -> Void
@@ -41,6 +43,25 @@ struct LibraryView: View {
         Button("Cancel", role: .cancel) {}
       } message: { op in
         Text(op.detail)
+      }
+      .alert(
+        "Rename skill",
+        isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
+        presenting: renaming
+      ) { asset in
+        TextField("Skill name", text: $newName)
+        Button("Cancel", role: .cancel) {}
+        Button("Rename") {
+          let target = newName
+          model.changeLibrary(done: "Renamed to " + target + ".") {
+            try $0.renameSkill(asset, to: target)
+          }
+        }.disabled(newName.isEmpty || newName == asset.name)
+      } message: { asset in
+        Text(
+          "Rename " + asset.name
+            + " and its tracked folders in this workspace, including imported originals. Use lowercase letters, digits and single hyphens, up to 64 characters."
+        )
       }
       .sheet(item: $selected) { asset in
         history(asset)
@@ -165,7 +186,7 @@ struct LibraryView: View {
       }.workspacePicker()
       ScrollView { RevisionDocument(asset: asset, digest: revision).id(revision) }
       Text(
-        "Restoring changes the library version. Installed copies stay unchanged until you sync."
+        "Restoring also restores the name “\(asset.revisionNames?[revision] ?? asset.name)”. Tracked folders, including imported originals, follow name changes."
       ).scaledFont(.callout).foregroundStyle(Palette.detail)
       HStack {
         Spacer()
@@ -205,6 +226,10 @@ struct LibraryView: View {
         ActionRow {
           Button("Edit skill…") { model.edit(asset.name) }.buttonStyle(
             HarnexitButtonStyle(primary: !archived))
+          Button("Rename skill…") {
+            newName = asset.name
+            renaming = asset
+          }
           Menu {
             Section("Choose a destination") {
               ForEach(Harness.allCases) { h in
@@ -263,12 +288,43 @@ struct LibraryView: View {
     }.frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
+  private func uninstallButtons(_ installedName: String, currentName: String) -> some View {
+    let state = model.library
+    return ForEach(SkillRoot.allCases, id: \.self) { root in
+      let key = root.rawValue + "/" + installedName
+      if state?.ownedCopies?.contains(key) == true, let digest = state?.deployments[key] {
+        let action = installedName == currentName ? "Uninstall" : "Uninstall " + installedName
+        Button(action + " from " + root.rawValue + "…") {
+          operation = LibraryOperation(
+            title: "Uninstall " + installedName + " from " + root.rawValue + "?",
+            detail: "Deletes the folder " + root.rawValue + "/skills/" + installedName
+              + ". Harnexit only does this if nobody edited the copy since Harnexit installed it."
+              + " Your library stays unchanged.",
+            confirm: "Uninstall", undoable: false
+          ) {
+            model.changeLibrary(
+              done: "Uninstalled " + installedName + " from " + root.rawValue + "."
+            ) {
+              try $0.removeCopy(name: installedName, root: root, expected: digest)
+            }
+          }
+        }.help("Delete the copy Harnexit installed in this folder.")
+      }
+    }
+  }
+
   func manage(_ asset: Asset) -> some View {
     let state = model.library
     let prunable = state?.prunableRevisions(of: asset) ?? []
     let projects = (state?.profiles ?? [:]).filter { $0.value.contains(asset.id) }.keys.sorted()
-    let installed = SkillRoot.allCases.filter {
-      state?.deployments[$0.rawValue + "/" + asset.name] != nil
+    let previous = Set((asset.revisionNames ?? [:]).values).subtracting(
+      (state?.assets ?? []).map(\.name))
+    let names = [asset.name] + previous.sorted()
+    let installed = names.flatMap { name in
+      SkillRoot.allCases.compactMap { root -> String? in
+        guard state?.deployments[root.rawValue + "/" + name] != nil else { return nil }
+        return root.rawValue + "/skills/" + name
+      }
     }
     return Menu {
       if !archived {
@@ -279,25 +335,8 @@ struct LibraryView: View {
         }
         Divider()
       }
-      ForEach(installed, id: \.self) { root in
-        let key = root.rawValue + "/" + asset.name
-        if state?.ownedCopies?.contains(key) == true, let digest = state?.deployments[key] {
-          Button("Uninstall from " + root.rawValue + "…") {
-            operation = LibraryOperation(
-              title: "Uninstall " + asset.name + " from " + root.rawValue + "?",
-              detail: "Deletes the folder " + root.rawValue + "/skills/" + asset.name
-                + ". Harnexit only does this if nobody edited the copy since Harnexit installed it."
-                + " The skill stays in your library, so Sync to can install it again.",
-              confirm: "Uninstall", undoable: false
-            ) {
-              model.changeLibrary(
-                done: "Uninstalled " + asset.name + " from " + root.rawValue + "."
-              ) {
-                try $0.removeCopy(name: asset.name, root: root, expected: digest)
-              }
-            }
-          }.help("Delete the copy Harnexit installed in this folder.")
-        }
+      ForEach(names, id: \.self) { installedName in
+        uninstallButtons(installedName, currentName: asset.name)
       }
       Button(prunable.isEmpty ? "Prune old revisions (nothing to prune)" : "Prune old revisions…") {
         let dates = prunable.compactMap { asset.savedAt?[$0] }.sorted()
@@ -333,7 +372,7 @@ struct LibraryView: View {
         if !installed.isEmpty {
           detail +=
             " Installed copies stay on disk at "
-            + installed.map { $0.rawValue + "/skills/" + asset.name }.joined(separator: ", ")
+            + installed.joined(separator: ", ")
             + "."
         }
         detail +=

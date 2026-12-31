@@ -20,7 +20,39 @@ public func skillSummary(_ text: String) -> String? {
   return try? YAMLDecoder().decode(Header.self, from: yaml)
     .description
 }
-func validateDocument(_ data: Data?, name: String) throws {
+// Libyaml marks count Unicode scalars. Replace just the top-level name value,
+// leaving comments, line endings, extra metadata and the body intact.
+func renamedDocument(_ data: Data, from old: String, to name: String) throws -> Data {
+  try validateSkillName(name)
+  try validateDocument(data, name: old)
+  let text = String(decoding: data, as: UTF8.self)
+  guard let first = text.firstIndex(where: { $0.isNewline }),
+    let end = text[first...].dropFirst().prefix(16_385).split(
+      omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }
+    ).first(where: { $0 == "---" })
+  else { throw HubError("Cannot locate the YAML header.") }
+  let start = text.index(after: first)
+  let yaml = text[start..<end.startIndex]
+  var ranges = [Range<Int>]()
+  try ContextShare.checkHeader(String(yaml)) { ranges.append($0) }
+  guard ranges.count == 1, let range = ranges.first, range.upperBound <= yaml.unicodeScalars.count
+  else {
+    throw HubError("Use one name field in the YAML header.")
+  }
+  let scalars = yaml.unicodeScalars
+  let lower = scalars.index(start, offsetBy: range.lowerBound)
+  let upper = scalars.index(start, offsetBy: range.upperBound)
+  var result = text
+  let suffix =
+    yaml[lower..<upper].last?.isNewline == true ? String(yaml[lower..<upper].suffix(1)) : ""
+  result.replaceSubrange(lower..<upper, with: name + suffix)
+  let updated = Data(result.utf8)
+  try validateDocument(updated, name: name)
+  return updated
+}
+
+@discardableResult
+func validateDocument(_ data: Data?, name expected: String? = nil) throws -> String {
   guard let data, let text = String(data: data, encoding: .utf8) else {
     throw HubError("SKILL.md must be UTF-8.")
   }
@@ -35,13 +67,27 @@ func validateDocument(_ data: Data?, name: String) throws {
   let yaml = lines[1..<end].joined(separator: "\n")
   try ContextShare.checkHeader(yaml)
   guard yaml.utf8.count <= 16_384, let header = try? YAMLDecoder().decode(Header.self, from: yaml),
-    header.name == name, (1...64).contains(name.utf8.count),
-    name.range(of: #"^[a-z0-9]+(-[a-z0-9]+)*$"#, options: .regularExpression) != nil,
     !header.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
     header.description.count <= 1024
   else {
     throw HubError(
-      "SKILL.md needs a valid name matching the folder and a description of 1 to 1024 characters.")
+      "SKILL.md needs a name and a description of 1 to 1024 characters.")
+  }
+  let name = header.name
+  try validateSkillName(name)
+  if let expected, expected != name {
+    throw HubError("The SKILL.md name must match the folder.")
+  }
+  return name
+}
+
+private func validateSkillName(_ name: String) throws {
+  guard (1...64).contains(name.utf8.count),
+    name.range(of: #"^[a-z0-9]+(-[a-z0-9]+)*\z"#, options: .regularExpression) != nil
+  else {
+    throw HubError(
+      "Use 1 to 64 lowercase letters or digits, with single hyphens between words. Example: optimal-coder."
+    )
   }
 }
 

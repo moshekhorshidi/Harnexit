@@ -517,6 +517,13 @@ struct FileEditor: Identifiable, Sendable {
       self.refresh()
     }
   }
+  func checkForCriticalUpdates() {
+    Task {
+      let result = await UpdateCheck().check(current: AppInfo.version)
+      guard !checkingForUpdates, update == nil else { return }
+      update = result.launchNotice
+    }
+  }
   func checkForUpdates() {
     guard !checkingForUpdates else { return }
     checkingForUpdates = true
@@ -614,9 +621,12 @@ struct FileEditor: Identifiable, Sendable {
       try Library(home: home).edit(name: item.name, baseline: item.baseline, text: text)
     } failed: { problem in
       self.fileProblem = problem
-    } done: {
+    } done: { target in
       self.editor = nil
-      self.message = "Revision saved to the library."
+      self.message =
+        target == item.name
+        ? "Revision saved to the library."
+        : "Renamed to " + target + ". Tracked folders renamed. Sync other edits separately."
       self.refresh()
     }
   }

@@ -340,7 +340,8 @@ struct Workspace: View {
     .sheet(item: $model.editor) { editor in
       DocumentEditor(
         title: editor.name, subtitle: "SKILL.md",
-        note: "Sync separately to update installed copies.",
+        note:
+          "Changing name also renames tracked folders, including imported originals. Sync other edits separately.",
         action: "Save revision", original: editor.text, cancel: { model.editor = nil },
         save: { model.save(editor, text: $0) })
     }
@@ -355,7 +356,7 @@ struct Workspace: View {
     .onChange(of: model.cloning) { _, open in if open { section = .repo } }
     .task {
       model.startSession()
-      if automaticUpdates && AppInfo.isInstalledApp { model.checkForUpdates() }
+      if automaticUpdates && AppInfo.isInstalledApp { model.checkForCriticalUpdates() }
     }
     .alert(
       "Harnexit",

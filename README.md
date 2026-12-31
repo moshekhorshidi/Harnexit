@@ -57,6 +57,8 @@ Choose **Try demo workspace**, then **Health**. Compare two copies of a sample s
 3. Choose **Add → Install skill** in the toolbar to review a folder or public GitHub repository. Inspect the files, including scripts, before choosing **Add selected**. Keep the skill in your library or choose **Review installation** to sync it to a harness.
 4. For skills already on your Mac in a harness, use **Skill library → Import skill**.
 
+Choose **Skill library → Rename skill** and enter a name such as `optimal-coder`. Use up to 64 lowercase letters and digits with single hyphens between words. Saving a new YAML `name` in **Edit skill** or restoring a previous name does the same thing. Harnexit moves tracked folders in this workspace, including imported originals, and updates their `SKILL.md` names. It keeps each copy's other content intact. Sync other edits separately. A conflicting destination, untracked copy or local change stops the rename for review.
+
 ## Sync an MCP server across tools
 
 In a project, open **MCP servers**, select an HTTPS server and choose **Sync to…**. Pick one or more destinations, review the address and file for each, then apply. Harnexit converts the entry to the destination format. You can undo the sync before closing the summary.
@@ -100,6 +102,8 @@ harnexit app
 ```
 
 ## Update or uninstall
+
+You can keep using your installed version without running Homebrew. Starting with 0.7.6, only critical fixes trigger an update notice at launch. Choose **Harnexit → Check for Updates** to see optional releases. Harnexit never runs a Homebrew upgrade automatically.
 
 Quit Harnexit before updating. Run `brew update` followed by `brew upgrade moshekhorshidi/harnexit/harnexit`. The app lives at `$(brew --prefix harnexit)/Harnexit.app`. If another copy opens, check `which -a harnexit` for an older shortcut.
 

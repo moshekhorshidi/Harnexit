@@ -305,13 +305,13 @@ struct UpdateStatusView: View {
         switch model.update {
         case .upToDate:
           Label("Up to date", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        case .available(let version, let page):
+        case .available(let version, let page, let critical):
           Label(
-            compact ? "\(version) available" : "Version \(version) is available",
+            critical ? "Critical update \(version)" : "Optional update \(version)",
             systemImage: "arrow.down.circle.fill"
           )
           .foregroundStyle(Palette.accent)
-          button("Download") { openURL(page) }
+          button("Release notes") { openURL(page) }
         case .noRelease:
           // Home stays quiet until there is a release to compare with.
           if !compact { Text("No public release yet").foregroundStyle(Palette.detail) }

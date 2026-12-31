@@ -8,6 +8,12 @@ Run `./scripts/test-macos`, `./scripts/test-container`, `HARNEXIT_SKIP_INSTALL=1
 
 The source-tag workflow verifies the packaged CLI version against the tag. Check Verify, Linux CLI and Homebrew results when their inputs change. Run Mac compatibility manually for a release candidate before tagging. A local signature supports testing on the build Mac.
 
+## Update notices
+
+From 0.7.6, manual checks show the latest stable GitHub release. Launch checks stay quiet unless the release notes include a critical fix that applies to the installed version. Harnexit never runs Homebrew for the user.
+
+For a critical fix only, add a standalone HTML comment such as `<!-- harnexit-critical-before: 1.2.3 -->` to the GitHub release body. Replace the example with the first stable version containing the fix. Carry that line forward in subsequent stable releases so users who skipped the fix still see the notice. Advance the threshold only for a new critical fix. Leave 0.7.6 unmarked.
+
 ## Homebrew source formula
 
 This repository doubles as the tap. The source formula builds on the user's Mac, includes a sample workspace and adds the bundled CLI to Homebrew's bin directory. The tap command `brew harnexit install` runs the formula and links its stable opt path into Applications. `brew harnexit uninstall` removes only matching links after uninstalling. The plain formula cannot write outside its sandbox. A Git clone build installs a standalone copy unless CI or `HARNEXIT_SKIP_INSTALL=1` is set. Run `scripts/check-finder-install` to test both layouts in temporary directories. Homebrew fetches the pinned Yams source before the sandboxed build. SwiftPM's nested sandbox is disabled only inside that build.
