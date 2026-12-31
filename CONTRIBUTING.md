@@ -10,6 +10,14 @@ Report vulnerabilities privately using [SECURITY.md](SECURITY.md). Follow the [c
 2. Follow the [source build instructions](README.md#run-from-a-checkout). Use synthetic files from `tests/fixtures/home` in a temporary directory for manual testing.
 3. Add a regression test that demonstrates the behavior. Keep unrelated formatting and generated files out of the patch.
 
+## Push and see results
+
+From a clean feature branch, run `./scripts/push-check` after committing. It checks the source locally, pushes the current branch to origin and follows the GitHub check for that commit. It requires an authenticated GitHub CLI (`gh auth login`). It never commits, merges or publishes a release.
+
+With plain `git push`, open [Quick checks](https://github.com/moshekhorshidi/Harnexit/actions/workflows/quick.yml) and click your commit. Each branch push checks Swift syntax, scripts, the formula and site links on Linux. Run `./scripts/quick-check` for the same feedback offline. This catches syntax errors but cannot type-check SwiftUI or run the app.
+
+Open a PR for the full app tests when Mac source or build inputs change. Follow them in the PR checks or with `gh pr checks --watch`. A green quick check alone is insufficient for release.
+
 ## Run the checks
 
 On macOS, use a Swift 6.1 or newer toolchain and Python 3.11 or newer. Run from the repository root.

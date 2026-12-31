@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Fast syntax and documentation feedback. No installation or dependency fetch."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+
+os.chdir(Path(__file__).resolve().parents[1])
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def main():
+    swift = [p for folder in ("Sources", "Tests") for p in sorted(Path("macos", folder).rglob("*.swift"))]
+    print(f"Parsing {len(swift)} Swift files and Package.swift", flush=True)
+    run("swiftc", "-frontend", "-parse", *swift)
+    run("swiftc", "-frontend", "-parse", "macos/Package.swift")
+    print("Checking scripts and Homebrew formula", flush=True)
+    for path in sorted(Path("scripts").iterdir()):
+        if not path.is_file():
+            continue
+        source = path.read_bytes()
+        first = source.split(b"\n", 1)[0]
+        if first in (b"#!/bin/sh", b"#!/bin/bash"):
+            run(first[2:].decode(), "-n", path)
+        elif b"python3" in first or path.name in ("check-cli", "check-site"):
+            compile(source, str(path), "exec")
+    run("ruby", "-c", "Formula/harnexit.rb")
+    run(sys.executable, "scripts/check-site")
+    print("Quick checks passed. Run ./scripts/check-app on a Mac for the full app tests.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.returncode)

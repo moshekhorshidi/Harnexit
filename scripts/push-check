@@ -1,0 +1,25 @@
+#!/bin/sh
+# Push only the current committed branch and follow its quick check.
+set -eu
+cd "$(dirname "$0")/.."
+branch=$(git symbolic-ref --quiet --short HEAD) || { echo "Switch to a branch first." >&2; exit 1; }
+if [ -n "$(git status --porcelain)" ]; then
+    echo "Commit or set aside your changes first. Only committed files are pushed." >&2
+    exit 1
+fi
+sha=$(git rev-parse HEAD)
+./scripts/quick-check
+repo=$(gh repo view "$(git remote get-url origin)" --json nameWithOwner --jq .nameWithOwner)
+git push -u origin "refs/heads/$branch:refs/heads/$branch"
+echo "Results for $sha: https://github.com/$repo/commit/$sha/checks"
+for attempt in $(seq 1 20); do
+    run=$(gh run list --repo "$repo" --commit "$sha" --branch "$branch" --event push \
+        --json databaseId,workflowName --jq '[.[] | select(.workflowName == "Quick checks")][0].databaseId // empty')
+    if [ -n "$run" ]; then
+        echo "https://github.com/$repo/actions/runs/$run"
+        exec gh run watch "$run" --repo "$repo" --interval 3 --exit-status
+    fi
+    sleep 2
+done
+echo "Push completed. No quick check found yet. Check the commit link above." >&2
+exit 1
