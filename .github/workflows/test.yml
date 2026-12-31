@@ -1,8 +1,22 @@
 name: Verify
 on:
   pull_request:
+    paths: &desktop_paths
+      - 'macos/**'
+      - 'tests/**'
+      - 'LICENSE'
+      - 'scripts/build-macos'
+      - 'scripts/check-app'
+      - 'scripts/test-macos'
+      - 'scripts/check-cli'
+      - 'scripts/finder-install'
+      - 'scripts/install-local'
+      - 'scripts/check-finder-install'
+      - '.github/actions/swift-cache/**'
+      - '.github/workflows/test.yml'
   push:
     branches: [main]
+    paths: *desktop_paths
   workflow_dispatch:
     inputs:
       mac_runner:
@@ -14,19 +28,11 @@ on:
           - macos-15
           - macos-26
 concurrency:
-  group: verify-${{ github.ref }}
+  group: verify-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
-  inventory:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: ./scripts/test-container
   desktop:
     # Use the Intel pool for routine runs. Source release and Mac compatibility
     # still build and test on Apple Silicon. A manual run can switch pools.
@@ -36,8 +42,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: xcrun swift-format lint --strict --recursive macos/Sources macos/Tests
-      - run: ./scripts/test-macos
-      - run: ./scripts/build-macos
-      - run: ./scripts/check-finder-install
-      - run: python3 scripts/check-cli "build/Harnexit.app/Contents/Helpers/harnexit"
+      - uses: ./.github/actions/swift-cache
+      - name: Test and package the app using one build
+        if: github.event_name == 'pull_request'
+        run: ./scripts/check-app
+      - name: Test and verify the optimized release build
+        if: github.event_name != 'pull_request'
+        run: ./scripts/check-app --release

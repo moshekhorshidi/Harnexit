@@ -4,9 +4,9 @@ Harnexit 0.7 is distributed through a Homebrew source formula. Keep Gatekeeper e
 
 ## Local and source builds
 
-Run `./scripts/test-macos`, `./scripts/test-container`, `HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos`, then `python3 scripts/check-cli "build/Harnexit.app/Contents/Helpers/harnexit"` (Python 3.11+). Set the version in macos/Sources/SkillInventory/Version.swift and record the release in the changelog. The build derives the numeric bundle version and full prerelease label from the CLI. Set `HARNEXIT_BUILD_NUMBER` to an increasing integer for distribution.
+Set the version in `macos/Sources/SkillInventory/Version.swift` and update the changelog and guides. Run `./scripts/check-app --release` (Python 3.11+) and `./scripts/test-container`. The build derives the numeric bundle version and full prerelease label from the CLI. Set `HARNEXIT_BUILD_NUMBER` to an increasing integer for distribution.
 
-The source-tag workflow verifies the packaged CLI version against the tag. Repository maintainers should require both Verify jobs before merging. A local signature supports testing on the build Mac.
+The source-tag workflow verifies the packaged CLI version against the tag. Check Verify, Linux CLI and Homebrew results when their inputs change. Run Mac compatibility manually for a release candidate before tagging. A local signature supports testing on the build Mac.
 
 ## Update notices
 
@@ -18,7 +18,7 @@ For a critical fix only, add a standalone HTML comment such as `<!-- harnexit-cr
 
 This repository doubles as the tap. The source formula builds on the user's Mac, includes a sample workspace and adds the bundled CLI to Homebrew's bin directory. The tap command `brew harnexit install` runs the formula and links its stable opt path into Applications. `brew harnexit uninstall` removes only matching links after uninstalling. The plain formula cannot write outside its sandbox. A Git clone build installs a standalone copy unless CI or `HARNEXIT_SKIP_INSTALL=1` is set. Run `scripts/check-finder-install` to test both layouts in temporary directories. Homebrew fetches the pinned Yams source before the sandboxed build. SwiftPM's nested sandbox is disabled only inside that build.
 
-1. Push the reviewed app source first. Pin the archive URL in `Formula/harnexit.rb` to that commit, verify the downloaded archive against the reviewed source, and set its SHA-256 checksum and CLI version. If replacing a build at the same version, increment the formula's numeric `revision`. Match the Yams resource to `macos/Package.resolved`.
+1. For a new version, push the reviewed source commit on the feature or release branch. From the clean repository root run `./scripts/pin-homebrew`. It checks the version and changelog, compares the public GitHub archive against the commit, then updates the formula URL, checksum and version. Review `git diff -- Formula/harnexit.rb`, check the Yams resource against `macos/Package.resolved`, then commit and push the formula on that branch. Open one PR for both commits. If the source changes again, regenerate the pin from the corrected source with the previous formula. Keep the pinned commit reachable when merging. For a same-version rebuild, update the pin manually and increment the formula's numeric `revision`.
 2. Merge the formula into the default branch. Confirm that a fresh account can clone the repository before announcing public availability.
 3. On a clean Mac, follow the README tap and install commands, then run `brew test moshekhorshidi/harnexit/harnexit`. Check `harnexit app`, open a disposable copy of the sample and verify Search. Check upgrade and uninstall separately. A previous manual CLI shortcut can take precedence in PATH.
 4. For a prepublication check, use a temporary local tap with the same formula and run its install and test. This verifies the pinned source with your current Git permissions, not anonymous access.
@@ -30,7 +30,7 @@ Set `DEVELOPER_ID_APPLICATION` and `NOTARY_PROFILE` to your Apple signing identi
 ### Release gates
 
 1. Check out the exact release commit. Require passing Verify, Security, Pages checks and Mac compatibility results. Test the specific compiler regression with `scripts/check-swift-compatibility 6.3.3`. An unavailable compiler is a missing result. Use a Mac with the matching Apple toolchain if the hosted image lacks it.
-2. Run `scripts/test-performance --quick` on a consistent machine. Investigate missed targets. Run `scripts/check-homebrew` on a clean runner to exercise a temporary tap. Separately test upgrading a previous Homebrew installation and verify workspace files and backups.
+2. Run `scripts/test-performance --quick` on a consistent machine. Investigate missed targets. Run `scripts/check-homebrew --upgrade` on a clean runner with the full Git history and tags to exercise a temporary tap. Separately test upgrading a previous Homebrew installation and verify workspace files and backups.
 3. Set the signing variables above. Run `scripts/package-release` on the signing Mac. Verify both checksums and run `scripts/prepare-cask`. This checks the stapled ZIP contents and writes a candidate under `build/Casks/`. Keep it out of the public tap until the release URL works.
 4. Test the DMG and ZIP on macOS 14 and the latest macOS, including an M1 and a supported Intel Mac. Record results in the release review. Verify both processors on real hardware before advertising support.
 5. After approval, publish the exact signed archives and their checksums on the matching GitHub release. Test the candidate in an isolated tap with `brew install --cask`, launch the app and CLI, then uninstall and reinstall. Confirm the downloaded digest. Submit the reviewed file under `Casks/harnexit.rb` and update the installation guides together. Keep the source formula available via `--formula`. Never install both providers of the same CLI together.

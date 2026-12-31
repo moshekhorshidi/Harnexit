@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Pin a new stable version to the verified, already pushed HEAD of this branch."""
+import hashlib
+import io
+from pathlib import Path
+import re
+import subprocess
+import tarfile
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def verify(commit, download):
+    # Compare Git blob contents and executable bits without extracting the archive.
+    expected = {}
+    for entry in git("ls-tree", "-r", "-z", commit).split(b"\0"):
+        if entry:
+            meta, path = entry.split(b"\t", 1)
+            mode, _, oid = meta.decode().split()
+            expected[path.decode()] = (mode, oid)
+    prefix = f"Harnexit-{commit}/"
+    with tarfile.open(fileobj=io.BytesIO(download), mode="r:gz") as archive:
+        for item in archive:
+            if item.isdir():
+                continue
+            if not item.isfile() or not item.name.startswith(prefix):
+                raise SystemExit(f"Unexpected archive member {item.name}")
+            data = archive.extractfile(item).read()
+            oid = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+            mode = "100755" if item.mode & 0o111 else "100644"
+            if expected.pop(item.name[len(prefix):], None) != (mode, oid):
+                raise SystemExit(f"Archive mismatch at {item.name}")
+    if expected:
+        raise SystemExit(f"Archive missing {next(iter(expected))}")
+
+
+def main():
+    if git("status", "--porcelain"):
+        raise SystemExit("Commit and push the release source from a clean checkout first.")
+    commit = git("rev-parse", "HEAD").decode().strip()
+    source = Path("macos/Sources/SkillInventory/Version.swift").read_text()
+    version = re.search(r'let current = "(\d+\.\d+\.\d+)"', source)
+    formula = Path("Formula/harnexit.rb")
+    original = formula.read_text()
+    pin = re.search(
+        r'^  url "https://github\.com/moshekhorshidi/Harnexit/archive/[a-f0-9]{40}\.tar\.gz"\n'
+        r'  sha256 "[a-f0-9]{64}"\n  version "(\d+\.\d+\.\d+)"$', original, re.M)
+    if not version or not pin:
+        raise SystemExit("Expected a stable source version and a pinned formula.")
+    new = version[1]
+    if tuple(map(int, new.split("."))) <= tuple(map(int, pin[1].split("."))):
+        raise SystemExit("The app version must be newer than the formula.")
+    if f"## {new}" not in Path("CHANGELOG.md").read_text().splitlines():
+        raise SystemExit(f"Add release notes for {new} first.")
+    url = f"https://github.com/moshekhorshidi/Harnexit/archive/{commit}.tar.gz"
+    data = subprocess.check_output(["curl", "-fsSL", "--retry", "2", "--max-time", "90", url])
+    verify(commit, data)
+    checksum = hashlib.sha256(data).hexdigest()
+    replacement = f'  url "{url}"\n  sha256 "{checksum}"\n  version "{new}"'
+    candidate = original[:pin.start()] + replacement + original[pin.end():]
+    subprocess.run(["ruby", "-c"], input=candidate.encode(), check=True)
+    if git("status", "--porcelain") or git("rev-parse", "HEAD").decode().strip() != commit:
+        raise SystemExit("Checkout changed while verifying the archive.")
+    formula.write_text(candidate)
+    print(f"Verified {new} at {commit}. Review git diff -- Formula/harnexit.rb before committing.")
+
+
+if __name__ == "__main__":
+    main()

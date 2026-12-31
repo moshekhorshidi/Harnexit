@@ -3,11 +3,12 @@
 from pathlib import Path
 import os
 import runpy
+import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
 publish = runpy.run_path(str(root / "scripts/finder-install"))["publish"]
-app = root / "build/Harnexit.app"
+app = Path(sys.argv[1]).resolve() if len(sys.argv) == 2 else root / "build/Harnexit.app"
 with tempfile.TemporaryDirectory() as tmp:
     base = Path(tmp)
     folders = [base / "Applications", base / "My Applications"]

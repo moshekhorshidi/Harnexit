@@ -1,9 +1,20 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-swift build --package-path macos -c release
-swift_bin=$(swift build --package-path macos -c release --show-bin-path)
-out="$PWD/build"
+case "${1:-}" in
+    --from-tests)
+        # swift test already built both executables. Never install a test bundle.
+        HARNEXIT_SKIP_INSTALL=1
+        swift_bin=$(swift build --package-path macos -c debug --show-bin-path)
+        out="$PWD/build/test"
+        ;;
+    "")
+        swift build --package-path macos -c release
+        swift_bin=$(swift build --package-path macos -c release --show-bin-path)
+        out="$PWD/build"
+        ;;
+    *) echo "Usage: $0 [--from-tests]" >&2; exit 2 ;;
+esac
 mkdir -p "$out"
 stage=$(mktemp -d "$out/.bundle.XXXXXX")
 trap 'rm -rf "$stage"' EXIT

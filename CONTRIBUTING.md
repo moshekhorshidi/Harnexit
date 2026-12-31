@@ -14,14 +14,12 @@ Report vulnerabilities privately using [SECURITY.md](SECURITY.md). Follow the [c
 
 On macOS, use a Swift 6.1 or newer toolchain and Python 3.11 or newer. Run from the repository root.
 
-```sh
-xcrun swift-format lint --strict --recursive macos/Sources macos/Tests
-./scripts/test-macos
-HARNEXIT_SKIP_INSTALL=1 ./scripts/build-macos
-./scripts/check-finder-install
-python3 scripts/check-cli build/Harnexit.app/Contents/Helpers/harnexit
-git diff --check
-```
+Run `./scripts/check-app` for an everyday app change. This checks formatting and site links, runs the Swift tests, packages their debug executables in `build/test/Harnexit.app`, and checks Finder integration and the CLI. It leaves Applications and the release bundle alone.
+
+- During development, use `./scripts/test-macos --filter renameByEditingHeader` to run one test. Check the reported count because Swift accepts filters that match zero tests.
+- For site changes, run `python3 scripts/check-site`.
+- Before shipping, use `./scripts/check-app --release` for an optimized build and follow the [release checks](docs/distribution.md).
+- Run `git diff --check` before pushing.
 
 Run `./scripts/test-container` with Docker and Compose for the Linux CLI. For changes to scanning, search, rendering or Git performance, compare the same profiles before and after using [the performance guide](docs/performance.md).
 
@@ -36,7 +34,19 @@ Run `./scripts/test-container` with Docker and Compose for the Linux CLI. For ch
 
 ## Open a pull request
 
-Explain the user-visible problem, the change and how to verify it. Record commands, outcomes and skipped checks. Update the guide or changelog when behavior changes. Remove personal paths, credentials and private configuration from logs, screenshots and fixtures. Wait for both Verify jobs before merging.
+Explain the user-visible problem, the change and how to verify it. Record commands, outcomes and skipped checks. Update the guide or changelog when behavior changes. Remove personal paths, credentials and private configuration from logs, screenshots and fixtures. Wait for the checks triggered by your changes before merging.
+
+## Which checks run
+
+- **Security** scans every push and pull request.
+- **Pages** checks site changes and publishes them from main. Documentation edits skip Mac builds.
+- **Verify** tests and builds the Mac app when its source, tests or build inputs change. Pull requests reuse the test build. Main and manual runs check the optimized app. The README badge tracks this workflow.
+- **Linux CLI** runs the container test for shared inventory code, CLI, package, fixture and container changes.
+- **Homebrew** tests formula and installer pull requests on a clean Mac runner, including an upgrade from the previous stable version.
+- **Mac compatibility** and **Verify source release** run for version tags. Mac compatibility also supports manual runs before tagging.
+- **Performance** uploads a weekly baseline and supports manual benchmarks.
+
+If GitHub reports that a Mac job never acquired a runner, select the same branch in Actions and run Verify or Homebrew on another available Mac runner. Confirm the commit matches before relying on that result. A manual run does not clear a required PR check.
 
 ## Check for secrets before pushing
 

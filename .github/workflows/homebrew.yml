@@ -1,0 +1,35 @@
+name: Homebrew
+on:
+  pull_request:
+    paths:
+      - 'Formula/**'
+      - 'cmd/**'
+      - 'scripts/check-homebrew'
+      - 'scripts/finder-install'
+      - 'scripts/check-finder-install'
+      - '.github/workflows/homebrew.yml'
+  workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: Mac runner for the Homebrew lifecycle
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-15
+          - macos-15-intel
+permissions:
+  contents: read
+concurrency:
+  group: homebrew-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  install:
+    runs-on: ${{ inputs.mac_runner || 'macos-26' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: ./scripts/check-homebrew --upgrade

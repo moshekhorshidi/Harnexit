@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 plugins="$(xcode-select -p)/usr/lib/swift/host/plugins/testing"
 if [ -d "$plugins" ]; then
-    swift test --package-path macos --disable-xctest -Xswiftc -plugin-path -Xswiftc "$plugins"
+    swift test --package-path macos --disable-xctest -Xswiftc -plugin-path -Xswiftc "$plugins" "$@"
 else
-    swift test --package-path macos --disable-xctest
+    swift test --package-path macos --disable-xctest "$@"
 fi
