@@ -74,6 +74,8 @@ public struct WorkspaceDoctor: Sendable {
     public let detail: String
   }
   public private(set) var findings = [Finding]()
+  static let scanByteLimit = 64 * 1024 * 1024
+  public private(set) var repairPaths = [String]()
   public private(set) var skills = 0
   public private(set) var inspected = 0
   public private(set) var servers = 0
@@ -134,7 +136,8 @@ public struct WorkspaceDoctor: Sendable {
     }
     let compared = Set((instructions + rules).map(\.path))
     var texts = [String: String]()
-    var budget = 64 * 1024 * 1024
+    var repairCandidates = Set<String>()
+    var budget = scanByteLimit
     var references = 2000
     let ordered = configs.keys.sorted() + paths.subtracting(configs.keys).sorted()
     for (index, path) in ordered.enumerated() {
@@ -154,6 +157,7 @@ public struct WorkspaceDoctor: Sendable {
           continue
         }
         report.inspected += 1
+        if data.count <= RepairSession.limit { repairCandidates.insert(path) }
         if compared.contains(path) { texts[path] = text }
         do { try ShareSafety.check(text, location: "") } catch { record(.credentials, path) }
         do { try ContextShare.validate(path: path, text: text) } catch {
@@ -238,6 +242,7 @@ public struct WorkspaceDoctor: Sendable {
       }
       return ($0.category.rawValue, $0.path, $0.detail) < ($1.category.rawValue, $1.path, $1.detail)
     }
+    report.repairPaths = report.eligiblePaths(repairCandidates)
     return report
   }
 

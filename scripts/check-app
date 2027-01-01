@@ -4,7 +4,14 @@ set -eu
 cd "$(dirname "$0")/.."
 export HARNEXIT_SKIP_INSTALL=1
 case "${1:-}" in
-    "") app=build/test/Harnexit.app; set -- --from-tests ;;
+    "")
+        # Finder and CLI checks need a bundle, but it must not outlive this run.
+        scratch=$(mktemp -d "${TMPDIR:-/tmp}/harnexit-check.XXXXXXXX")
+        trap 'rm -rf "$scratch"' EXIT
+        trap 'exit 1' HUP INT TERM
+        app="$scratch/Harnexit.app"
+        set -- --from-tests "$scratch"
+        ;;
     --release) app=build/Harnexit.app; set -- ;;
     *) echo "Usage: $0 [--release]" >&2; exit 2 ;;
 esac
@@ -15,4 +22,8 @@ python3 scripts/check-site
 ./scripts/check-finder-install "$app"
 python3 scripts/check-cli "$app/Contents/Helpers/harnexit"
 "$app/Contents/Helpers/harnexit" --version
-echo "App checks passed for $app"
+if [ -n "${scratch:-}" ]; then
+    echo "App checks passed. Use ./scripts/check-app --release to refresh build/Harnexit.app."
+else
+    echo "App checks passed for $app"
+fi

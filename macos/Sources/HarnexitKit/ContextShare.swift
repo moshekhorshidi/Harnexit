@@ -137,6 +137,18 @@ public enum ContextShare {
     return name == ".cursorrules" || types.contains(where: { name.hasSuffix("." + $0) })
   }
 
+  /// Locate existing file backups without creating a vault or following directory links.
+  public static func backupFolder(home: URL) throws -> URL? {
+    let root = try Directory(home: home)
+    let name = try Library.vaultName(in: root)
+    guard try root.info(name) != nil else { return nil }
+    let vault = try root.child(name)
+    guard try vault.info("replaced") != nil else { return nil }
+    _ = try vault.child("replaced")
+    return home.appendingPathComponent(name, isDirectory: true)
+      .appendingPathComponent("replaced", isDirectory: true)
+  }
+
   /// Saves an edited file after checking its format. The write stops if the
   /// file changed since `before` was read, and a replaced file is kept in the
   /// vault. Returns where the previous version was kept.

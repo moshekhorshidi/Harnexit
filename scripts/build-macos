@@ -6,14 +6,15 @@ case "${1:-}" in
         # swift test already built both executables. Never install a test bundle.
         HARNEXIT_SKIP_INSTALL=1
         swift_bin=$(swift build --package-path macos -c debug --show-bin-path)
-        out="$PWD/build/test"
+        out=${2:?Expected a temporary check directory}
+        test -d "$out" && test ! -e "$out/Harnexit.app" || exit 2
         ;;
     "")
         swift build --package-path macos -c release
         swift_bin=$(swift build --package-path macos -c release --show-bin-path)
         out="$PWD/build"
         ;;
-    *) echo "Usage: $0 [--from-tests]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--from-tests temporary-directory]" >&2; exit 2 ;;
 esac
 mkdir -p "$out"
 stage=$(mktemp -d "$out/.bundle.XXXXXX")

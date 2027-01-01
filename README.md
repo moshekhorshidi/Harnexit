@@ -66,9 +66,9 @@ Select the server under its tool name. **Edit configuration**, **Show in Finder*
 
 ## Review an AI repair
 
-Open **Health → Export report or prepare AI repairs**. Export the findings or select files to copy into a temporary folder. Harnexit sends nothing to an AI service.
+Open **Health → Export report or prepare AI repairs**. Choose **View report** to review findings without copying files. Search by skill name or path and filter by finding type. Use **Select all** or **Select all matches**, then **Prepare copies** to copy eligible files to a temporary folder. Harnexit sends nothing to an AI service.
 
-![AI Repair Workspace with two duplicate skill files available for staging](site/repairs.png)
+![AI Repair Workspace with search, report options and Select all for 428 eligible files](site/repairs.png)
 
 Inspect the copies before sharing them. Use a chat without filesystem access, paste the proposed replacement, then review the diff. Approve one file at a time. Harnexit saves a backup and scans again. **Undo** is available until the session ends. [Full workflow and limits](docs/getting-started.md#review-ai-repairs)
 

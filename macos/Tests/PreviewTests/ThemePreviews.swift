@@ -110,6 +110,15 @@ import Testing
   try library.saveProfile("QA", assets: try library.state().assets.map(\.id))
   model.library = try library.state()
   live.library = model.library
+  let repairsOnly = ProcessInfo.processInfo.environment["HARNEXIT_REPAIRS_ONLY"] != nil
+  let repairHome = repairsOnly ? try largeRepairDemo() : nil
+  defer { if let repairHome { try? fm.removeItem(at: repairHome) } }
+  if let repairHome {
+    live.home = repairHome
+    live.healthReport = try WorkspaceDoctor.scan(
+      home: repairHome, installations: discover(home: repairHome),
+      context: discoverContext(home: repairHome))
+  }
   for panel in PanelSize.allCases {
     for dark in [false, true] {
       // 110% bold is a common reading setup; check that Home still fits.
@@ -190,6 +199,12 @@ import Testing
           view.cacheDisplay(in: bounds, to: bitmap)
           let png = try #require(bitmap.representation(using: .png, properties: [:]))
           try png.write(to: output.appendingPathComponent("\(name)-\(suffix).png"))
+        }
+        if repairsOnly {
+          if panel == .medium {
+            try await render("repairs", RepairsView(), sheet: true, model: live)
+          }
+          continue
         }
         if ProcessInfo.processInfo.environment["HARNEXIT_ADD_ONLY"] != nil {
           if panel == .medium {

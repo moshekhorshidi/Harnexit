@@ -22,7 +22,9 @@ Open a PR for the full app tests when Mac source or build inputs change. Follow 
 
 On macOS, use a Swift 6.1 or newer toolchain and Python 3.11 or newer. Run from the repository root.
 
-Run `./scripts/check-app` for an everyday app change. This checks formatting and site links, runs the Swift tests, packages their debug executables in `build/test/Harnexit.app`, and checks Finder integration and the CLI. It leaves Applications and the release bundle alone.
+Run `./scripts/check-app` for quick feedback. It checks formatting and site links, runs Swift tests and checks Finder and the CLI with a temporary bundle that is removed on exit.
+
+To review the current change before deployment, run `./scripts/check-app --release` and open `build/Harnexit.app`. This is the only persistent app in the build directory. Quit any running Harnexit copy first so macOS opens the correct build. Neither check updates Applications or Homebrew.
 
 - During development, use `./scripts/test-macos --filter renameByEditingHeader` to run one test. Check the reported count because Swift accepts filters that match zero tests.
 - For site changes, run `python3 scripts/check-site`.

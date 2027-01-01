@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Filter Health findings by category and file path, select all eligible repair files and preview or export reports for all findings, matches or selected files. Large scans no longer require groups of 25.
+
 ## 0.7.7
 
 - Contributors can run `./scripts/quick-check` locally or `./scripts/push-check` to push a committed branch and follow its GitHub result. App pull requests reuse the Swift test build for Finder and CLI checks.

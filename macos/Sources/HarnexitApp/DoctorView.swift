@@ -29,7 +29,9 @@ struct DoctorView: View {
           model.repairSession == nil ? "Export report or prepare AI repairs…" : "Resume AI repairs…"
         ) { repairs = true }
         .disabled(model.busy || (model.healthReport == nil && model.repairSession == nil))
-        .sheet(isPresented: $repairs) { RepairsView().environmentObject(model) }
+        .sheet(isPresented: $repairs) {
+          RepairsView(initialCategory: category).environmentObject(model)
+        }
         if let report = model.healthReport {
           overview(report)
           findings(report)
