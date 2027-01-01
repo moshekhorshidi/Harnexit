@@ -107,8 +107,8 @@ Ask in [Discussions](https://github.com/moshekhorshidi/Harnexit/discussions) or 
 
 ## Review AI repairs
 
-1. Open **Workspace Health → Export report or prepare AI repairs**. Preview all findings or save Markdown or JSON under a new name. Reports contain relative filenames. Use **Export counts only** for anonymous diagnostics.
-2. Choose up to 25 eligible text files (256 KiB each). Files with suspected credentials or incomplete checks are excluded. Harnexit writes numbered text copies outside your workspace. No AI is contacted.
+1. Open **Workspace Health → Export report or prepare AI repairs**. Choose **All findings**, **Filtered** or **Selected files** to preview or export Markdown or JSON. A full report requires no file selection. Reports contain relative filenames. Use **Export counts only** for anonymous diagnostics.
+2. Search by skill or path and filter by category. **Select all** includes every eligible file, even offscreen. **Select all matches** adds matches to your selection. **Clear selection** also clears hidden selections. Copies are limited to 256 KiB per file and 64 MiB total. Files with suspected credentials or incomplete checks are excluded. Harnexit writes numbered text copies outside your workspace. No AI is contacted.
 3. Inspect the copies and instructions. Send only files you may share to a separate AI chat without filesystem tools. A temporary directory does not restrict other apps. Never grant an agent access to your original workspace for this workflow.
 4. Copy a complete replacement without code fences and choose **Paste and review** for its file. Alternatively edit the numbered copy and choose **Review copy**. Read the diff carefully, especially commands, server addresses and permission changes. Format checks cannot prove these are safe.
 5. Approve one file at a time. Harnexit backs up the original, saves the reviewed change and rescans. Use **Undo** during this session. Ending the session or quitting removes the copies and in-memory undo. Library backups remain under the workspace vault's replaced folder. If another editor changed the original, review it manually before starting again.

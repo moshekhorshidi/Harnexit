@@ -12,8 +12,11 @@ extension WorkspaceDoctor {
   }
 
   // Never include file contents, matched text, raw link targets or the absolute workspace root.
-  public func repairReport(json: Bool = false, aliases: [String: String]? = nil) throws -> String {
+  public func repairReport(
+    json: Bool = false, aliases: [String: String]? = nil, including: Set<Finding>? = nil
+  ) throws -> String {
     let notes = findings.compactMap { item -> RepairNote? in
+      if let including, !including.contains(item) { return nil }
       if let aliases, aliases[item.path] == nil { return nil }
       let path = aliases?[item.path] ?? item.path
       let safe =
@@ -36,13 +39,13 @@ extension WorkspaceDoctor {
     return result
   }
 
-  public var repairPaths: [String] {
+  func eligiblePaths(_ repairCandidates: Set<String>) -> [String] {
     let excluded = Set(
       findings.filter {
         $0.category == .credentials || $0.category == .skipped
           || ($0.category == .missing && $0.detail.isEmpty)
       }.map(\.path))
-    return Set(findings.map(\.path)).subtracting(excluded).filter {
+    return repairCandidates.intersection(findings.map(\.path)).subtracting(excluded).filter {
       let ext = ($0 as NSString).pathExtension.lowercased()
       return ["md", "mdc", "toml", "json", "jsonc"].contains(ext)
         && !$0.unicodeScalars.contains {
@@ -86,12 +89,12 @@ public struct RepairSession: Sendable {
   public let initialFindings: Int
   private let device: dev_t
   private let inode: ino_t
-  private static let limit = 256 * 1024
+  static let limit = 256 * 1024
 
   public init(home: URL, report: WorkspaceDoctor, selected: Set<String>) throws {
-    guard !selected.isEmpty, selected.count <= 25, selected.isSubset(of: Set(report.repairPaths))
+    guard !selected.isEmpty, selected.isSubset(of: Set(report.repairPaths))
     else {
-      throw HubError("Select 1 to 25 eligible files from this scan.")
+      throw HubError("Select eligible files from this scan.")
     }
     self.home = home
     initialFindings = report.findings.count
@@ -102,6 +105,8 @@ public struct RepairSession: Sendable {
     else {
       throw HubError("The temporary folder must be outside the original workspace.")
     }
+    // Recheck both limits because files can change after the scan.
+    var remaining = WorkspaceDoctor.scanByteLimit
     let snapshots = try selected.sorted().enumerated().map { i, path -> File in
       guard let data = try ContextShare.fileData(root, path, limit: 1_048_576),
         data.count <= Self.limit,
@@ -109,6 +114,10 @@ public struct RepairSession: Sendable {
       else {
         throw HubError("Cannot stage this file. Check access and size (256 KiB per file).")
       }
+      guard data.count <= remaining else {
+        throw HubError("Copies exceed 64 MiB. Select fewer files or scan again.")
+      }
+      remaining -= data.count
       try ShareSafety.check(text, location: "selected file \(i+1)")
       return File(
         id: path, copy: "file-\(i+1).\((path as NSString).pathExtension.lowercased()).txt",
@@ -209,7 +218,7 @@ public struct RepairSession: Sendable {
     if !FileManager.default.fileExists(atPath: folder.path) { return }
     let dir = try directory()
     let known = files.map(\.copy) + ["REPAIR_INSTRUCTIONS.md", "HEALTH_REPORT.md", ".DS_Store"]
-    guard Set(try dir.names(limit: 100)).isSubset(of: Set(known)) else {
+    guard Set(try dir.names(limit: known.count)).isSubset(of: Set(known)) else {
       throw HubError(
         "Move extra files out of the repair folder in Finder before ending this session.")
     }

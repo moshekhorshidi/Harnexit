@@ -96,3 +96,53 @@ private func health(_ url: URL) throws -> WorkspaceDoctor {
   try Data("changed".utf8).write(to: home.appendingPathComponent(path))
   #expect(throws: (any Error).self) { try session.undo(second) }
 }
+
+func largeRepairDemo() throws -> URL {
+  let home = try Model.createDemo()
+  for index in 1...213 {
+    for root in [".agents", ".claude"] {
+      let folder = home.appendingPathComponent("\(root)/skills/check-\(index)")
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try Data("---\nname: check-\(index)\ndescription: Check changes\n---\nExample".utf8)
+        .write(to: folder.appendingPathComponent("SKILL.md"))
+    }
+  }
+  return home
+}
+
+@Test func repairSelectsAllAcrossLargeScans() throws {
+  let home = try largeRepairDemo()
+  defer { try? FileManager.default.removeItem(at: home) }
+  let report = try health(home)
+  let all = RepairMatches(report, query: "", category: nil)
+  #expect(all.paths.count == 428)
+  let filtered = RepairMatches(report, query: ".CLAUDE/", category: .duplicate)
+  #expect(filtered.paths.count == 214)
+  #expect(filtered.paths.allSatisfy { $0.hasPrefix(".claude/") })
+  let json = try report.repairReport(json: true, including: filtered.findings)
+  let notes = try JSONDecoder().decode([WorkspaceDoctor.RepairNote].self, from: Data(json.utf8))
+  #expect(Set(notes.map(\.file)) == Set(filtered.paths))
+  #expect(try report.repairReport().contains("428 findings"))
+  #expect(RepairMatches(report, query: "no-match", category: nil).paths.isEmpty)
+  let session = try RepairSession(home: home, report: report, selected: Set(all.paths))
+  defer { try? session.discard() }
+  #expect(session.files.count == 428)
+  #expect(session.prompt.contains("428 findings"))
+  #expect(!session.prompt.contains(".claude/"))
+  try session.discard()
+  #expect(!FileManager.default.fileExists(atPath: session.folder.path))
+}
+
+@Test func repairFilterCannotExposeExcludedDuplicates() throws {
+  let home = try Model.createDemo()
+  defer { try? FileManager.default.removeItem(at: home) }
+  try Data("password = \"\(UUID().uuidString)\"".utf8).write(
+    to: home.appendingPathComponent(".agents/skills/review/SKILL.md"))
+  try Data(repeating: 65, count: 256 * 1024 + 1).write(
+    to: home.appendingPathComponent(".claude/skills/review/SKILL.md"))
+  let report = try health(home)
+  let matches = RepairMatches(report, query: "review", category: .duplicate)
+  #expect(matches.findings.count == 2)
+  #expect(matches.paths.isEmpty)
+  #expect(try report.repairReport(including: matches.findings).contains("2 findings"))
+}

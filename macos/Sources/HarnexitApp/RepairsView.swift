@@ -3,6 +3,30 @@ import HarnexitKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct RepairMatches {
+  let eligible: [String]
+  let paths: [String]
+  let findings: Set<WorkspaceDoctor.Finding>
+  let labels: [String: String]
+
+  init(_ report: WorkspaceDoctor, query: String, category: WorkspaceDoctor.Category?) {
+    // Compute eligibility from the complete scan. Filtering must never hide an exclusion.
+    let all = report.repairPaths
+    let matches = report.findings.filter {
+      (category == nil || category == $0.category) && $0.path.matchesSearch(query)
+    }
+    let grouped = Dictionary(grouping: matches, by: \.path)
+    eligible = all
+    paths = all.filter { grouped[$0] != nil }
+    findings = Set(matches)
+    labels = grouped.mapValues { rows in
+      let categories = Set(rows.map(\.category))
+      return WorkspaceDoctor.Category.allCases.filter(categories.contains).map(\.rawValue).joined(
+        separator: " · ")
+    }
+  }
+}
+
 struct RepairsView: View {
   @EnvironmentObject var model: Model
   @Environment(\.dismiss) var dismiss
@@ -12,7 +36,16 @@ struct RepairsView: View {
   @ViewState private var confirm = false
   @ViewState private var ending = false
   @ViewState private var preview = ""
-  @ViewState private var limit = 50
+  private enum Scope { case all, matches, selection }
+  @ViewState private var query = ""
+  @ViewState private var category: WorkspaceDoctor.Category?
+  @ViewState private var scope: Scope
+  @ViewState private var stagedQuery = ""
+
+  init(initialCategory: WorkspaceDoctor.Category? = nil) {
+    _category = ViewState(initialValue: initialCategory)
+    _scope = ViewState(initialValue: initialCategory == nil ? .all : .matches)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -28,18 +61,35 @@ struct RepairsView: View {
       } else if !preview.isEmpty {
         Button("Back to files") { preview = "" }
         ScrollView { Text(verbatim: preview).codePreview() }
-      } else {
-        ScrollView {
-          VStack(alignment: .leading, spacing: 14) {
-            if let session = model.repairSession {
-              active(session)
-            } else if let report = model.healthReport, let home = model.home {
-              setup(report, home)
-            } else {
-              Text(model.healthProblem ?? "Checking workspace…")
-            }
-          }
+      } else if let session = model.repairSession {
+        if session.home == model.home {
+          TextField("Filter staged files by path or copy name", text: $stagedQuery).workspaceField()
         }
+        ScrollView { active(session) }
+        Divider()
+        HStack {
+          Text(
+            "Done keeps copies until you quit. Ending the session removes copies and undo history, but keeps backups."
+          ).foregroundStyle(Palette.detail)
+          Button("End session…", role: .destructive) { ending = true }
+            .confirmationDialog(
+              "Remove the temporary copies and end this session?", isPresented: $ending
+            ) {
+              Button("End session", role: .destructive) {
+                model.run(
+                  { try session.discard() }, label: "End repair session", failed: { message = $0 }
+                ) {
+                  model.repairSession = nil
+                  model.repairReceipts.removeAll()
+                  message = "Session ended."
+                }
+              }
+            }
+        }
+      } else if let report = model.healthReport, let home = model.home {
+        setup(report, home)
+      } else {
+        Text(model.healthProblem ?? "Checking workspace…")
       }
     }.padding(22).frame(width: 728, height: 566).workspaceSurface()
       .disabled(model.busy).interactiveDismissDisabled(model.busy)
@@ -47,42 +97,65 @@ struct RepairsView: View {
   }
 
   func setup(_ report: WorkspaceDoctor, _ home: URL) -> some View {
-    let paths = report.repairPaths
-    return VStack(alignment: .leading, spacing: 14) {
-      VStack(alignment: .leading, spacing: 8) {
-        Text("All findings (\(report.findings.count))").scaledFont(.headline)
-        Text(
-          "Reports include relative file names and guidance. Review names before sharing. File contents and matched text are omitted."
-        ).foregroundStyle(Palette.detail)
-        ActionRow {
-          Button("Preview report") { makeReport(report, json: false, show: true) }
-          Button("Export Markdown…") { makeReport(report, json: false) }
-          Button("Export JSON…") { makeReport(report, json: true) }
-        }
-      }.flowPanel()
-      Text("Choose files to repair").scaledFont(.headline)
-      Text(
-        "Only selected text files are copied. Suspected secrets, skipped files and unsupported formats stay out. Limit 25 files, 256 KiB each."
-      ).foregroundStyle(Palette.detail)
-      if paths.isEmpty { Text("No eligible files in this scan.") }
-      ForEach(paths.prefix(limit), id: \.self) { path in
-        Toggle(
-          isOn: Binding(
-            get: { selected.contains(path) },
-            set: { on in
-              if on { selected.insert(path) } else { selected.remove(path) }
-            })
-        ) {
-          VStack(alignment: .leading) {
-            Text(verbatim: path).font(.system(.body, design: .monospaced))
-            Text(
-              report.findings.filter { $0.path == path }.map { $0.category.rawValue }.joined(
-                separator: " · ")
-            ).foregroundStyle(Palette.detail)
+    let matches = RepairMatches(report, query: query, category: category)
+    let filtered = category != nil || !query.isEmpty
+    let visible = Set(matches.paths)
+    let hidden = selected.subtracting(visible).count
+    return VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        TextField("Search skill or file path", text: $query).workspaceField()
+        Picker("Finding", selection: $category) {
+          Text("All categories").tag(WorkspaceDoctor.Category?.none)
+          ForEach(WorkspaceDoctor.Category.allCases, id: \.self) { kind in
+            Text(kind.rawValue).tag(Optional(kind))
           }
-        }.disabled(selected.count >= 25 && !selected.contains(path))
+        }.labelsHidden().workspacePicker().frame(maxWidth: 240)
+        Button("Reset filters") {
+          query = ""
+          category = nil
+        }.disabled(!filtered)
       }
-      if paths.count > limit { Button("Show more") { limit += 50 } }
+      .onChange(of: query) { _, _ in scope = category == nil && query.isEmpty ? .all : .matches }
+      .onChange(of: category) { _, _ in scope = category == nil && query.isEmpty ? .all : .matches }
+      reportPanel(report, matches)
+      HStack {
+        Text("Repair files (\(visible.count) of \(matches.eligible.count))").scaledFont(.headline)
+        Spacer()
+        Button(filtered ? "Select all matches" : "Select all") { selected.formUnion(visible) }
+          .disabled(visible.isSubset(of: selected))
+        Button("Clear selection") { selected.removeAll() }.disabled(selected.isEmpty)
+      }
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 10) {
+          if matches.paths.isEmpty {
+            Text(
+              filtered
+                ? "No eligible files match these filters." : "No eligible files in this scan."
+            )
+            .foregroundStyle(Palette.detail)
+          }
+          ForEach(matches.paths, id: \.self) { path in
+            Toggle(
+              isOn: Binding(
+                get: { selected.contains(path) },
+                set: { on in
+                  if on { selected.insert(path) } else { selected.remove(path) }
+                })
+            ) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: path).font(.system(.body, design: .monospaced))
+                Text(matches.labels[path] ?? "").foregroundStyle(Palette.detail)
+              }
+            }
+          }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+      }.frame(maxHeight: .infinity)
+        .id(matches.paths.first)
+      Divider()
+      Text(
+        "256 KiB per file, 64 MiB total. Suspected secrets and incomplete checks stay out."
+      )
+      .scaledFont(.callout).foregroundStyle(Palette.detail)
       ActionRow {
         Button("Create repair workspace (\(selected.count))") {
           let selection = selected
@@ -91,20 +164,51 @@ struct RepairsView: View {
             { try RepairSession(home: home, report: report, selected: selection) },
             label: "Prepare repair copies", failed: { message = $0 }
           ) { session in
+            stagedQuery = ""
             model.repairSession = session
             selected.removeAll()
           }
         }.buttonStyle(HarnexitButtonStyle(primary: true)).disabled(
-          selected.isEmpty || !selected.isSubset(of: Set(paths)))
-        Button("Clear selection") { selected.removeAll() }.disabled(selected.isEmpty)
+          selected.isEmpty || !selected.isSubset(of: Set(matches.eligible)))
+        if hidden > 0 {
+          Text("\(hidden) selected outside filters").foregroundStyle(Palette.warningInk)
+        }
       }
-    }.onChange(of: paths, initial: true) { _, current in selected.formIntersection(current) }
+    }.onChange(of: matches.eligible, initial: true) { _, current in
+      selected.formIntersection(current)
+    }
   }
 
-  func makeReport(_ report: WorkspaceDoctor, json: Bool, show: Bool = false) {
+  private func reportPanel(_ report: WorkspaceDoctor, _ matches: RepairMatches) -> some View {
+    let included: Set<WorkspaceDoctor.Finding>?
+    switch scope {
+    case .all: included = nil
+    case .matches: included = matches.findings
+    case .selection: included = Set(report.findings.filter { selected.contains($0.path) })
+    }
+    return VStack(alignment: .leading, spacing: 8) {
+      Picker("Report", selection: $scope) {
+        Text("All findings (\(report.findings.count))").tag(Scope.all)
+        Text("Filtered (\(matches.findings.count))").tag(Scope.matches)
+        Text("Selected files (\(selected.count))").tag(Scope.selection)
+      }.pickerStyle(.segmented)
+      Text("Reports show paths and guidance only. Check names before sharing.")
+        .scaledFont(.callout).foregroundStyle(Palette.detail)
+      ActionRow {
+        Button("Preview report") { makeReport(report, included, json: false, show: true) }
+        Button("Export Markdown…") { makeReport(report, included, json: false) }
+        Button("Export JSON…") { makeReport(report, included, json: true) }
+      }.disabled((included?.count ?? report.findings.count) == 0)
+    }.flowPanel()
+  }
+
+  func makeReport(
+    _ report: WorkspaceDoctor, _ included: Set<WorkspaceDoctor.Finding>?, json: Bool,
+    show: Bool = false
+  ) {
     message = ""
     model.run(
-      { try report.repairReport(json: json) }, label: "Prepare health report",
+      { try report.repairReport(json: json, including: included) }, label: "Prepare health report",
       failed: { message = $0 },
       done: { text in
         if show {
@@ -123,7 +227,7 @@ struct RepairsView: View {
   }
 
   func active(_ session: RepairSession) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
+    LazyVStack(alignment: .leading, spacing: 12) {
       VStack(alignment: .leading, spacing: 8) {
         Text("1. Share only the copies").scaledFont(.headline)
         Text(
@@ -154,7 +258,12 @@ struct RepairsView: View {
         } else {
           Text(model.healthStatus)
         }
-        ForEach(session.files) { file in
+        let files = session.files.filter {
+          $0.id.matchesSearch(stagedQuery) || $0.copy.matchesSearch(stagedQuery)
+        }
+        Text("Showing \(files.count) of \(session.files.count) files").foregroundStyle(
+          Palette.detail)
+        ForEach(files) { file in
           HStack {
             VStack(alignment: .leading) {
               Text(file.copy).bold()
@@ -202,23 +311,6 @@ struct RepairsView: View {
         Text("Reopen the original workspace to review or undo changes.").bold()
         Text(session.home.path).textSelection(.enabled)
       }
-      Text(
-        "Done keeps this session open until you quit. Ending it removes the staged copies and session undo. Applied files and their backups remain."
-      ).foregroundStyle(Palette.detail)
-      Button("End session…", role: .destructive) { ending = true }
-        .confirmationDialog(
-          "Remove the temporary copies and end this session?", isPresented: $ending
-        ) {
-          Button("End session", role: .destructive) {
-            model.run(
-              { try session.discard() }, label: "End repair session", failed: { message = $0 }
-            ) {
-              model.repairSession = nil
-              model.repairReceipts.removeAll()
-              message = "Session ended."
-            }
-          }
-        }
     }
   }
 
