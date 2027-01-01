@@ -31,6 +31,7 @@ private func health(_ url: URL) throws -> WorkspaceDoctor {
   let review = try session.review(file.id)
   #expect(review.diff.contains("+Check the changelog."))
   #expect(try String(contentsOf: original, encoding: .utf8) == file.original)
+  #expect(try ContextShare.backupFolder(home: home) == nil)
   let receipt = try session.apply(review)
   #expect(try String(contentsOf: original, encoding: .utf8) == proposed)
   #expect(
@@ -40,6 +41,10 @@ private func health(_ url: URL) throws -> WorkspaceDoctor {
   try session.undo(receipt)
   #expect(try String(contentsOf: original, encoding: .utf8) == file.original)
   try session.discard()
+  let backups = try #require(try ContextShare.backupFolder(home: home))
+  let saved = home.appendingPathComponent(receipt.backup)
+  #expect(backups.path == saved.deletingLastPathComponent().path)
+  #expect(try String(contentsOf: saved, encoding: .utf8) == file.original)
   #expect(!FileManager.default.fileExists(atPath: session.folder.path))
 }
 

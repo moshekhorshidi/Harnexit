@@ -67,6 +67,30 @@ struct RepairsView: View {
         HStack {
           Text("AI Repair Workspace").scaledFont(.title2, weight: .bold)
           Spacer()
+          if let home = model.repairSession?.home ?? model.home {
+            Menu {
+              Button("Workspace folder") { openFolder(home) }
+              if let session = model.repairSession {
+                Button("Temporary repair copies") { openFolder(session.folder) }
+              }
+              Button("File backups") {
+                message = ""
+                model.run(
+                  { try ContextShare.backupFolder(home: home) }, label: "Find file backups",
+                  failed: { message = $0 }
+                ) { folder in
+                  if let folder {
+                    openFolder(folder)
+                  } else {
+                    message =
+                      "No file backups yet. Applying a repair saves the previous version here."
+                  }
+                }
+              }
+            } label: {
+              Label("Finder", systemImage: "folder")
+            }.fixedSize().controlSize(.large)
+          }
           if model.repairSession == nil, let report = model.healthReport {
             Button {
               message = ""
@@ -95,7 +119,7 @@ struct RepairsView: View {
         Divider()
         HStack {
           Text(
-            "Done keeps copies until you quit. Ending the session removes copies and undo history, but keeps backups."
+            "Done keeps temporary files. Ending the session or quitting removes them and clears Undo. Backups stay in Finder → File backups."
           ).foregroundStyle(Palette.detail)
           Button("End session…", role: .destructive) { ending = true }
             .confirmationDialog(
@@ -124,6 +148,10 @@ struct RepairsView: View {
         displayedReport = nil
         notes = []
       }
+  }
+
+  private func openFolder(_ folder: URL) {
+    message = NSWorkspace.shared.open(folder) ? "" : "Couldn't open this folder in Finder."
   }
 
   func setup(_ report: WorkspaceDoctor, _ home: URL) -> some View {
@@ -212,6 +240,12 @@ struct RepairsView: View {
           }
           ForEach(matches.paths, id: \.self) { path in
             fileRow(path, label: matches.labels[path] ?? "", showLabel: commonLabel == nil)
+              .contextMenu {
+                Button("Show original in Finder") {
+                  NSWorkspace.shared.activateFileViewerSelecting([home.appendingPathComponent(path)]
+                  )
+                }
+              }
             if path != matches.paths.last { Divider().padding(.leading, 38) }
           }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -221,7 +255,7 @@ struct RepairsView: View {
         .id(matches.paths.first)
       HStack(spacing: 12) {
         if selected.isEmpty {
-          Text("Select files to make local copies.").foregroundStyle(Palette.detail)
+          Text("Originals stay unchanged until you apply a fix.").foregroundStyle(Palette.detail)
             .scaledFont(.callout)
         } else {
           Text(
@@ -233,7 +267,7 @@ struct RepairsView: View {
         }
         Spacer()
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).controlSize(.large)
-        Button("Create workspace") {
+        Button("Prepare copies") {
           let selection = selected
           message = ""
           model.run(
@@ -375,7 +409,7 @@ struct RepairsView: View {
           "Use a separate AI chat without filesystem tools, or a sandbox with access only to this folder. A folder alone cannot restrict an agent."
         ).foregroundStyle(Palette.warningInk)
         ActionRow {
-          Button("Show copies in Finder") { NSWorkspace.shared.open(session.folder) }
+          Button("Show copies in Finder") { openFolder(session.folder) }
           Button("Copy AI instructions") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(session.prompt, forType: .string)
@@ -404,17 +438,32 @@ struct RepairsView: View {
         ForEach(files) { file in
           HStack {
             VStack(alignment: .leading) {
-              Text(file.copy).bold()
-              Text(verbatim: file.id).font(.system(.callout, design: .monospaced)).textSelection(
-                .enabled)
+              Text("Copy: " + file.copy).bold()
+              Text(verbatim: "Original: " + file.id).font(.system(.callout, design: .monospaced))
+                .textSelection(
+                  .enabled)
             }
             Spacer()
-            if let receipt = model.repairReceipts[file.id] {
-              Button("Show backup") {
+            Menu("Show in Finder") {
+              Button("Original file") {
                 NSWorkspace.shared.activateFileViewerSelecting([
-                  session.home.appendingPathComponent(receipt.backup)
+                  session.home.appendingPathComponent(file.id)
                 ])
               }
+              Button("Temporary copy") {
+                NSWorkspace.shared.activateFileViewerSelecting([
+                  session.folder.appendingPathComponent(file.copy)
+                ])
+              }
+              if let receipt = model.repairReceipts[file.id] {
+                Button("Backup before repair") {
+                  NSWorkspace.shared.activateFileViewerSelecting([
+                    session.home.appendingPathComponent(receipt.backup)
+                  ])
+                }
+              }
+            }.fixedSize()
+            if let receipt = model.repairReceipts[file.id] {
               Button("Undo") {
                 model.run(
                   { try session.undo(receipt) }, label: "Undo repair", failed: { message = $0 }
