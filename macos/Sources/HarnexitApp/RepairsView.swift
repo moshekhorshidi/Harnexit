@@ -76,7 +76,7 @@ struct RepairsView: View {
               loadNotes(report, matches)
             } label: {
               Label("View report", systemImage: "doc.text")
-            }.buttonStyle(.borderless)
+            }.buttonStyle(.bordered).controlSize(.large)
           } else {
             Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
           }
