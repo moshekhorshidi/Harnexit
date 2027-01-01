@@ -35,7 +35,10 @@ struct RepairsView: View {
   @ViewState private var message = ""
   @ViewState private var confirm = false
   @ViewState private var ending = false
-  @ViewState private var preview = ""
+  @ViewState private var showingLimits = false
+  @ViewState private var displayedReport: WorkspaceDoctor?
+  @FocusState private var searchFocused: Bool
+  @ViewState private var notes = [WorkspaceDoctor.RepairNote]()
   private enum Scope { case all, matches, selection }
   @ViewState private var query = ""
   @ViewState private var category: WorkspaceDoctor.Category?
@@ -49,18 +52,41 @@ struct RepairsView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Label("AI Repair Workspace", systemImage: "wrench.and.screwdriver").scaledFont(
-          .title2, weight: .bold)
-        Spacer()
-        Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+      if displayedReport != nil {
+        HStack {
+          Button {
+            displayedReport = nil
+            message = ""
+          } label: {
+            Label("Back to files", systemImage: "chevron.left")
+          }.keyboardShortcut(.cancelAction).buttonStyle(.borderless)
+          Spacer()
+          Text("Health report").scaledFont(.title2, weight: .bold)
+        }
+      } else {
+        HStack {
+          Text("AI Repair Workspace").scaledFont(.title2, weight: .bold)
+          Spacer()
+          if model.repairSession == nil, let report = model.healthReport {
+            Button {
+              message = ""
+              let matches = RepairMatches(report, query: query, category: category)
+              scope = category == nil && query.isEmpty ? .all : .matches
+              displayedReport = report
+              loadNotes(report, matches)
+            } label: {
+              Label("View report", systemImage: "doc.text")
+            }.buttonStyle(.borderless)
+          } else {
+            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+          }
+        }
       }
       if !message.isEmpty { Text(message).foregroundStyle(Palette.detail).textSelection(.enabled) }
       if let review, let session = model.repairSession {
         reviewPanel(session, review)
-      } else if !preview.isEmpty {
-        Button("Back to files") { preview = "" }
-        ScrollView { Text(verbatim: preview).codePreview() }
+      } else if let report = displayedReport {
+        reportPanel(report, RepairMatches(report, query: query, category: category))
       } else if let session = model.repairSession {
         if session.home == model.home {
           TextField("Filter staged files by path or copy name", text: $stagedQuery).workspaceField()
@@ -93,7 +119,11 @@ struct RepairsView: View {
       }
     }.padding(22).frame(width: 728, height: 566).workspaceSurface()
       .disabled(model.busy).interactiveDismissDisabled(model.busy)
-      .onChange(of: model.home) { _, _ in selected.removeAll() }
+      .onChange(of: model.home) { _, _ in
+        selected.removeAll()
+        displayedReport = nil
+        notes = []
+      }
   }
 
   func setup(_ report: WorkspaceDoctor, _ home: URL) -> some View {
@@ -101,63 +131,109 @@ struct RepairsView: View {
     let filtered = category != nil || !query.isEmpty
     let visible = Set(matches.paths)
     let hidden = selected.subtracting(visible).count
+    let commonLabel = matches.paths.first.flatMap { matches.labels[$0] }.flatMap { label in
+      matches.paths.allSatisfy { matches.labels[$0] == label } ? label : nil
+    }
     return VStack(alignment: .leading, spacing: 10) {
-      HStack {
-        TextField("Search skill or file path", text: $query).workspaceField()
-        Picker("Finding", selection: $category) {
-          Text("All categories").tag(WorkspaceDoctor.Category?.none)
-          ForEach(WorkspaceDoctor.Category.allCases, id: \.self) { kind in
-            Text(kind.rawValue).tag(Optional(kind))
+      HStack(spacing: 12) {
+        HStack(spacing: 7) {
+          Image(systemName: "magnifyingglass").foregroundStyle(Palette.detail)
+          TextField("Search skills or paths", text: $query).textFieldStyle(.plain)
+            .focused($searchFocused).accessibilityLabel("Search skills or paths")
+          if !query.isEmpty {
+            Button {
+              query = ""
+            } label: {
+              Image(systemName: "xmark.circle.fill")
+            }
+            .buttonStyle(.plain).accessibilityLabel("Clear search")
           }
-        }.labelsHidden().workspacePicker().frame(maxWidth: 240)
-        Button("Reset filters") {
-          query = ""
-          category = nil
-        }.disabled(!filtered)
+        }.padding(.horizontal, 10).frame(minHeight: 34)
+          .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8))
+          .overlay(
+            RoundedRectangle(cornerRadius: 8).strokeBorder(
+              searchFocused ? Palette.accent : Palette.border, lineWidth: searchFocused ? 2 : 1))
+        Menu {
+          Picker("Finding type", selection: $category) {
+            Text("All categories").tag(WorkspaceDoctor.Category?.none)
+            ForEach(WorkspaceDoctor.Category.allCases, id: \.self) { kind in
+              Text(kind.rawValue).tag(Optional(kind))
+            }
+          }.pickerStyle(.inline)
+        } label: {
+          Label(category?.rawValue ?? "Filter", systemImage: "line.3.horizontal.decrease.circle")
+            .lineLimit(1)
+        }.fixedSize().controlSize(.large)
       }
-      .onChange(of: query) { _, _ in scope = category == nil && query.isEmpty ? .all : .matches }
-      .onChange(of: category) { _, _ in scope = category == nil && query.isEmpty ? .all : .matches }
-      reportPanel(report, matches)
       HStack {
-        Text("Repair files (\(visible.count) of \(matches.eligible.count))").scaledFont(.headline)
+        Text(filtered ? "\(visible.count) matching files" : "\(visible.count) eligible files")
+          .scaledFont(.callout, weight: .semibold).foregroundStyle(Palette.detail)
+        Button {
+          showingLimits.toggle()
+        } label: {
+          Image(systemName: "info.circle")
+        }
+        .buttonStyle(.plain).accessibilityLabel("File eligibility and size limits")
+        .popover(isPresented: $showingLimits) {
+          Text(
+            "Only scanned text files up to 256 KiB each and 64 MiB total can be copied. Files with suspected secrets or incomplete checks stay out. The full report includes all findings."
+          )
+          .padding().frame(width: 320)
+        }
+        if let commonLabel, category == nil {
+          Text("· " + commonLabel).scaledFont(.callout).foregroundStyle(Palette.detail).lineLimit(1)
+        }
         Spacer()
-        Button(filtered ? "Select all matches" : "Select all") { selected.formUnion(visible) }
-          .disabled(visible.isSubset(of: selected))
-        Button("Clear selection") { selected.removeAll() }.disabled(selected.isEmpty)
-      }
+        if filtered {
+          Button("Reset filters") {
+            query = ""
+            category = nil
+          }.buttonStyle(.borderless)
+        }
+        if !visible.isEmpty {
+          if visible.isSubset(of: selected) {
+            Button(filtered ? "Deselect matches" : "Deselect all") { selected.subtract(visible) }
+              .buttonStyle(.borderless)
+          } else {
+            Button(filtered ? "Select all matches" : "Select all") { selected.formUnion(visible) }
+              .buttonStyle(.borderless)
+          }
+        }
+      }.padding(.top, 4)
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 10) {
+        LazyVStack(alignment: .leading, spacing: 0) {
           if matches.paths.isEmpty {
             Text(
               filtered
-                ? "No eligible files match these filters." : "No eligible files in this scan."
+                ? "No eligible files match. Try another search or reset filters."
+                : "No eligible files. View the report to review all findings."
             )
-            .foregroundStyle(Palette.detail)
+            .foregroundStyle(Palette.detail).padding()
           }
           ForEach(matches.paths, id: \.self) { path in
-            Toggle(
-              isOn: Binding(
-                get: { selected.contains(path) },
-                set: { on in
-                  if on { selected.insert(path) } else { selected.remove(path) }
-                })
-            ) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: path).font(.system(.body, design: .monospaced))
-                Text(matches.labels[path] ?? "").foregroundStyle(Palette.detail)
-              }
-            }
+            fileRow(path, label: matches.labels[path] ?? "", showLabel: commonLabel == nil)
+            if path != matches.paths.last { Divider().padding(.leading, 38) }
           }
         }.frame(maxWidth: .infinity, alignment: .leading)
       }.frame(maxHeight: .infinity)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
         .id(matches.paths.first)
-      Divider()
-      Text(
-        "256 KiB per file, 64 MiB total. Suspected secrets and incomplete checks stay out."
-      )
-      .scaledFont(.callout).foregroundStyle(Palette.detail)
-      ActionRow {
-        Button("Create repair workspace (\(selected.count))") {
+      HStack(spacing: 12) {
+        if selected.isEmpty {
+          Text("Select files to make local copies.").foregroundStyle(Palette.detail)
+            .scaledFont(.callout)
+        } else {
+          Text(
+            hidden == 0
+              ? "\(selected.count) selected" : "\(selected.count) selected · \(hidden) hidden"
+          )
+          .foregroundStyle(hidden == 0 ? Palette.ink : Palette.warningInk).scaledFont(.callout)
+          if filtered { Button("Clear all") { selected.removeAll() }.buttonStyle(.borderless) }
+        }
+        Spacer()
+        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).controlSize(.large)
+        Button("Create workspace") {
           let selection = selected
           message = ""
           model.run(
@@ -170,51 +246,113 @@ struct RepairsView: View {
           }
         }.buttonStyle(HarnexitButtonStyle(primary: true)).disabled(
           selected.isEmpty || !selected.isSubset(of: Set(matches.eligible)))
-        if hidden > 0 {
-          Text("\(hidden) selected outside filters").foregroundStyle(Palette.warningInk)
-        }
-      }
+      }.padding(.top, 4)
     }.onChange(of: matches.eligible, initial: true) { _, current in
       selected.formIntersection(current)
     }
   }
 
-  private func reportPanel(_ report: WorkspaceDoctor, _ matches: RepairMatches) -> some View {
-    let included: Set<WorkspaceDoctor.Finding>?
-    switch scope {
-    case .all: included = nil
-    case .matches: included = matches.findings
-    case .selection: included = Set(report.findings.filter { selected.contains($0.path) })
-    }
-    return VStack(alignment: .leading, spacing: 8) {
-      Picker("Report", selection: $scope) {
-        Text("All findings (\(report.findings.count))").tag(Scope.all)
-        Text("Filtered (\(matches.findings.count))").tag(Scope.matches)
-        Text("Selected files (\(selected.count))").tag(Scope.selection)
-      }.pickerStyle(.segmented)
-      Text("Reports show paths and guidance only. Check names before sharing.")
-        .scaledFont(.callout).foregroundStyle(Palette.detail)
-      ActionRow {
-        Button("Preview report") { makeReport(report, included, json: false, show: true) }
-        Button("Export Markdown…") { makeReport(report, included, json: false) }
-        Button("Export JSON…") { makeReport(report, included, json: true) }
-      }.disabled((included?.count ?? report.findings.count) == 0)
-    }.flowPanel()
+  private func fileRow(_ path: String, label: String, showLabel: Bool) -> some View {
+    let file = path as NSString
+    let folder = file.deletingLastPathComponent
+    let skill = file.lastPathComponent == "SKILL.md" && !folder.isEmpty
+    let name = skill ? (folder as NSString).lastPathComponent : file.lastPathComponent
+    let location = skill ? (folder as NSString).deletingLastPathComponent : folder
+    return Toggle(
+      isOn: Binding(
+        get: { selected.contains(path) },
+        set: { on in
+          if on { selected.insert(path) } else { selected.remove(path) }
+        })
+    ) {
+      HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 3) {
+          Text(verbatim: name).scaledFont(.body, weight: .semibold).lineLimit(1).truncationMode(
+            .middle)
+          if !location.isEmpty {
+            Text(verbatim: location).scaledFont(.callout).foregroundStyle(Palette.detail)
+              .lineLimit(1).truncationMode(.middle)
+          }
+        }.layoutPriority(1)
+        Spacer(minLength: 0)
+        if showLabel {
+          Text(label).scaledFont(.callout).foregroundStyle(Palette.detail)
+            .multilineTextAlignment(.trailing).frame(maxWidth: 210, alignment: .trailing)
+        }
+      }.padding(.leading, 6).contentShape(Rectangle())
+    }.toggleStyle(.checkbox).padding(.horizontal, 14).padding(.vertical, 10)
+      .background(selected.contains(path) ? Palette.change : Color.clear)
+      .accessibilityLabel(Text(verbatim: path + ", " + label)).help(path)
   }
 
-  func makeReport(
-    _ report: WorkspaceDoctor, _ included: Set<WorkspaceDoctor.Finding>?, json: Bool,
-    show: Bool = false
-  ) {
+  private func includedFindings(_ report: WorkspaceDoctor, _ matches: RepairMatches) -> Set<
+    WorkspaceDoctor.Finding
+  >? {
+    switch scope {
+    case .all: return nil
+    case .matches: return matches.findings
+    case .selection: return Set(report.findings.filter { selected.contains($0.path) })
+    }
+  }
+
+  private func loadNotes(_ report: WorkspaceDoctor, _ matches: RepairMatches) {
+    let included = includedFindings(report, matches)
+    notes = []
+    model.run(
+      { report.repairNotes(including: included) }, label: "Prepare health report",
+      done: { notes = $0 })
+  }
+
+  private func reportPanel(_ report: WorkspaceDoctor, _ matches: RepairMatches) -> some View {
+    let included = includedFindings(report, matches)
+    return VStack(alignment: .leading, spacing: 12) {
+      HStack {
+        if query.isEmpty && category == nil && selected.isEmpty {
+          Text("\(report.findings.count) findings").scaledFont(.headline)
+        } else {
+          Picker("Show", selection: $scope) {
+            Text("All findings (\(report.findings.count))").tag(Scope.all)
+            if !query.isEmpty || category != nil {
+              Text("Filtered (\(matches.findings.count))").tag(Scope.matches)
+            }
+            if !selected.isEmpty { Text("Selected files (\(selected.count))").tag(Scope.selection) }
+          }.workspacePicker().fixedSize()
+        }
+        Spacer()
+        Menu("Export…") {
+          Button("Markdown…") { makeReport(report, included, json: false) }
+          Button("JSON…") { makeReport(report, included, json: true) }
+        }.fixedSize().disabled(notes.isEmpty)
+      }.onChange(of: scope) { _, _ in
+        message = ""
+        loadNotes(report, matches)
+      }
+      Text("Reports show paths and guidance only. Check names before sharing.")
+        .scaledFont(.callout).foregroundStyle(Palette.detail)
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 12) {
+          if notes.isEmpty && !model.busy { Text("No findings in this report.") }
+          ForEach(notes.indices, id: \.self) { index in
+            let note = notes[index]
+            VStack(alignment: .leading, spacing: 6) {
+              Text(note.priority + " · " + note.finding).scaledFont(.headline)
+              Text(verbatim: note.file).font(.system(.callout, design: .monospaced))
+              Text(note.impact).foregroundStyle(Palette.detail)
+              Text(note.action)
+            }.textSelection(.enabled).flowPanel()
+          }
+        }
+      }.id(scope)
+    }
+  }
+
+  func makeReport(_ report: WorkspaceDoctor, _ included: Set<WorkspaceDoctor.Finding>?, json: Bool)
+  {
     message = ""
     model.run(
       { try report.repairReport(json: json, including: included) }, label: "Prepare health report",
       failed: { message = $0 },
       done: { text in
-        if show {
-          preview = text
-          return
-        }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = json ? "Workspace-Health.json" : "Workspace-Health.md"
         panel.allowedContentTypes = [json ? .json : UTType(filenameExtension: "md") ?? .plainText]

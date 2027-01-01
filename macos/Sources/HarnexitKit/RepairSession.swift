@@ -12,10 +12,10 @@ extension WorkspaceDoctor {
   }
 
   // Never include file contents, matched text, raw link targets or the absolute workspace root.
-  public func repairReport(
-    json: Bool = false, aliases: [String: String]? = nil, including: Set<Finding>? = nil
-  ) throws -> String {
-    let notes = findings.compactMap { item -> RepairNote? in
+  public func repairNotes(
+    aliases: [String: String]? = nil, including: Set<Finding>? = nil
+  ) -> [RepairNote] {
+    findings.compactMap { item -> RepairNote? in
       if let including, !including.contains(item) { return nil }
       if let aliases, aliases[item.path] == nil { return nil }
       let path = aliases?[item.path] ?? item.path
@@ -27,6 +27,12 @@ extension WorkspaceDoctor {
         file: safe ? path : "[path withheld]", priority: item.category.priority.label,
         finding: item.category.rawValue, impact: item.category.impact, action: item.category.advice)
     }
+  }
+
+  public func repairReport(
+    json: Bool = false, aliases: [String: String]? = nil, including: Set<Finding>? = nil
+  ) throws -> String {
+    let notes = repairNotes(aliases: aliases, including: including)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     if json { return String(decoding: try encoder.encode(notes), as: UTF8.self) }

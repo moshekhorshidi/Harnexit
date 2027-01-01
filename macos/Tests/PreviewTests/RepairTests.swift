@@ -121,6 +121,7 @@ func largeRepairDemo() throws -> URL {
   #expect(filtered.paths.allSatisfy { $0.hasPrefix(".claude/") })
   let json = try report.repairReport(json: true, including: filtered.findings)
   let notes = try JSONDecoder().decode([WorkspaceDoctor.RepairNote].self, from: Data(json.utf8))
+  #expect(report.repairNotes(including: filtered.findings).map(\.file) == notes.map(\.file))
   #expect(Set(notes.map(\.file)) == Set(filtered.paths))
   #expect(try report.repairReport().contains("428 findings"))
   #expect(RepairMatches(report, query: "no-match", category: nil).paths.isEmpty)
